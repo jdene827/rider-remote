@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="macro_preset_desc_confirm">화면에서 확인 글자를 찾아 누릅니다</string>
+    <string name="macro_preset_desc_cancel">화면에서 취소 글자를 찾아 누릅니다</string>
+    <string name="macro_preset_desc_select">화면에서 선택 글자를 찾아 누릅니다</string>
+    <string name="macro_preset_desc_swipe_up" formatted="false">화면 가운데 세로선에서 84% ↔ 38%로 위로 밉니다</string>
+    <string name="macro_preset_desc_swipe_down" formatted="false">화면 가운데 세로선에서 38% ↔ 84%로 아래로 밉니다</string>
+    <string name="macro_preset_desc_swipe_right" formatted="false">화면 높이 88%에서 오른쪽으로 가로로 밉니다</string>
+    <string name="macro_preset_desc_back">어느 화면에서든 시스템 뒤로가기를 실행합니다. 좌표는 필요 없습니다</string>
+    <string name="macro_preset_desc_launch">선택한 앱을 화면에 엽니다</string>
+    <string name="macro_device_unknown">알 수 없는 기기</string>
+    <string name="macro_device_external">외부 리모콘</string>
+    <string name="macro_device_virtual">가상·미디어 키</string>
+    <string name="macro_keyword_confirm">확인</string>
+    <string name="macro_keyword_cancel">취소</string>
+    <string name="macro_keyword_select">선택</string>
+    <string name="macro_keyword_ok">OK</string>
+    <string name="macro_launch_desc_sub">리모콘 버튼을 누르면 이 앱이 바로 열립니다. 좌표는 쓰지 않습니다.</string>
+    <string name="macro_section_coords_swipe">스와이프 좌표</string>
+</resources>

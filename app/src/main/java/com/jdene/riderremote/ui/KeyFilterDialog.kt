@@ -15,8 +15,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.R
 import com.jdene.riderremote.data.KeyFilterMode
 
 /**
@@ -32,14 +34,14 @@ fun KeyFilterDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("리모콘 키 인식 범위") },
+        title = { Text(stringResource(R.string.keyfilter_dialog_title)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "리모콘 신호가 '외부 기기'로 확인되지 않아 매크로가 안 먹는 경우가 있어, 기본값은 가상·미디어 키까지 받습니다.",
+                    text = stringResource(R.string.keyfilter_dialog_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -65,12 +67,12 @@ fun KeyFilterDialog(
                                 .padding(start = 8.dp)
                         ) {
                             Text(
-                                text = mode.label,
+                                text = keyFilterLabel(mode),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                             )
                             Text(
-                                text = mode.summary,
+                                text = keyFilterSummary(mode),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -82,7 +84,7 @@ fun KeyFilterDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("닫기")
+                Text(stringResource(R.string.common_close))
             }
         }
     )
