@@ -15,7 +15,15 @@ object TextButtonClicker {
     private const val MAX_PARENT_STEPS = 6
     private const val TAP_DURATION_MS = 60L
 
-    fun click(service: AccessibilityService, keywords: List<String>): Boolean {
+    /**
+     * @param onFound 글자를 찾아 누르기 직전에 호출됩니다(누를 자리의 화면 중심 좌표).
+     *                매크로 실행 시각화가 이 좌표에 리플을 그립니다.
+     */
+    fun click(
+        service: AccessibilityService,
+        keywords: List<String>,
+        onFound: ((Float, Float) -> Unit)? = null
+    ): Boolean {
         val cleanedKeywords = keywords.map { it.trim() }.filter { it.isNotEmpty() }
         if (cleanedKeywords.isEmpty()) return false
 
@@ -30,7 +38,7 @@ object TextButtonClicker {
             val node = queue.removeFirst()
             visited++
 
-            if (matchesKeyword(node, cleanedKeywords) && tryClickNode(service, node)) {
+            if (matchesKeyword(node, cleanedKeywords) && tryClickNode(service, node, onFound)) {
                 return true
             }
 
@@ -72,12 +80,17 @@ object TextButtonClicker {
         }
     }
 
-    private fun tryClickNode(service: AccessibilityService, node: AccessibilityNodeInfo): Boolean {
+    private fun tryClickNode(
+        service: AccessibilityService,
+        node: AccessibilityNodeInfo,
+        onFound: ((Float, Float) -> Unit)? = null
+    ): Boolean {
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
         if (bounds.width() <= 0 || bounds.height() <= 0) {
             return false
         }
+        runCatching { onFound?.invoke(bounds.exactCenterX(), bounds.exactCenterY()) }
 
         var current: AccessibilityNodeInfo? = node
         for (step in 0..MAX_PARENT_STEPS) {

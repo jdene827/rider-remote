@@ -1,16 +1,23 @@
 package com.jdene.riderremote.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -57,6 +64,8 @@ import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
 import java.util.UUID
 import kotlin.math.roundToInt
+import androidx.compose.foundation.background
+import com.jdene.riderremote.ui.theme.RiderPalette
 
 private val KEYWORD_PRESETS = listOf("수락", "거절", "모두 수락", "모두 거절")
 
@@ -323,23 +332,24 @@ fun MacroEditDialog(
             onDismiss()
         },
         title = {
-            Text(if (initialBinding == null) "매크로 추가" else "매크로 편집")
+            Text(
+                text = if (initialBinding == null) "매크로 추가" else "매크로 편집",
+                fontWeight = FontWeight.Bold
+            )
         },
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(20.dp),
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 // 0. 배달 동작 프리셋
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "배달 동작 프리셋",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("배달 동작 프리셋")
                     Text(
                         text = "누르면 아래 설정이 한 번에 채워집니다. 좌표를 직접 맞춘 뒤에는 프리셋을 눌러도 좌표는 그대로 둡니다.",
                         style = MaterialTheme.typography.labelSmall,
@@ -379,12 +389,8 @@ fun MacroEditDialog(
                 }
 
                 // 1. 버튼 선택 + 자동 인식
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "리모콘 버튼",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("리모콘 버튼")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -459,12 +465,8 @@ fun MacroEditDialog(
                 }
 
                 // 2. 누름 방식
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "누름 방식",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("누름 방식")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PressType.entries.forEach { pt ->
                             FilterChip(
@@ -477,12 +479,8 @@ fun MacroEditDialog(
                 }
 
                 // 3. 대상 앱
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "대상 앱",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("대상 앱")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -507,6 +505,8 @@ fun MacroEditDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showAppPicker = true },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         )
@@ -537,12 +537,8 @@ fun MacroEditDialog(
                 }
 
                 // 4. 동작 (탭 / 스와이프 / 화면 버튼 자동 / 앱 켜기)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "동작 종류",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("동작 종류")
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -675,6 +671,8 @@ fun MacroEditDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { showLaunchAppPicker = true },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             )
@@ -728,11 +726,7 @@ fun MacroEditDialog(
                 // '앱 켜기'·'뒤로가기'는 좌표를 쓰지 않으므로 아래 구역을 숨깁니다.
                 if (actionType != ActionType.LAUNCH_APP && actionType != ActionType.BACK) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (actionType == ActionType.SWIPE) "스와이프 좌표" else "실행 좌표",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    SectionTitle(if (actionType == ActionType.SWIPE) "스와이프 좌표" else "실행 좌표")
                     Text(
                         text = "화면 ${screenWidth.toInt()}×${screenHeight.toInt()} 픽셀 기준",
                         style = MaterialTheme.typography.labelSmall,
@@ -942,6 +936,24 @@ fun MacroEditDialog(
             }
         }
     )
+}
+
+/** 구역 제목 — 민트 기둥 + 굵은 제목으로 위계를 만듭니다. */
+@Composable
+private fun SectionTitle(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(width = 3.dp, height = 14.dp)
+                .background(RiderPalette.Mint, RoundedCornerShape(2.dp))
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold
+        )
+    }
 }
 
 /** X · Y 숫자 입력 + ±10 미세 조정 */

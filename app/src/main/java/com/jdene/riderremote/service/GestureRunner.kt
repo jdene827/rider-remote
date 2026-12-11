@@ -4,29 +4,47 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.MacroBinding
 
-/** 저장된 좌표로 탭·스와이프하거나 화면 텍스트 버튼을 찾아 실행합니다. */
+/**
+ * 저장된 좌표로 탭·스와이프하거나 화면 텍스트 버튼을 찾아 실행합니다.
+ *
+ * 0.2.4부터는 실행 직전에 [ExecutionVisual]로 "어디를 눌렀는지"를 화면에 잠깐 보여 줍니다.
+ * 시각화는 투명한 `FLAG_NOT_TOUCHABLE` 창이라 이 실행 자체를 방해하지 않고,
+ * 꺼져 있거나 권한이 없으면 조용히 건너뜁니다.
+ * 이 앱은 소리를 내지 않습니다(소리 재생 코드 없음).
+ */
 object GestureRunner {
 
     fun run(service: AccessibilityService, binding: MacroBinding): Boolean {
+        // 화면에 보여 줄 이름은 사용자가 고른 프리셋 이름(수락·배달완료 등)을 먼저 씁니다.
+        val visualLabel = DeliveryPreset.labelOf(binding.preset) ?: binding.actionType.label
+
         // '앱 켜기'는 제스처가 아니라 다른 앱을 띄우는 동작이라 여기서 바로 끝냅니다.
         if (binding.actionType == ActionType.LAUNCH_APP) {
+            ExecutionVisual.badge(service, "앱 켜기 · ${binding.launchDisplayName}")
             return AppLauncher.launch(service, binding.launchPackage, binding.launchLabel)
         }
 
         // '뒤로가기'는 좌표 대신 접근성 전역 동작을 부릅니다. 어느 앱에서든 시스템 뒤로가기와 같습니다.
         if (binding.actionType == ActionType.BACK) {
+            ExecutionVisual.badge(service, "뒤로가기")
             return service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         }
 
         if (binding.actionType == ActionType.AUTO_TEXT) {
-            if (TextButtonClicker.click(service, binding.keywords)) {
+            val clicked = TextButtonClicker.click(service, binding.keywords) { x, y ->
+                // 글자를 찾아 누르는 자리도 시각화합니다(실제로 누른 노드의 중심).
+                ExecutionVisual.tap(service, x, y, visualLabel)
+            }
+            if (clicked) {
                 return true
             }
             if (!binding.fallbackToCoordinate) {
                 return false
             }
+            ExecutionVisual.tap(service, binding.start.x, binding.start.y, visualLabel)
             return tap(service, binding.start.x, binding.start.y)
         }
 
@@ -34,6 +52,20 @@ object GestureRunner {
             ActionType.TAP, ActionType.AUTO_TEXT, ActionType.LAUNCH_APP, ActionType.BACK -> 60L
             ActionType.SWIPE -> binding.durationMs.toLong().coerceAtLeast(120L)
         }
+
+        if (binding.actionType == ActionType.SWIPE) {
+            ExecutionVisual.swipe(
+                service,
+                binding.start.x,
+                binding.start.y,
+                binding.end.x,
+                binding.end.y,
+                visualLabel
+            )
+        } else {
+            ExecutionVisual.tap(service, binding.start.x, binding.start.y, visualLabel)
+        }
+
         val path = Path().apply {
             moveTo(binding.start.x, binding.start.y)
             if (binding.actionType == ActionType.SWIPE) {

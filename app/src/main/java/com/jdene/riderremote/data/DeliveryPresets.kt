@@ -4,7 +4,7 @@ package com.jdene.riderremote.data
 enum class SwipeDirection { UP, DOWN }
 
 /**
- * 배달 현장에서 손이 많이 가는 동작 6가지.
+ * 배달 현장에서 손이 많이 가는 동작들(0.2.4 기준 8가지).
  * 매크로 편집 화면 위쪽 프리셋 칩을 누르면 동작 종류·찾는 글자·스와이프 방향이 한 번에 채워집니다.
  *
  * 스와이프 프리셋에는 기본 좌표도 함께 들어 있습니다.
@@ -23,6 +23,9 @@ enum class DeliveryPreset(
     ACCEPT("수락", ActionType.AUTO_TEXT, listOf("수락", "모두수락", "모두 수락", "배차수락")),
     REJECT("거절", ActionType.AUTO_TEXT, listOf("거절", "모두거절", "모두 거절")),
     TAKE_ORDER("배차받기", ActionType.AUTO_TEXT, listOf("배차받기", "배차 받기", "배차")),
+
+    /** 0.2.4: 배달을 마친 뒤 누르는 `배달완료` 버튼. '완료' 하나만으로도 찾습니다. */
+    COMPLETE("배달완료", ActionType.AUTO_TEXT, listOf("배달완료", "배달 완료", "전달완료", "전달 완료", "완료")),
     INFO_UP(
         "정보올리기",
         ActionType.SWIPE,
@@ -41,9 +44,9 @@ enum class DeliveryPreset(
         "이전배달확인",
         ActionType.AUTO_TEXT,
         listOf(
-            "이전배달", "이전 배달", "배달내역", "완료",
+            // 0.2.4: '완료'는 배달완료 프리셋이 쓰도록 여기서 뺐습니다.
             // 0.2.3: '이전내역'처럼 아이콘·짧은 글자로만 있는 버튼도 찾도록 넓혔습니다.
-            "내역", "이전내역", "배달기록", "히스토리", "history"
+            "이전배달", "이전 배달", "배달내역", "이전내역", "내역", "배달기록", "히스토리", "history"
         )
     ),
 

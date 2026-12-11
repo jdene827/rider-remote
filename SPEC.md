@@ -19,7 +19,7 @@
   - `TriggerButton.of(keyCode: Int)`: 프리셋이면 그 프리셋, 아니면 `KeyEvent.keyCodeToString(keyCode)`(예: `KEYCODE_BUTTON_1`)를 라벨로 한 새 인스턴스.
   - `fromKeyCode(keyCode): TriggerButton?`, `labelFor(keyCode): String`, `keyCodeName(keyCode): String`, `fromLegacyName(name): TriggerButton?`(예전 저장값 `MEDIA_PLAY`·`MEDIA_NEXT`·`MEDIA_PREVIOUS`·`VOLUME_UP`·`VOLUME_DOWN` 변환) 제공.
 - `PressType`: 한 번, 두 번, 길게.
-- `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`.
+- `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`, `BACK("뒤로가기")`.
 - `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 네 개를 추가.
   - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개(`"수락,배차수락"`).
   - `fallbackToCoordinate: Boolean = true` — 글자를 못 찾았을 때 저장 좌표를 탭할지.
@@ -27,6 +27,38 @@
   - `launchDisplayName`(계산 프로퍼티): 라벨 → 패키지 → `"앱 미지정"` 순서로 보여 줄 이름을 만든다.
 - JSON 저장 키: `keyCode`(Int), `buttonLabel`(String), `keywords`(JSONArray), `fallbackToCoordinate`(Boolean), `launchPackage`, `launchLabel`(없으면 `null`). **예전 JSON(`"button": "MEDIA_PLAY"`만 있음)과 0.2.1 JSON(`launch*` 키 없음)도 그대로 읽혀야 합니다.**
 - 매크로가 같은지 판정할 때는 `button.keyCode`로 비교합니다(라벨 문자열 비교 금지).
+
+- `MacroStore`: `showExecutionVisual: Boolean`(기본 `true`, 키 `show_execution_visual`), `enabled`, `remoteDeviceName`, 매크로 JSON… (기존과 같음)
+
+## 1-1. 매크로 실행 시각화 (`service/ExecutionVisual.kt`, 0.2.4)
+
+- 옵션: `MacroStore.showExecutionVisual` 기본 `true`. 홈 화면 **매크로 실행 시각화** 스위치로 켜고 끕니다(오버레이 권한이 없으면 꺼진 것처럼 보입니다).
+- `Settings.canDrawOverlays(context)`가 false거나 옵션이 꺼져 있으면 아무것도 띄우지 않고 바로 끝냅니다.
+- 표시 창: `TYPE_APPLICATION_OVERLAY`, `MATCH_PARENT`, `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`, `PixelFormat.TRANSLUCENT`. 실제 배달앱 터치·제스처 전달을 가로채지 않습니다.
+- `ValueAnimator` 450ms 동안 투명 뷰 하나에 그립니다. 끝나면 `removeView`로 바로 제거하고, 새 시각화가 오면 기존 것을 먼저 지웁니다.
+- 모양: `TAP`/`AUTO_TEXT`는 누른 좌표에 민트 리플 + 라벨(프리셋 이름 우선, 없으면 동작 이름), `SWIPE`는 시작→끝 선·화살촉·경로를 따라가는 점, `LAUNCH_APP`/`BACK`은 상단 중앙 알약 배지.
+- `AUTO_TEXT`는 `TextButtonClicker.click(service, keywords, onFound)`의 `onFound` 콜백으로 실제 클릭한 노드의 화면 중심을 받아 그 자리에 그립니다.
+- 창을 못 붙이는 기기·상태에서도 예외를 밖으로 던지지 않습니다(`runCatching`). 매크로 실행 결과에는 영향을 주지 않습니다.
+
+## 1-2. 소리·진동 없음 (0.2.4)
+
+- 소리를 내는 코드를 두지 않습니다: `ToneGenerator`, `SoundPool`, `MediaPlayer`, `RingtoneManager`, `AudioManager.playSoundEffect` 사용 금지.
+- `Vibrator`/`VibrationEffect` 사용 금지(진동 피드백 없음).
+- 앱 테마 `Theme.RiderRemote`에 `android:soundEffectsEnabled=false`. 오버레이에서 만드는 `View`·`TextView`도 `isSoundEffectsEnabled = false`로 두어 시스템 클릭음이 나지 않게 합니다.
+- 새 소리·진동 기능을 추가하지 않습니다.
+
+## 1-3. 디자인 기준 (0.2.4)
+
+- `ui/theme/Theme.kt`의 `RiderPalette`: 다크 배경 `#11161E`, 카드 `#1A222E`, 테두리 `#273244`, 포인트 민트 `#2AC1BC` · 시안 `#38BDF8`. 라이트 모드는 같은 색 계열의 밝은 값.
+- 홈 헤더: `배달 리모콘` + `v<versionName>` 알약, 그 아래 `접근성/오버레이/시각화` 상태 칩. 권한이 모두 켜져 있으면 상태 카드를 한 줄로 접고, 꺼진 권한이 있을 때만 경고 배너를 띄웁니다.
+- 매크로 카드: 대상 앱 색 배지(배민 `#2AC1BC`, 쿠팡 `#E5322B`, 전체 `#6366F1`), 트리거 알약, 동작 제목, 구분선 아래 아이콘 액션. 데이터·동작은 0.2.3과 같습니다.
+
+## 1-4. 디버그 서명 고정 (0.2.4)
+
+- `app/debug.keystore`(JKS · alias `androiddebugkey` · storepass/keypass `android` · RSA 2048 · 10000일)를 **저장소에 커밋해 둡니다.** 절대 교체·삭제하지 않습니다.
+- `app/build.gradle.kts`의 `signingConfigs.getByName("debug")`가 이 파일을 가리킵니다. 이 설정을 바꾸지 않습니다.
+- 이유: CI 러너가 매번 새 `~/.android/debug.keystore`를 만들면 인증서가 달라져 폰에서 업데이트 설치가 거부됩니다. 고정 키로 서명해야 다음 버전부터 덮어쓰기 업데이트가 됩니다.
+- 0.2.3까지의 APK는 매번 다른 키로 서명되었으므로, 0.2.4는 한 번만 지우고 새로 설치해야 합니다.
 
 ## 2. 리모콘 키 처리 (`service/RiderAccessibilityService.kt`)
 
@@ -55,6 +87,7 @@
   - `launchPackage`가 비었거나, 런처 인텐트가 null(미설치·실행 화면 없음)이거나, `startActivity`가 예외를 던지면 **크래시 없이** `Toast`로 안내하고 `false` 반환. 리모콘 키 처리 경로라 예외를 밖으로 던지지 않는다.
   - 리모콘 키·`지금 실행` 시험 버튼 모두 `RiderAccessibilityService` → `GestureRunner.run` → `AppLauncher` 한 길로 실행된다.
   - `AndroidManifest.xml`의 `<queries>`에 `LAUNCHER` 인텐트 + 실행 앱 5개 패키지를 직접 적어 둡니다. Android 11+ 앱 조회 제한 때문에 `getLaunchIntentForPackage`가 null이 되지 않게 하려는 것이고, `QUERY_ALL_PACKAGES`나 새 권한은 추가하지 않습니다.
+- `BACK`: 제스처가 아니라 `service.performGlobalAction(GLOBAL_ACTION_BACK)`. 좌표를 쓰지 않고 어느 앱에서든 그 앱의 '뒤로'와 같게 동작합니다.
 - 좌표는 화면 픽셀 기준. 회전이 바뀌면 좌표가 어긋날 수 있다는 점을 UI에 안내.
 
 ## 4. 조준점 오버레이 (`service/AimOverlayService.kt`)
@@ -92,6 +125,26 @@
 - **좌표 영역(모든 동작 공통)**: 조준점으로 찍기 버튼, X/Y 숫자 입력(`CoordinateField`), ±10 미세 조정(`NudgeButton`). 스와이프는 시작점·끝점을 따로 찍거나(`시작점만`/`끝점만`) 한 번에 둘 다 찍습니다(`조준점 두 개로 시작·끝 한 번에 찍기`).
 - **프리셋이 좌표를 덮어쓰지 않음**: 사용자가 좌표를 손댔거나(`coordsTouched`) 기존 매크로를 편집 중이면, 프리셋을 골라도 좌표는 유지하고 방향만 맞춥니다(`alignToDirection`). `프리셋 기본 좌표로 되돌리기` 버튼으로 언제든 기본값을 다시 넣을 수 있습니다.
 - 편집 상태는 `rememberSaveable`로 저장해, 배달앱에 갔다 와 앱이 다시 만들어져도 입력값이 남습니다. `MainActivity`도 편집 중이던 매크로 id를 `onSaveInstanceState`에 남겨 다이얼로그를 되살립니다.
+
+## 6-1. 배달 동작 프리셋 (`data/DeliveryPresets.kt`)
+
+- `DeliveryPreset` enum: `label`, `actionType`, `keywords`, `swipeDirection`, `swipeFromY`/`swipeToY`(스와이프 기본 좌표, 화면 비율). 편집 화면 맨 위 칩이 이 목록을 그대로 그립니다.
+- 목록(enum 선언 순서 = 칩 순서):
+
+| 프리셋 | enum | 동작·찾는 글자 |
+|---|---|---|
+| 수락 | `ACCEPT` | AUTO_TEXT `수락, 모두수락, 모두 수락, 배차수락` |
+| 거절 | `REJECT` | AUTO_TEXT `거절, 모두거절, 모두 거절` |
+| 배차받기 | `TAKE_ORDER` | AUTO_TEXT `배차받기, 배차 받기, 배차` |
+| 배달완료 (0.2.4) | `COMPLETE` | AUTO_TEXT `배달완료, 배달 완료, 전달완료, 전달 완료, 완료` |
+| 정보올리기 | `INFO_UP` | SWIPE 위로(y 86% → 36%) |
+| 정보내리기 | `INFO_DOWN` | SWIPE 아래로(y 36% → 86%) |
+| 이전배달확인 | `PREV_DELIVERY` | AUTO_TEXT `이전배달, 이전 배달, 배달내역, 이전내역, 내역, 배달기록, 히스토리, history` |
+| 뒤로가기 | `BACK` | BACK(`GLOBAL_ACTION_BACK`) |
+
+- AUTO_TEXT 프리셋을 고르면 `keywordsText`가 그 키워드로 채워지고 `fallbackToCoordinate`가 켜집니다.
+- **키워드가 겹치지 않게 유지합니다.** `완료`는 0.2.4에서 `이전배달확인`에서 빼 `배달완료`만 씁니다(배달완료를 누를 때 이전 내역이 열리지 않도록).
+- 저장된 매크로의 `preset` 이름을 읽어 홈 카드에 `프리셋: 배달완료`처럼 보여 줍니다(`DeliveryPreset.labelOf`).
 
 ## 7. 텍스트 버튼 자동 클릭 (`service/TextButtonClicker.kt`)
 

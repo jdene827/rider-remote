@@ -22,6 +22,14 @@ class MacroStore(context: Context) {
         get() = prefs.getString(KEY_REMOTE_NAME, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_REMOTE_NAME, value).apply()
 
+    /**
+     * 0.2.4: 매크로가 실행될 때 눌리는 위치·스와이프 경로를 화면에 잠깐 보여 줄지.
+     * 기본값은 켜짐이고, 홈 화면 설정 타일에서 끌 수 있습니다.
+     */
+    var showExecutionVisual: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_EXECUTION_VISUAL, true)
+        set(value) = prefs.edit().putBoolean(KEY_SHOW_EXECUTION_VISUAL, value).apply()
+
     /** 조준점으로 마지막에 찍은 시작 좌표 */
     var draftStart: ScreenPoint?
         get() = readPoint(KEY_DRAFT_START_X, KEY_DRAFT_START_Y)
@@ -151,6 +159,7 @@ class MacroStore(context: Context) {
         const val PREFS_NAME = "rider_remote"
         const val KEY_ENABLED = "enabled"
         const val KEY_REMOTE_NAME = "remote_device_name"
+        const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"
         const val KEY_BINDINGS = "bindings"
         const val KEY_DRAFT_START_X = "draft_start_x"
         const val KEY_DRAFT_START_Y = "draft_start_y"

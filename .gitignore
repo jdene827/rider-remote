@@ -5,6 +5,9 @@ keystore.properties
 *.keystore
 release-keystore.jks
 
+# 0.2.4: CI가 항상 같은 인증서로 서명하도록 표준 디버그 키는 저장소에 함께 둡니다.
+!app/debug.keystore
+
 # 빌드 산출물
 .gradle/
 build/

@@ -1,35 +1,63 @@
 package com.jdene.riderremote.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryApps
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.ScreenPoint
+import com.jdene.riderremote.ui.theme.RiderPalette
+
+private val PillShape = RoundedCornerShape(999.dp)
+private val CardShape = RoundedCornerShape(16.dp)
+private val ButtonShape = RoundedCornerShape(14.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,6 +65,7 @@ fun HomeScreen(
     accessibilityEnabled: Boolean,
     overlayAllowed: Boolean,
     remoteEnabled: Boolean,
+    showExecutionVisual: Boolean,
     remoteDeviceName: String,
     bindings: List<MacroBinding>,
     draftStart: ScreenPoint?,
@@ -50,139 +79,229 @@ fun HomeScreen(
     onEditMacro: (MacroBinding) -> Unit,
     onTestMacro: (MacroBinding) -> Unit,
     onDelete: (String) -> Unit,
-    onToggleRemote: (Boolean) -> Unit
+    onToggleRemote: (Boolean) -> Unit,
+    onToggleExecutionVisual: (Boolean) -> Unit
 ) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("배달 리모콘") }) }
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "배달 리모콘",
+                            fontWeight = FontWeight.Bold
+                        )
+                        VersionPill()
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = "블루투스 리모콘 버튼으로 배달앱 화면을 탭·스와이프합니다.",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            // 상단 상태 요약 칩 — 권한 상태를 한눈에
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusPill(label = "접근성", on = accessibilityEnabled)
+                StatusPill(label = "오버레이", on = overlayAllowed)
+                StatusPill(label = "시각화", on = showExecutionVisual && overlayAllowed)
+            }
 
-            StatusCard(
-                title = "1. 접근성 서비스",
-                ok = accessibilityEnabled,
-                description = "리모콘 키를 감지하고 탭·스와이프를 실행하려면 필요합니다. 폰 본체 버튼은 건드리지 않습니다.",
-                actionLabel = if (accessibilityEnabled) "설정 열기" else "권한 켜기",
-                onAction = onOpenAccessibility
-            )
+            if (!accessibilityEnabled || !overlayAllowed) {
+                PermissionBanner(
+                    accessibilityEnabled = accessibilityEnabled,
+                    overlayAllowed = overlayAllowed,
+                    onOpenAccessibility = onOpenAccessibility,
+                    onOpenOverlayPermission = onOpenOverlayPermission
+                )
+            } else {
+                CompactPermissionRow(onOpenSettings = onOpenAccessibility)
+            }
 
-            StatusCard(
-                title = "2. 화면 위 오버레이",
-                ok = overlayAllowed,
-                description = "배민커넥트·쿠팡이츠 화면 위에 조준점을 띄우려면 필요합니다.",
-                actionLabel = if (overlayAllowed) "권한 확인" else "권한 주기",
-                onAction = onOpenOverlayPermission
-            )
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "3. 리모콘 매크로 사용",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            text = "꺼 두면 리모콘 버튼이 원래대로 동작합니다.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+            // 빠른 제어 — 스위치·기기 지정을 한 카드에 타일 형태로
+            Card(
+                shape = CardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column {
+                    SwitchTile(
+                        title = "리모콘 매크로 사용",
+                        description = "꺼 두면 리모콘 버튼이 원래대로 동작합니다.",
+                        checked = remoteEnabled,
+                        onCheckedChange = onToggleRemote
+                    )
+                    TileDivider()
+                    SwitchTile(
+                        title = "매크로 실행 시각화",
+                        description = if (overlayAllowed) {
+                            "매크로가 실행될 때 눌리는 위치·스와이프 경로를 화면에 잠깐 표시합니다."
+                        } else {
+                            "화면 위 오버레이 권한을 켜면 표시됩니다."
+                        },
+                        checked = showExecutionVisual && overlayAllowed,
+                        enabled = overlayAllowed,
+                        onCheckedChange = onToggleExecutionVisual
+                    )
+                    TileDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "리모콘 기기 지정",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (remoteDeviceName.isBlank()) {
+                                    "모든 리모콘 (외부 기기 전체)"
+                                } else {
+                                    remoteDeviceName
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenRemoteDevicePicker,
+                            shape = ButtonShape
+                        ) {
+                            Text("기기 선택")
+                        }
                     }
-                    Switch(checked = remoteEnabled, onCheckedChange = onToggleRemote)
                 }
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            // 주 액션 두 개
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                androidx.compose.material3.Button(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp),
+                    enabled = overlayAllowed,
+                    shape = ButtonShape,
+                    onClick = onShowAim
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("조준점 띄우기", fontWeight = FontWeight.SemiBold)
+                }
+
+                OutlinedButton(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp),
+                    shape = ButtonShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    onClick = onAddNewMacro
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("매크로 추가", fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // 마지막 좌표
+            Surface(
+                shape = ButtonShape,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "리모콘 기기 지정",
-                            style = MaterialTheme.typography.titleMedium
+                            text = "마지막 좌표",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = if (remoteDeviceName.isBlank()) {
-                                "모든 리모콘 (외부 기기 전체)"
+                            text = if (draftStart == null) {
+                                "아직 없습니다 — 조준점을 띄워 버튼 위에 끌어다 놓으세요"
                             } else {
-                                remoteDeviceName
+                                "시작 ${draftStart.x.toInt()}, ${draftStart.y.toInt()}" +
+                                    (draftEnd?.let { "  ·  끝 ${it.x.toInt()}, ${it.y.toInt()}" } ?: "")
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            fontWeight = if (draftStart == null) FontWeight.Normal else FontWeight.SemiBold
                         )
                     }
-                    OutlinedButton(onClick = onOpenRemoteDevicePicker) {
-                        Text("기기 선택")
+                    if (draftStart != null) {
+                        TextButton(onClick = onQuickAdd) {
+                            Text("빠른 추가", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    modifier = Modifier.weight(1f),
-                    enabled = overlayAllowed,
-                    onClick = onShowAim
-                ) {
-                    Text("조준점 띄우기")
-                }
-
-                OutlinedButton(
-                    modifier = Modifier.weight(1f),
-                    onClick = onAddNewMacro
-                ) {
-                    Text("매크로 추가")
-                }
+                Text(
+                    text = "매크로",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${bindings.size}개",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
-
-            Text(
-                text = if (draftStart == null) {
-                    "아직 찍은 좌표가 없습니다. 조준점을 띄워 버튼 위에 끌어다 놓으세요."
-                } else {
-                    "마지막 좌표 — 시작 (${draftStart.x.toInt()}, ${draftStart.y.toInt()})" +
-                        (draftEnd?.let { " · 끝 (${it.x.toInt()}, ${it.y.toInt()})" } ?: "")
-                },
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            if (draftStart != null) {
-                OutlinedButton(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onQuickAdd
-                ) {
-                    Text("이 좌표로 빠른 추가 (재생/한 번)")
-                }
-            }
-
-            Text(
-                text = "매크로 ${bindings.size}개",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
 
             if (bindings.isEmpty()) {
-                Text(
-                    text = "등록된 매크로가 없습니다. 좌표를 찍고 매크로를 추가하면 바로 동작합니다.",
-                    style = MaterialTheme.typography.bodySmall
-                )
+                Surface(
+                    shape = CardShape,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "등록된 매크로가 없습니다",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "좌표를 찍고 매크로를 추가하면 리모콘 버튼 하나로 바로 동작합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             } else {
                 Text(
                     text = "배달앱별로 묶어서 보여 줍니다. 배민커넥트·쿠팡이츠 매크로는 그 앱이 화면 앞에 있을 때만 동작합니다.",
@@ -190,7 +309,7 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 bindings.sortedBy { DeliveryApps.orderOf(it.targetPackage) }.forEach { binding ->
-                    MacroRow(
+                    MacroCard(
                         binding = binding,
                         onEdit = { onEditMacro(binding) },
                         onTest = { onTestMacro(binding) },
@@ -199,152 +318,392 @@ fun HomeScreen(
                 }
             }
 
-            Text(
-                text = "조준점을 띄운 채 배달앱으로 넘어가 원을 끌어다 놓으면 그 자리에 탭·스와이프합니다. 원 위에 지금 좌표가 숫자로 보입니다.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 4.dp),
+                color = MaterialTheme.colorScheme.outlineVariant
             )
             Text(
-                text = "매크로 추가 화면 위쪽 '배달 동작 프리셋'에서 수락·거절·배차받기·정보올리기·정보내리기·이전배달확인·뒤로가기를 고르면 설정이 한 번에 채워집니다. 좌표는 편집 화면에서 X/Y 숫자로 직접 넣거나, ±10 버튼으로 맞출 수 있습니다. '뒤로가기'는 좌표 없이 시스템 뒤로가기를 실행합니다.",
+                text = "조준점을 띄운 채 배달앱으로 넘어가 원을 끌어다 놓으면 그 자리에 탭·스와이프합니다.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "프리셋에서 수락·거절·배차받기·배달완료·정보올리기·정보내리기·이전배달확인·뒤로가기를 고르면 설정이 한 번에 채워집니다. '뒤로가기'는 좌표 없이 시스템 뒤로가기를 실행합니다.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
 @Composable
-private fun StatusCard(
-    title: String,
-    ok: Boolean,
-    description: String,
-    actionLabel: String,
-    onAction: () -> Unit
+private fun VersionPill() {
+    val version = BuildConfig.VERSION_NAME.removeSuffix("-debug")
+    Text(
+        text = "v$version",
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .background(
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                shape = PillShape
+            )
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+    )
+}
+
+@Composable
+private fun StatusPill(label: String, on: Boolean) {
+    val color = if (on) RiderPalette.Mint else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .background(color.copy(alpha = if (on) 0.14f else 0.08f), PillShape)
+            .border(1.dp, color.copy(alpha = 0.35f), PillShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .background(color, CircleShape)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = "$label ${if (on) "ON" else "OFF"}",
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun PermissionBanner(
+    accessibilityEnabled: Boolean,
+    overlayAllowed: Boolean,
+    onOpenAccessibility: () -> Unit,
+    onOpenOverlayPermission: () -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        shape = CardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f))
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
                 )
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = if (ok) "켜짐" else "꺼짐",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (ok) Color(0xFF66BB6A) else MaterialTheme.colorScheme.error
+                    text = "권한을 켜야 매크로가 동작합니다",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
                 )
             }
-            Text(text = description, style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = onAction) { Text(actionLabel) }
+
+            if (!accessibilityEnabled) {
+                PermissionLine(
+                    title = "접근성 서비스",
+                    description = "리모콘 키 감지 · 탭·스와이프 실행",
+                    actionLabel = "켜기",
+                    onAction = onOpenAccessibility
+                )
+            }
+            if (!overlayAllowed) {
+                PermissionLine(
+                    title = "화면 위 오버레이",
+                    description = "조준점 · 실행 시각화에 필요",
+                    actionLabel = "켜기",
+                    onAction = onOpenOverlayPermission
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun MacroRow(
+private fun PermissionLine(
+    title: String,
+    description: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        FilledTonalButton(onClick = onAction, shape = ButtonShape) {
+            Text(actionLabel)
+        }
+    }
+}
+
+/** 권한이 모두 켜져 있을 때: 상태 카드 대신 한 줄로 접어 스크롤을 줄입니다. */
+@Composable
+private fun CompactPermissionRow(onOpenSettings: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                ButtonShape
+            )
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, ButtonShape)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Filled.Check,
+            contentDescription = null,
+            tint = RiderPalette.Mint,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "권한 모두 켜짐",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        TextButton(onClick = onOpenSettings) {
+            Text("설정", style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun SwitchTile(
+    title: String,
+    description: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+private fun TileDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+    )
+}
+
+@Composable
+private fun MacroCard(
     binding: MacroBinding,
     onEdit: () -> Unit,
     onTest: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val accent = RiderPalette.accentFor(binding.targetPackage)
+    val presetLabel = DeliveryPreset.labelOf(binding.preset)
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit)
+            .clickable(onClick = onEdit),
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row {
+                AppBadge(packageName = binding.targetPackage, accent = accent)
+                Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PillTag("${binding.button.label} · ${binding.pressType.label}")
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = binding.targetLabel ?: "모든 앱",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "${binding.button.label} · ${binding.pressType.label} → ${binding.actionType.label}" +
-                            when (binding.actionType) {
-                                ActionType.SWIPE -> " (${binding.durationMs}ms)"
-                                // '앱 켜기'는 어떤 앱을 띄우는지가 카드에서 바로 보여야 합니다.
-                                ActionType.LAUNCH_APP -> " → ${binding.launchDisplayName}"
-                                else -> ""
-                            },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        text = actionTitle(binding),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    val presetLabel = DeliveryPreset.labelOf(binding.preset)
                     if (presetLabel != null) {
                         Text(
-                            text = "프리셋: $presetLabel",
+                            text = "프리셋 · $presetLabel",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = detailText(binding),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    text = binding.targetLabel ?: "모든 앱",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = when (binding.targetPackage) {
-                        DeliveryApps.BAEMIN.packageName -> Color(0xFF2AC1BC)
-                        DeliveryApps.COUPANG.packageName -> Color(0xFFE5322B)
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
             }
-            val detailText = when (binding.actionType) {
-                ActionType.SWIPE ->
-                    "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
-                ActionType.TAP ->
-                    "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()})"
-                ActionType.AUTO_TEXT -> {
-                    val keywordText = if (binding.keywords.isEmpty()) "없음" else binding.keywords.joinToString(", ")
-                    "찾는 글자: $keywordText"
-                }
-                ActionType.LAUNCH_APP -> {
-                    val pkg = binding.launchPackage?.takeIf { it.isNotBlank() } ?: "패키지 미지정"
-                    "실행할 앱: ${binding.launchDisplayName} ($pkg)"
-                }
-                ActionType.BACK -> "안드로이드 시스템 뒤로가기 · 좌표 없이 동작합니다"
-            }
-            Text(
-                text = detailText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onTest,
-                    modifier = Modifier.padding(end = 8.dp)
-                ) {
-                    Text("지금 실행")
+                TextButton(onClick = onTest) {
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("지금 실행", style = MaterialTheme.typography.labelMedium)
                 }
-                TextButton(
-                    onClick = onEdit,
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    Text("편집")
+                TextButton(onClick = onEdit) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("편집", style = MaterialTheme.typography.labelMedium)
                 }
                 TextButton(onClick = onDelete) {
-                    Text("삭제", color = MaterialTheme.colorScheme.error)
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "삭제",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             }
         }
     }
+}
+
+private fun actionTitle(binding: MacroBinding): String {
+    val presetLabel = DeliveryPreset.labelOf(binding.preset)
+    return when (binding.actionType) {
+        ActionType.TAP -> "→ 탭"
+        ActionType.SWIPE -> "→ 스와이프 (${binding.durationMs}ms)"
+        ActionType.AUTO_TEXT -> "→ ${presetLabel ?: "화면 버튼 자동"}"
+        ActionType.LAUNCH_APP -> "→ 앱 켜기 · ${binding.launchDisplayName}"
+        ActionType.BACK -> "→ 뒤로가기"
+    }
+}
+
+private fun detailText(binding: MacroBinding): String = when (binding.actionType) {
+    ActionType.SWIPE ->
+        "좌표 (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
+    ActionType.TAP ->
+        "좌표 (${binding.start.x.toInt()}, ${binding.start.y.toInt()})"
+    ActionType.AUTO_TEXT -> {
+        val keywordText = if (binding.keywords.isEmpty()) "없음" else binding.keywords.joinToString(", ")
+        "찾는 글자 · $keywordText"
+    }
+    ActionType.LAUNCH_APP -> {
+        val pkg = binding.launchPackage?.takeIf { it.isNotBlank() } ?: "패키지 미지정"
+        "실행할 앱 · ${binding.launchDisplayName} ($pkg)"
+    }
+    ActionType.BACK -> "안드로이드 시스템 뒤로가기 · 좌표 없이 동작합니다"
+}
+
+@Composable
+private fun AppBadge(packageName: String?, accent: Color) {
+    val letter = when (packageName) {
+        DeliveryApps.BAEMIN.packageName -> "배"
+        DeliveryApps.COUPANG.packageName -> "쿠"
+        else -> "전"
+    }
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .background(accent.copy(alpha = 0.16f), CircleShape)
+            .border(1.dp, accent.copy(alpha = 0.55f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = accent
+        )
+    }
+}
+
+@Composable
+private fun PillTag(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                PillShape
+            )
+            .padding(horizontal = 9.dp, vertical = 3.dp)
+    )
 }
