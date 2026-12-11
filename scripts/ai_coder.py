@@ -11,6 +11,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -80,14 +81,14 @@ Repository files:
 Sample file contents (current versions):
 {json.dumps(sample_files, ensure_ascii=False)}
 
-Return ONLY valid JSON in this exact schema:
-{{
-  "summary": "short Korean summary of changes",
-  "files": [
-    {{"path": "app/src/main/java/...", "content": "full updated file content"}}
-  ]
-}}
-Return complete file contents for every file you change. Keep the code compilable with Kotlin 2.0.21 + Compose Material3 (BOM 2024.12.01)."""
+Return your answer in EXACTLY this plain-text format — no JSON, no markdown code fences:
+### summary: <한 줄 한국어 요약>
+### file: <repository path, e.g. app/src/main/java/com/jdene/riderremote/ui/HomeScreen.kt>
+<그 파일의 전체 새 내용을 그대로>
+### file: <repository path>
+<그 파일의 전체 새 내용을 그대로>
+
+Rules: include only the files you change, and always the COMPLETE new file content (never diffs or fragments). The raw file text goes after each "### file:" line verbatim, including quotes and backslashes. Keep the code compilable with Kotlin 2.0.21 + Compose Material3 (BOM 2024.12.01)."""
 
 models = [m.strip() for m in os.environ.get("GEMINI_MODELS", "").split(",") if m.strip()]
 
@@ -97,7 +98,6 @@ def call(model):
     payload = json.dumps({
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "responseMimeType": "application/json",
             "temperature": 0.2,
             "maxOutputTokens": 65536,
         },
@@ -117,18 +117,47 @@ def response_text(data):
     return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
 
 
+def parse_reply(raw):
+    """모델 응답을 {"summary", "files"} 로 바꿉니다. 구분자 형식과 (예전) JSON을 모두 받습니다."""
+    txt = raw.strip()
+    if txt.startswith("```"):
+        txt = txt.split("\n", 1)[1] if "\n" in txt else txt
+        if txt.rstrip().endswith("```"):
+            txt = txt.rstrip()[:-3]
+    if txt.lstrip().startswith("{"):
+        try:
+            obj = json.loads(txt)
+            if isinstance(obj, dict) and obj.get("files"):
+                return obj
+        except json.JSONDecodeError:
+            pass
+
+    summary, files, cur_path, buf = "", [], None, []
+    for line in txt.splitlines():
+        m = re.match(r"^###\s*file:\s*(\S+)\s*$", line)
+        if m:
+            if cur_path:
+                files.append({"path": cur_path, "content": "\n".join(buf).rstrip("\n")})
+            cur_path, buf = m.group(1), []
+            continue
+        m2 = re.match(r"^###\s*summary:\s*(.*)$", line)
+        if m2:
+            summary = m2.group(1).strip()
+            continue
+        if cur_path is not None:
+            buf.append(line)
+    if cur_path:
+        files.append({"path": cur_path, "content": "\n".join(buf).rstrip("\n")})
+    if files:
+        return {"summary": summary or "AI 수정 완료", "files": files}
+    return None
+
+
 def extract(data):
-    """응답에서 JSON을 꺼냅니다. 잘렸거나 형식이 깨졌으면 (None, 원문)을 돌려줍니다."""
+    """응답에서 파일 목록을 꺼냅니다. 형식이 깨졌으면 (None, 원문)을 돌려줍니다."""
     raw = response_text(data)
-    if raw.startswith("```"):
-        raw = raw.split("\n", 1)[1] if "\n" in raw else raw
-        if raw.rstrip().endswith("```"):
-            raw = raw.rstrip()[:-3]
-    try:
-        obj = json.loads(raw)
-    except json.JSONDecodeError:
-        return None, raw
-    if not isinstance(obj, dict) or not obj.get("files"):
+    obj = parse_reply(raw)
+    if obj is None:
         return None, raw
     return obj, raw
 
@@ -168,7 +197,7 @@ for round_no in range(2):
                 f"[{model}] 응답 JSON이 잘렸거나 형식이 다릅니다(finishReason: {finish}, {len(raw)}자, part {nparts}개) — 다음 모델로 넘어갑니다.",
                 flush=True,
             )
-            print("---- 응답 앞부분 ----\n" + raw[:800], file=sys.stderr, flush=True)
+            print("---- 응답 앞부분 ----\n" + raw[:500] + "\n---- 응답 끝부분 ----\n" + raw[-500:], file=sys.stderr, flush=True)
             last_err = f"{model} → JSON 잘림/형식 오류 (finishReason: {finish})"
             break
         if result:
