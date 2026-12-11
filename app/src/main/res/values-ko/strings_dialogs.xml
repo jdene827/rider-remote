@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="visual_duration_min">0.2초</string>
+    <string name="visual_duration_max">1.5초</string>
+    <string name="visual_duration_value">%1$.1f초</string>
+    <string name="visual_color_chip_desc">%1$s</string>
+    <string name="visual_color_chip_desc_selected">%1$s (선택됨)</string>
+    <string name="visual_open_overlay_permission">권한 켜기</string>
+</resources>

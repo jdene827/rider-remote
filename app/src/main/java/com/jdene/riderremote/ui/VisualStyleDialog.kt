@@ -32,10 +32,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.R
 import com.jdene.riderremote.data.VisualColor
 import com.jdene.riderremote.data.VisualStyle
 import kotlin.math.roundToInt
@@ -70,11 +72,11 @@ fun VisualStyleDialog(
         alphaPercent = alphaPercent.roundToInt()
     ).clamped
 
-    val selectedColor = VisualStyle.palette.firstOrNull { it.argb == style.colorArgb }
+    val colorName = visualColorLabel(style.colorArgb) ?: VisualStyle.hexText(style.colorArgb)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("시각화 꾸미기") },
+        title = { Text(stringResource(R.string.visual_dialog_title)) },
         text = {
             Column(
                 modifier = Modifier
@@ -84,7 +86,7 @@ fun VisualStyleDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
-                    text = "매크로가 실행될 때 화면에 잠깐 보이는 표시의 시간·색·투명도입니다.",
+                    text = stringResource(R.string.visual_dialog_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -95,13 +97,13 @@ fun VisualStyleDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "표시 시간",
+                            text = stringResource(R.string.visual_duration_label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = VisualStyle.durationText(style.durationMs),
+                            text = stringResource(R.string.visual_duration_value, style.durationMs / 1000f),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -121,13 +123,13 @@ fun VisualStyleDialog(
                     )
                     Row {
                         Text(
-                            text = "0.2초",
+                            text = stringResource(R.string.visual_duration_min),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "1.5초",
+                            text = stringResource(R.string.visual_duration_max),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -138,13 +140,13 @@ fun VisualStyleDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "색상",
+                            text = stringResource(R.string.visual_color_label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = selectedColor?.label ?: VisualStyle.hexText(style.colorArgb),
+                            text = colorName,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -168,7 +170,7 @@ fun VisualStyleDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "투명도",
+                            text = stringResource(R.string.visual_alpha_label),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
@@ -191,13 +193,13 @@ fun VisualStyleDialog(
                     )
                     Row {
                         Text(
-                            text = "20% (옅게)",
+                            text = stringResource(R.string.visual_alpha_light),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = "100% (진하게)",
+                            text = stringResource(R.string.visual_alpha_dark),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -210,24 +212,24 @@ fun VisualStyleDialog(
                         modifier = Modifier.fillMaxWidth(),
                         onClick = { onTest(style) }
                     ) {
-                        Text("화면에서 테스트", fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.visual_test_button), fontWeight = FontWeight.SemiBold)
                     }
                     if (overlayAllowed) {
                         Text(
-                            text = "화면 가운데에 방금 고른 모양으로 한 번 표시합니다. 배달앱 화면 위에서도 그대로 보입니다.",
+                            text = stringResource(R.string.visual_test_desc),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "오버레이 권한이 없어 화면 테스트를 할 수 없습니다.",
+                                text = stringResource(R.string.visual_test_no_overlay),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onOpenOverlay) {
-                                Text("권한 켜기", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.visual_open_overlay_permission), style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }
@@ -236,12 +238,12 @@ fun VisualStyleDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(style) }) {
-                Text("저장")
+                Text(stringResource(R.string.common_save))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("취소")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     )
@@ -276,7 +278,7 @@ private fun VisualPreview(style: VisualStyle) {
         ) {
             // 라벨 알약 (실제 시각화와 같은 어두운 배경 + 고른 색 테두리)
             Text(
-                text = "미리보기",
+                text = stringResource(R.string.visual_preview),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = Color.White.copy(alpha = a),
@@ -311,7 +313,7 @@ private fun VisualPreview(style: VisualStyle) {
             }
 
             Text(
-                text = "${style.summary} · ${VisualStyle.hexText(style.colorArgb)}",
+                text = "${visualSummary(style)} · ${VisualStyle.hexText(style.colorArgb)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -328,6 +330,12 @@ private fun ColorChip(chip: VisualColor, selected: Boolean, onClick: () -> Unit)
     } else {
         MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     }
+    val chipName = visualColorLabel(chip.argb) ?: VisualStyle.hexText(chip.argb)
+    val desc = if (selected) {
+        stringResource(R.string.visual_color_chip_desc_selected, chipName)
+    } else {
+        stringResource(R.string.visual_color_chip_desc, chipName)
+    }
     Box(
         modifier = Modifier
             .size(34.dp)
@@ -335,7 +343,7 @@ private fun ColorChip(chip: VisualColor, selected: Boolean, onClick: () -> Unit)
             .padding(4.dp)
             .background(color, CircleShape)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = "${chip.label} 색상${if (selected) " 선택됨" else ""}" },
+            .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center
     ) {
         if (selected) {
@@ -347,4 +355,16 @@ private fun ColorChip(chip: VisualColor, selected: Boolean, onClick: () -> Unit)
             )
         }
     }
+}
+
+@Composable
+private fun visualColorLabel(argb: Int): String? = when (argb) {
+    0xFF2AC1BC.toInt() -> stringResource(R.string.visual_color_mint)
+    0xFF38BDF8.toInt() -> stringResource(R.string.visual_color_sky)
+    0xFF4ADE80.toInt() -> stringResource(R.string.visual_color_lime)
+    0xFFFACC15.toInt() -> stringResource(R.string.visual_color_yellow)
+    0xFFFB923C.toInt() -> stringResource(R.string.visual_color_orange)
+    0xFFF43F5E.toInt() -> stringResource(R.string.visual_color_red)
+    0xFFF8FAFC.toInt() -> stringResource(R.string.visual_color_white)
+    else -> null
 }
