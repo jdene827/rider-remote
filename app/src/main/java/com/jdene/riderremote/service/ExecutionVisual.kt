@@ -214,7 +214,8 @@ object ExecutionVisual {
     private class VisualView(
         context: Context,
         private val shape: Shape,
-        style: VisualStyle
+        // 주의: apply { style = ... } 안에서 Paint.style 과 이름이 겹치지 않도록 visualStyle 로 둡니다.
+        visualStyle: VisualStyle
     ) : View(context) {
 
         var progress: Float = 0f
@@ -222,9 +223,9 @@ object ExecutionVisual {
         private val density = resources.displayMetrics.density
 
         /** 사용자가 고른 색과 투명도 (0.2.7) */
-        private val accent: Int = style.colorArgb
-        private val accentSoft: Int = lighten(style.colorArgb, 0.45f)
-        private val alphaScale: Float = style.alphaScale
+        private val accent: Int = visualStyle.colorArgb
+        private val accentSoft: Int = lighten(visualStyle.colorArgb, 0.45f)
+        private val alphaScale: Float = visualStyle.alphaScale
 
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accent

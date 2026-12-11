@@ -18,7 +18,7 @@
   - 기본 프리셋 `TriggerButton.presets`: 재생/일시정지(85), 다음(87), 이전(88), 볼륨 업(24), 볼륨 다운(25).
   - `TriggerButton.of(keyCode: Int)`: 프리셋이면 그 프리셋, 아니면 `KeyEvent.keyCodeToString(keyCode)`(예: `KEYCODE_BUTTON_1`)를 라벨로 한 새 인스턴스.
   - `fromKeyCode(keyCode): TriggerButton?`, `labelFor(keyCode): String`, `keyCodeName(keyCode): String`, `fromLegacyName(name): TriggerButton?`(예전 저장값 `MEDIA_PLAY`·`MEDIA_NEXT`·`MEDIA_PREVIOUS`·`VOLUME_UP`·`VOLUME_DOWN` 변환) 제공.
-- `PressType`: 한 번, 두 번, 길게.
+- `PressType`: 한 번(`SINGLE`), 두 번(`DOUBLE`), 세 번(`TRIPLE`, 0.2.7), 길게(`LONG`).
 - `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`, `BACK("뒤로가기")`.
 - `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 네 개를 추가.
   - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개(`"수락,배차수락"`).
@@ -83,8 +83,11 @@
 - **목록에 없는 keyCode도 동작**: `TriggerButton.fromKeyCode(keyCode)`가 null이라고 `false`를 반환하지 않습니다. `TriggerButton.of(keyCode)`로 만들어 처리합니다.
 - 단, 그 keyCode에 켜진 매크로(`store.hasBindingFor(keyCode)`)가 하나도 없으면 이벤트를 소비하지 않고 `false`를 반환합니다.
 - 같은 버튼 판정:
-  - 280ms 안에 두 번 → `DOUBLE`
-  - 550ms 이상 누르고 있으면 → `LONG` (한 번 더 눌렀을 때 SINGLE이 겹치지 않아야 함)
+  - 280ms 안에 두 번 → `DOUBLE`, 세 번 → `TRIPLE` (0.2.7)
+  - 420ms 이상 누르고 있으면 → `LONG` (0.2.7: 550ms → 420ms. 리모콘이 UP을 300~500ms에 끊는 기기에서 0.5초를 못 채워 SINGLE로 빠지던 문제)
+  - `ACTION_DOWN`은 `isDown`으로 중복을 걸러, 리모콘이 누르는 동안 `repeatCount = 0`으로 DOWN을 반복해도 길게 누르기 타이머를 다시 걸지 않습니다(0.2.7).
+  - `LONG` 매크로만 있는 버튼을 짧게 누르면 진단 카드에 `차단 — 길게(0.4초 이상) 눌러야 실행됩니다`를 남깁니다.
+  - 두 번째 탭에서 `TRIPLE` 매크로가 없으면(`MacroStore.hasTripleBinding`) 280ms를 더 기다리지 않고 바로 `DOUBLE`을 실행합니다.
   - 그 외 → `SINGLE`
 - 실행할 매크로 선택: `store.find(keyCode, pressType, foregroundPackage)` — 앱을 지정한 매크로가 우선, 없으면 "모든 앱" 매크로.
 - 포그라운드 앱: `rootInActiveWindow?.packageName`. null이면 "모든 앱" 매크로만 사용.
@@ -160,6 +163,7 @@
 | 배차받기 | `TAKE_ORDER` | AUTO_TEXT `배차받기, 배차 받기, 배차` |
 | 도착 (0.2.7) | `ARRIVE` | AUTO_TEXT `도착, 매장도착, 매장 도착, 픽업도착, 도착완료, 도착 완료` |
 | 픽업완료 (0.2.7) | `PICKUP` | AUTO_TEXT `픽업완료, 픽업 완료, 픽업, 음식수령, 수령완료` |
+| 오른쪽밀기 (0.2.7) | `SLIDE_RIGHT` | SWIPE 오른쪽(같은 높이 y 88%, x 18% → 86%, 350ms) |
 | 배달완료 (0.2.4) | `COMPLETE` | AUTO_TEXT `배달완료, 배달 완료, 전달완료, 전달 완료, 완료` |
 | 정보올리기 (0.2.6) | `INFO_UP` | SWIPE 위로(세로 중앙선, y 84% → 38%) |
 | 정보내리기 (0.2.6) | `INFO_DOWN` | SWIPE 아래로(세로 중앙선, y 38% → 84%) |
@@ -169,7 +173,7 @@
 - AUTO_TEXT 프리셋을 고르면 `keywordsText`가 그 키워드로 채워지고 `fallbackToCoordinate`가 켜집니다.
 - **키워드가 겹치지 않게 유지합니다.** `완료`는 0.2.4에서 `이전배달확인`에서 빼 `배달완료`만 씁니다(배달완료를 누를 때 이전 내역이 열리지 않도록).
 - 저장된 매크로의 `preset` 이름을 읽어 홈 카드에 `프리셋: 배달완료`처럼 보여 줍니다(`DeliveryPreset.labelOf`).
-- `DeliveryPreset.isVerticalSheetSwipe`(스와이프 + 방향이 있는 프리셋), `looksOffVerticalSwipe(binding, width)`(X가 다르거나 방향이 반대), `resolveSwipePoints(binding, width, height)`(실행에 쓸 좌표 — 어긋나 있으면 중앙선 기본값)를 제공합니다.
+- `DeliveryPreset.isVerticalSheetSwipe`(스와이프 + UP/DOWN인 프리셋), `isHorizontalSlideSwipe`(스와이프 + RIGHT인 프리셋, 0.2.7), `looksOffVerticalSwipe(binding, width)`(X가 다르거나 방향이 반대), `looksOffHorizontalSwipe(binding, height)`(0.2.7: Y가 다르거나 오른쪽→왼쪽), `resolveSwipePoints(binding, width, height)`(실행에 쓸 좌표 — 어긋나 있으면 프리셋 기본값)를 제공합니다. **`SwipeDirection.RIGHT`는 `isVerticalSheetSwipe`가 아니므로 대각선 보정이 가로 스와이프를 덮어쓰지 않습니다.**
 - `MacroStore` 마이그레이션 `migrateSwipePresetDefaults`(저장 키 `swipe_default_version`, 현재 3): 0.2.0 기본값(72% ↔ 30%)과 0.2.5까지 대각선으로 꼬인 프리셋 스와이프를 한 번만 정리합니다. 사용자가 직접 맞춘 세로 스와이프는 건드리지 않습니다.
 - `GestureRunner`는 스와이프 좌표를 한 번만 계산해 시각화와 `dispatchGesture`에 같은 값을 넘깁니다.
 

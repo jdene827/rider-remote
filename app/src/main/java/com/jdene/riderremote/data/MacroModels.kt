@@ -48,6 +48,9 @@ data class TriggerButton(val keyCode: Int, val label: String) {
 enum class PressType(val label: String) {
     SINGLE("한 번"),
     DOUBLE("두 번"),
+
+    /** 0.2.7: 두 번 대신 쓰는 세 번 누르기 */
+    TRIPLE("세 번"),
     LONG("길게")
 }
 

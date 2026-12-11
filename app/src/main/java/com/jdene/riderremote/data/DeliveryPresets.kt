@@ -1,7 +1,7 @@
 package com.jdene.riderremote.data
 
-/** 스와이프 방향 (배달앱 화면에서 정보 영역을 올리거나 내릴 때) */
-enum class SwipeDirection { UP, DOWN }
+/** 스와이프 방향 (배달앱 화면에서 정보 영역을 올리거나 내리거나, 슬라이드 버튼을 옆으로 밀 때) */
+enum class SwipeDirection { UP, DOWN, RIGHT }
 
 /**
  * 배달 현장에서 손이 많이 가는 동작들(0.2.7 기준 10가지).
@@ -22,7 +22,12 @@ enum class DeliveryPreset(
     val keywords: List<String> = emptyList(),
     val swipeDirection: SwipeDirection? = null,
     val swipeFromY: Float = 0f,
-    val swipeToY: Float = 0f
+    val swipeToY: Float = 0f,
+    /** 0.2.7: 가로 스와이프(오른쪽밀기)의 시작·끝 X 비율 */
+    val swipeFromX: Float = 0f,
+    val swipeToX: Float = 0f,
+    /** 스와이프 프리셋을 골랐을 때 채워지는 스와이프 시간(ms) */
+    val swipeDurationMs: Int = 320
 ) {
     ACCEPT("수락", ActionType.AUTO_TEXT, listOf("수락", "모두수락", "모두 수락", "배차수락")),
     REJECT("거절", ActionType.AUTO_TEXT, listOf("거절", "모두거절", "모두 거절")),
@@ -64,6 +69,23 @@ enum class DeliveryPreset(
         swipeFromY = 0.38f,
         swipeToY = 0.84f
     ),
+
+    /**
+     * 0.2.7: 쿠팡이츠 픽업완료처럼 **오른쪽으로 밀어야** 되는 슬라이드 버튼.
+     *
+     * 화면 아래쪽(높이 88%)의 같은 높이에서 x 18% → 86%로 가로로만 밀어,
+     * 세로 스와이프(정보올리기·정보내리기)와 섞이지 않게 했습니다.
+     */
+    SLIDE_RIGHT(
+        "오른쪽밀기",
+        ActionType.SWIPE,
+        swipeDirection = SwipeDirection.RIGHT,
+        swipeFromY = 0.88f,
+        swipeToY = 0.88f,
+        swipeFromX = 0.18f,
+        swipeToX = 0.86f,
+        swipeDurationMs = 350
+    ),
     PREV_DELIVERY(
         "이전배달확인",
         ActionType.AUTO_TEXT,
@@ -80,13 +102,30 @@ enum class DeliveryPreset(
     /**
      * 0.2.6: 화면 수직 중앙선을 따라 위아래로만 미는 스와이프 프리셋인지.
      * (정보올리기·정보내리기)
+     *
+     * 0.2.7: 오른쪽밀기(RIGHT)는 **가로** 스와이프라서 여기에 포함하지 않습니다.
+     * 여기에 넣으면 대각선 보정 로직이 가로 스와이프를 세로로 덮어써 버립니다.
      */
     val isVerticalSheetSwipe: Boolean
-        get() = actionType == ActionType.SWIPE && swipeDirection != null
+        get() = actionType == ActionType.SWIPE &&
+            (swipeDirection == SwipeDirection.UP || swipeDirection == SwipeDirection.DOWN)
+
+    /** 0.2.7: 같은 높이에서 왼쪽 → 오른쪽으로 미는 슬라이드 프리셋인지 (오른쪽밀기) */
+    val isHorizontalSlideSwipe: Boolean
+        get() = actionType == ActionType.SWIPE && swipeDirection == SwipeDirection.RIGHT
 
     /** 스와이프 프리셋의 기본 시작·끝 좌표. 스와이프가 아니면 null */
     fun defaultSwipePoints(width: Float, height: Float): Pair<ScreenPoint, ScreenPoint>? {
         if (actionType != ActionType.SWIPE) return null
+
+        if (swipeDirection == SwipeDirection.RIGHT) {
+            // 0.2.7: Y는 같은 높이(기본 88%), X만 왼쪽 18% → 오른쪽 86%로 밀어야 슬라이드가 풀립니다.
+            val y = height * (if (swipeFromY > 0f) swipeFromY else SLIDE_BUTTON_Y)
+            val fromX = width * (if (swipeFromX > 0f) swipeFromX else SLIDE_FROM_X)
+            val toX = width * (if (swipeToX > 0f) swipeToX else SLIDE_TO_X)
+            return ScreenPoint(fromX, y) to ScreenPoint(toX, y)
+        }
+
         // 0.2.6: X는 항상 화면 정중앙 한 줄. 시작·끝이 같은 X여야 세로로만 밀립니다.
         val centerX = width / 2f
         val fromY = if (swipeFromY > 0f) height * swipeFromY else height * SHEET_HANDLE_Y
@@ -100,6 +139,11 @@ enum class DeliveryPreset(
 
         /** 정보 시트 위쪽, 스와이프 도착 높이(화면 비율) */
         const val SHEET_TOP_Y = 0.38f
+
+        /** 0.2.7: 오른쪽밀기 기본값 — 슬라이드 버튼 높이와 좌우 위치(화면 비율) */
+        const val SLIDE_BUTTON_Y = 0.88f
+        const val SLIDE_FROM_X = 0.18f
+        const val SLIDE_TO_X = 0.86f
 
         fun fromName(name: String?): DeliveryPreset? = entries.firstOrNull { it.name == name }
 
@@ -135,7 +179,8 @@ enum class DeliveryPreset(
             return when (preset.swipeDirection) {
                 SwipeDirection.UP -> binding.end.y >= binding.start.y
                 SwipeDirection.DOWN -> binding.end.y <= binding.start.y
-                null -> false
+                // 0.2.7: 가로 프리셋은 위에서 걸렀으므로 여기서는 해당 없음
+                SwipeDirection.RIGHT, null -> false
             }
         }
 
@@ -152,10 +197,31 @@ enum class DeliveryPreset(
             height: Float
         ): Pair<ScreenPoint, ScreenPoint> {
             val preset = fromName(binding.preset)
-            if (preset != null && looksOffVerticalSwipe(binding, width)) {
-                preset.defaultSwipePoints(width, height)?.let { return it }
+            if (preset != null) {
+                if (looksOffVerticalSwipe(binding, width) || looksOffHorizontalSwipe(binding, height)) {
+                    preset.defaultSwipePoints(width, height)?.let { return it }
+                }
             }
             return binding.start to binding.end
+        }
+
+        /**
+         * 0.2.7: 저장된 좌표가 '왼쪽 → 오른쪽' 가로 밀기에서 벗어났는지.
+         *  - 위아래로 기울었거나(세로 성분이 큼)
+         *  - 방향이 반대(오른쪽 → 왼쪽)
+         *
+         * 이때만 프리셋 기본 좌표로 바로잡습니다. 세로 프리셋 검사([looksOffVerticalSwipe])는
+         * 가로 프리셋을 건드리지 않습니다.
+         */
+        fun looksOffHorizontalSwipe(binding: MacroBinding, height: Float): Boolean {
+            val preset = fromName(binding.preset) ?: return false
+            if (!preset.isHorizontalSlideSwipe) return false
+
+            val dy = kotlin.math.abs(binding.end.y - binding.start.y)
+            val tolerance = if (height > 0f) height * 0.02f else 2f
+            if (dy > tolerance) return true
+
+            return binding.end.x <= binding.start.x
         }
     }
 }

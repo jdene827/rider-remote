@@ -176,6 +176,24 @@ class MacroStore(context: Context) {
     }
 
     /**
+     * 0.2.7: 이 키·이 누름 방식에 맞는 매크로가 있는지.
+     *
+     * 세 번 누르기(triple)를 넣으면서 "이 버튼은 두 번/세 번 중 무엇까지 기다려야 하나"를
+     * 누를 때마다 판단해야 해서 따로 빼 두었습니다.
+     */
+    fun hasPressBinding(keyCode: Int, pressType: PressType, foregroundPackage: String?): Boolean =
+        bindings().any {
+            it.enabled &&
+                it.button.keyCode == keyCode &&
+                it.pressType == pressType &&
+                (it.targetPackage == null || it.targetPackage == foregroundPackage)
+        }
+
+    /** 0.2.7: 세 번 누르기 매크로가 등록된 버튼인지 (대기 시간을 늘릴지 판단) */
+    fun hasTripleBinding(keyCode: Int, foregroundPackage: String?): Boolean =
+        hasPressBinding(keyCode, PressType.TRIPLE, foregroundPackage)
+
+    /**
      * 해당 키코드로 지금 화면 앞의 앱(또는 모든 앱)에서 실행될 매크로가 있는지 확인합니다.
      * 없으면 리모콘 키를 소비하지 않고 그대로 통과시킵니다.
      */
