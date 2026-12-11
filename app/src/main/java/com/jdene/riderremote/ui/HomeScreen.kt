@@ -267,13 +267,18 @@ private fun MacroRow(
                     modifier = Modifier.weight(1f)
                 )
             }
+            val detailText = when (binding.actionType) {
+                ActionType.SWIPE ->
+                    "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
+                ActionType.TAP ->
+                    "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()})"
+                ActionType.AUTO_TEXT -> {
+                    val keywordText = if (binding.keywords.isEmpty()) "없음" else binding.keywords.joinToString(", ")
+                    "찾는 글자: $keywordText"
+                }
+            }
             Text(
-                text = "대상: ${binding.targetLabel ?: "모든 앱"} · " +
-                    if (binding.actionType == ActionType.SWIPE) {
-                        "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
-                    } else {
-                        "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()})"
-                    },
+                text = "대상: ${binding.targetLabel ?: "모든 앱"} · $detailText",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

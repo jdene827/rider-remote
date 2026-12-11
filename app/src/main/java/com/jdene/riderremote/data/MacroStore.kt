@@ -59,13 +59,17 @@ class MacroStore(context: Context) {
         saveBindings(bindings().filterNot { it.id == id })
     }
 
+    /** 해당 키코드로 켜져 있는 매크로가 하나 이상 있는지 확인합니다. */
+    fun hasBindingFor(keyCode: Int): Boolean =
+        bindings().any { it.enabled && it.button.keyCode == keyCode }
+
     /**
-     * 지금 눌린 버튼·누른 방식·화면 앞의 앱에 맞는 매크로를 찾습니다.
+     * 지금 눌린 키코드·누른 방식·화면 앞의 앱에 맞는 매크로를 찾습니다.
      * 앱을 지정한 매크로가 있으면 그쪽을 먼저 쓰고, 없으면 "모든 앱" 매크로를 씁니다.
      */
-    fun find(button: TriggerButton, pressType: PressType, foregroundPackage: String?): MacroBinding? {
+    fun find(keyCode: Int, pressType: PressType, foregroundPackage: String?): MacroBinding? {
         val candidates = bindings().filter {
-            it.enabled && it.button == button && it.pressType == pressType
+            it.enabled && it.button.keyCode == keyCode && it.pressType == pressType
         }
         return candidates.firstOrNull { it.targetPackage != null && it.targetPackage == foregroundPackage }
             ?: candidates.firstOrNull { it.targetPackage == null }

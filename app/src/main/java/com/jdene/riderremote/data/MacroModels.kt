@@ -1,17 +1,46 @@
 package com.jdene.riderremote.data
 
+import android.view.KeyEvent
+import org.json.JSONArray
 import org.json.JSONObject
 
-/** 리모콘 버튼 하나에 대응하는 안드로이드 키 코드 */
-enum class TriggerButton(val keyCode: Int, val label: String) {
-    MEDIA_PLAY(85, "재생/일시정지"),
-    MEDIA_NEXT(87, "다음"),
-    MEDIA_PREVIOUS(88, "이전"),
-    VOLUME_UP(24, "볼륨 업"),
-    VOLUME_DOWN(25, "볼륨 다운");
-
+/** 리모콘 버튼 하나에 대응하는 안드로이드 키 코드와 표시 이름 */
+data class TriggerButton(val keyCode: Int, val label: String) {
     companion object {
-        fun fromKeyCode(keyCode: Int): TriggerButton? = TriggerButton.entries.firstOrNull { it.keyCode == keyCode }
+        val MEDIA_PLAY = TriggerButton(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, "재생/일시정지")
+        val MEDIA_NEXT = TriggerButton(KeyEvent.KEYCODE_MEDIA_NEXT, "다음")
+        val MEDIA_PREVIOUS = TriggerButton(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "이전")
+        val VOLUME_UP = TriggerButton(KeyEvent.KEYCODE_VOLUME_UP, "볼륨 업")
+        val VOLUME_DOWN = TriggerButton(KeyEvent.KEYCODE_VOLUME_DOWN, "볼륨 다운")
+
+        val presets: List<TriggerButton> = listOf(
+            MEDIA_PLAY,
+            MEDIA_NEXT,
+            MEDIA_PREVIOUS,
+            VOLUME_UP,
+            VOLUME_DOWN
+        )
+
+        fun of(keyCode: Int): TriggerButton =
+            fromKeyCode(keyCode) ?: TriggerButton(keyCode, keyCodeName(keyCode))
+
+        fun fromKeyCode(keyCode: Int): TriggerButton? =
+            presets.firstOrNull { it.keyCode == keyCode }
+
+        fun labelFor(keyCode: Int): String =
+            fromKeyCode(keyCode)?.label ?: keyCodeName(keyCode)
+
+        fun keyCodeName(keyCode: Int): String =
+            KeyEvent.keyCodeToString(keyCode)
+
+        fun fromLegacyName(name: String): TriggerButton? = when (name) {
+            "MEDIA_PLAY" -> MEDIA_PLAY
+            "MEDIA_NEXT" -> MEDIA_NEXT
+            "MEDIA_PREVIOUS" -> MEDIA_PREVIOUS
+            "VOLUME_UP" -> VOLUME_UP
+            "VOLUME_DOWN" -> VOLUME_DOWN
+            else -> null
+        }
     }
 }
 
@@ -25,7 +54,8 @@ enum class PressType(val label: String) {
 /** 매크로가 하는 동작 */
 enum class ActionType(val label: String) {
     TAP("탭"),
-    SWIPE("스와이프")
+    SWIPE("스와이프"),
+    AUTO_TEXT("화면 버튼 자동")
 }
 
 /** 화면 좌표(픽셀). 배달앱 화면을 캡처하지 않고 조준점으로 찍은 값입니다. */
@@ -46,11 +76,14 @@ data class MacroBinding(
     val start: ScreenPoint,
     val end: ScreenPoint,
     val durationMs: Int = 60,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    val keywords: List<String> = emptyList(),
+    val fallbackToCoordinate: Boolean = true
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
-        put("button", button.name)
+        put("keyCode", button.keyCode)
+        put("buttonLabel", button.label)
         put("pressType", pressType.name)
         put("targetPackage", targetPackage ?: JSONObject.NULL)
         put("targetLabel", targetLabel ?: JSONObject.NULL)
@@ -61,31 +94,56 @@ data class MacroBinding(
         put("endY", end.y.toDouble())
         put("durationMs", durationMs)
         put("enabled", enabled)
+        put("keywords", JSONArray(keywords))
+        put("fallbackToCoordinate", fallbackToCoordinate)
     }
 
     companion object {
-        fun fromJson(json: JSONObject): MacroBinding = MacroBinding(
-            id = json.optString("id"),
-            button = runCatching { TriggerButton.valueOf(json.optString("button")) }
-                .getOrDefault(TriggerButton.MEDIA_PLAY),
-            pressType = runCatching { PressType.valueOf(json.optString("pressType")) }
-                .getOrDefault(PressType.SINGLE),
-            targetPackage = json.optString("targetPackage")
-                .takeIf { it.isNotBlank() && it != "null" },
-            targetLabel = json.optString("targetLabel")
-                .takeIf { it.isNotBlank() && it != "null" },
-            actionType = runCatching { ActionType.valueOf(json.optString("actionType")) }
-                .getOrDefault(ActionType.TAP),
-            start = ScreenPoint(
-                json.optDouble("startX", 0.0).toFloat(),
-                json.optDouble("startY", 0.0).toFloat()
-            ),
-            end = ScreenPoint(
-                json.optDouble("endX", 0.0).toFloat(),
-                json.optDouble("endY", 0.0).toFloat()
-            ),
-            durationMs = json.optInt("durationMs", 60),
-            enabled = json.optBoolean("enabled", true)
-        )
+        fun fromJson(json: JSONObject): MacroBinding {
+            val button = if (json.has("keyCode")) {
+                val code = json.optInt("keyCode", TriggerButton.MEDIA_PLAY.keyCode)
+                val label = json.optString("buttonLabel")
+                    .takeIf { it.isNotBlank() && it != "null" }
+                    ?: TriggerButton.labelFor(code)
+                TriggerButton(code, label)
+            } else {
+                TriggerButton.fromLegacyName(json.optString("button"))
+                    ?: TriggerButton.MEDIA_PLAY
+            }
+
+            val keywordsArray = json.optJSONArray("keywords")
+            val keywords = if (keywordsArray != null) {
+                (0 until keywordsArray.length()).mapNotNull { index ->
+                    keywordsArray.optString(index).trim().takeIf { it.isNotEmpty() }
+                }
+            } else {
+                emptyList()
+            }
+
+            return MacroBinding(
+                id = json.optString("id"),
+                button = button,
+                pressType = runCatching { PressType.valueOf(json.optString("pressType")) }
+                    .getOrDefault(PressType.SINGLE),
+                targetPackage = json.optString("targetPackage")
+                    .takeIf { it.isNotBlank() && it != "null" },
+                targetLabel = json.optString("targetLabel")
+                    .takeIf { it.isNotBlank() && it != "null" },
+                actionType = runCatching { ActionType.valueOf(json.optString("actionType")) }
+                    .getOrDefault(ActionType.TAP),
+                start = ScreenPoint(
+                    json.optDouble("startX", 0.0).toFloat(),
+                    json.optDouble("startY", 0.0).toFloat()
+                ),
+                end = ScreenPoint(
+                    json.optDouble("endX", 0.0).toFloat(),
+                    json.optDouble("endY", 0.0).toFloat()
+                ),
+                durationMs = json.optInt("durationMs", 60),
+                enabled = json.optBoolean("enabled", true),
+                keywords = keywords,
+                fallbackToCoordinate = json.optBoolean("fallbackToCoordinate", true)
+            )
+        }
     }
 }

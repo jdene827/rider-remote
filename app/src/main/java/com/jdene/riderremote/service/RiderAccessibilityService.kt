@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.jdene.riderremote.data.KeyLearn
+import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
@@ -32,7 +34,7 @@ class RiderAccessibilityService : AccessibilityService() {
     private val longPressTask = Runnable {
         pressedButton?.let { button ->
             longPressFired = true
-            fire(button, PressType.LONG)
+            fire(button.keyCode, PressType.LONG)
         }
     }
 
@@ -40,9 +42,9 @@ class RiderAccessibilityService : AccessibilityService() {
         val button = pressedButton
         if (button != null && !longPressFired) {
             if (tapCount >= 2) {
-                fire(button, PressType.DOUBLE)
+                fire(button.keyCode, PressType.DOUBLE)
             } else {
-                fire(button, PressType.SINGLE)
+                fire(button.keyCode, PressType.SINGLE)
             }
         }
         resetPress()
@@ -55,16 +57,32 @@ class RiderAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        val button = TriggerButton.fromKeyCode(event.keyCode) ?: return false
+        if (KeyLearn.isActive) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val device = event.device
+                KeyLearn.publish(
+                    LearnedKey(
+                        keyCode = event.keyCode,
+                        deviceName = device?.name,
+                        isExternal = isExternalDevice(event)
+                    )
+                )
+            }
+            return true
+        }
+
         if (!isFromRemote(event)) return false
         if (!this::store.isInitialized || !store.enabled) return false
+        if (!store.hasBindingFor(event.keyCode)) return false
+
+        val button = TriggerButton.of(event.keyCode)
 
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 if (event.repeatCount == 0) {
-                    if (pressedButton != button) {
+                    handler.removeCallbacks(resolveTask)
+                    if (pressedButton?.keyCode != button.keyCode) {
                         handler.removeCallbacks(longPressTask)
-                        handler.removeCallbacks(resolveTask)
                         pressedButton = button
                         tapCount = 0
                     }
@@ -78,6 +96,9 @@ class RiderAccessibilityService : AccessibilityService() {
 
             KeyEvent.ACTION_UP -> {
                 handler.removeCallbacks(longPressTask)
+                if (pressedButton?.keyCode != button.keyCode) {
+                    return false
+                }
                 if (longPressFired) {
                     resetPress()
                     return true
@@ -109,19 +130,23 @@ class RiderAccessibilityService : AccessibilityService() {
         return GestureRunner.run(this, binding)
     }
 
-    /**
-     * 외부 입력 장치(블루투스 리모콘)에서 온 키인지 확인합니다.
-     * 사용자가 특정 리모콘 이름을 골라 두었다면 그 이름과 일치할 때만 처리합니다.
-     */
     @Suppress("DEPRECATION")
-    private fun isFromRemote(event: KeyEvent): Boolean {
+    private fun isExternalDevice(event: KeyEvent): Boolean {
         val device = event.device ?: return false
-        val external = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             device.isExternal
         } else {
             device.id != 0
         }
-        if (!external) return false
+    }
+
+    /**
+     * 외부 입력 장치(블루투스 리모콘)에서 온 키인지 확인합니다.
+     * 사용자가 특정 리모콘 이름을 골라 두었다면 그 이름과 일치할 때만 처리합니다.
+     */
+    private fun isFromRemote(event: KeyEvent): Boolean {
+        val device = event.device ?: return false
+        if (!isExternalDevice(event)) return false
 
         val wantedName = if (this::store.isInitialized) store.remoteDeviceName else ""
         if (wantedName.isNotBlank() && device.name != wantedName) return false
@@ -135,9 +160,9 @@ class RiderAccessibilityService : AccessibilityService() {
         null
     }
 
-    private fun fire(button: TriggerButton, pressType: PressType) {
+    private fun fire(keyCode: Int, pressType: PressType) {
         if (!this::store.isInitialized) return
-        val binding = store.find(button, pressType, foregroundPackage()) ?: return
+        val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return
         GestureRunner.run(this, binding)
     }
 
