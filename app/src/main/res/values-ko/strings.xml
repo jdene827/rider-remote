@@ -78,9 +78,9 @@
     
     <!-- Key Filter -->
     <string name="keyfilter_dialog_title">리모콘 키 인식 범위</string>
-    <string name="keyfilter_dialog_desc">리모콘 신호가 '외부 기기'로 확인되지 않아 매크로가 안 먹는 경우가 있어, 기본값은 가상·미디어 키까지 받습니다.</string>
+    <string name="keyfilter_dialog_desc">리모콘 신호가 \'외부 기기\'로 확인되지 않아 매크로가 안 먹는 경우가 있어, 기본값은 가상·미디어 키까지 받습니다.</string>
     <string name="keyfilter_external_only_label">외부 기기만</string>
-    <string name="keyfilter_external_only_summary">0.2.4까지의 방식입니다. 안드로이드가 '외부 입력 장치'로 확인한 키만 받습니다.</string>
+    <string name="keyfilter_external_only_summary">0.2.4까지의 방식입니다. 안드로이드가 \'외부 입력 장치\'로 확인한 키만 받습니다.</string>
     <string name="keyfilter_include_virtual_label">가상·미디어 포함 (기본)</string>
     <string name="keyfilter_include_virtual_summary">외부 장치로 확인되지 않아도, 기기 정보가 없거나 가상·미디어 키로 들어오는 리모콘 신호를 받습니다. 폰 본체 버튼은 그대로 통과시킵니다.</string>
     <string name="keyfilter_all_devices_label">폰 본체 버튼까지 전부</string>
@@ -89,7 +89,7 @@
     <!-- Remote Device Dialog -->
     <string name="remote_dialog_title">리모콘 기기 선택</string>
     <string name="remote_dialog_desc_1">선택한 리모콘의 키만 매크로로 동작하며, 스마트폰 본체 버튼은 원래대로 동작합니다.</string>
-    <string name="remote_dialog_desc_2">목록에 리모콘이 안 보이면 '모든 리모콘'을 고르세요. 가상·미디어 키로 들어오는 리모콘 신호도 받습니다.</string>
+    <string name="remote_dialog_desc_2">목록에 리모콘이 안 보이면 \'모든 리모콘\'을 고르세요. 가상·미디어 키로 들어오는 리모콘 신호도 받습니다.</string>
     <string name="remote_dialog_all">모든 리모콘 (외부 기기 전체)</string>
     <string name="remote_dialog_empty">현재 연결된 외부 입력 장치가 없습니다.
 리모콘을 블루투스로 연결한 뒤 다시 열어 주세요.</string>
@@ -126,7 +126,7 @@
     <string name="macro_learn_hint">리모콘 버튼을 한 번 눌러주세요...</string>
     <string name="macro_learned_result">인식됨: %1$s (%2$s)</string>
     <string name="macro_learned_device">기기: %1$s · %2$s</string>
-    <string name="macro_learned_warning">외부 기기로 확인되지 않은 키입니다. '리모콘 키 인식 범위'가 '가상·미디어 포함'(기본)이면 매크로가 그대로 동작합니다.</string>
+    <string name="macro_learned_warning">외부 기기로 확인되지 않은 키입니다. \'리모콘 키 인식 범위\'가 \'가상·미디어 포함\'(기본)이면 매크로가 그대로 동작합니다.</string>
     <string name="macro_section_press">누름 방식</string>
     <string name="macro_section_target">대상 앱</string>
     <string name="macro_target_any">모든 앱 (제한 없음)</string>
@@ -137,14 +137,14 @@
     <string name="macro_autotext_input">직접 입력 (쉼표로 구분)</string>
     <string name="macro_autotext_empty_warning">찾을 글자를 하나 이상 골라 주세요. 비어 있으면 좌표만 누를 수 없습니다.</string>
     <string name="macro_autotext_fallback">못 찾으면 저장된 좌표를 누르기</string>
-    <string name="macro_autotext_icon_hint">글자가 없는 아이콘 버튼이면 아래 '조준점으로 위치 찍기'로 아이콘 위치를 한 번 찍어 두세요. 찾는 글자를 못 찾았을 때 그 자리를 누릅니다.</string>
+    <string name="macro_autotext_icon_hint">글자가 없는 아이콘 버튼이면 아래 \'조준점으로 위치 찍기\'로 아이콘 위치를 한 번 찍어 두세요. 찾는 글자를 못 찾았을 때 그 자리를 누릅니다.</string>
     <string name="macro_launch_desc">리모콘 버튼을 누르면 이 앱이 바로 열립니다. 좌표는 쓰지 않습니다.</string>
     <string name="macro_launch_empty">앱을 고르지 않음</string>
     <string name="macro_launch_empty_desc">설치된 앱에서 직접 고를 수 있습니다</string>
     <string name="macro_launch_picker_button">앱 직접 고르기</string>
     <string name="macro_launch_error">실행할 앱을 먼저 골라 주세요.</string>
     <string name="macro_back_desc">안드로이드 시스템 뒤로가기를 실행합니다. 좌표 설정이 필요 없습니다.</string>
-    <string name="macro_back_detail">어떤 앱에서든 그 앱의 '뒤로'와 똑같이 동작합니다. 안내·팝업 닫기나 직전 화면으로 돌아가기에 쓰세요.</string>
+    <string name="macro_back_detail">어떤 앱에서든 그 앱의 \'뒤로\'와 똑같이 동작합니다. 안내·팝업 닫기나 직전 화면으로 돌아가기에 쓰세요.</string>
     <string name="macro_section_coords">실행 좌표</string>
     <string name="macro_screen_res">화면 %1$d×%2$d 픽셀 기준</string>
     <string name="macro_coord_tap">탭할 지점</string>

@@ -78,7 +78,7 @@ If this remains unchanged, accessibility service is not receiving remote events.
     
     <!-- Key Filter -->
     <string name="keyfilter_dialog_title">Remote Key Filter Range</string>
-    <string name="keyfilter_dialog_desc">Some remotes are not recognized as 'external devices'. The default mode includes virtual and media keys.</string>
+    <string name="keyfilter_dialog_desc">Some remotes are not recognized as \'external devices\'. The default mode includes virtual and media keys.</string>
     <string name="keyfilter_external_only_label">External Devices Only</string>
     <string name="keyfilter_external_only_summary">Classic mode. Only accepts keys verified as external input devices by Android.</string>
     <string name="keyfilter_include_virtual_label">Include Virtual &amp; Media (Default)</string>
@@ -89,7 +89,7 @@ If this remains unchanged, accessibility service is not receiving remote events.
     <!-- Remote Device Dialog -->
     <string name="remote_dialog_title">Select Remote Device</string>
     <string name="remote_dialog_desc_1">Only keys from the selected remote trigger macros; device body buttons work normally.</string>
-    <string name="remote_dialog_desc_2">If your remote is not listed, choose 'All Remotes'. Virtual and media keys are also supported.</string>
+    <string name="remote_dialog_desc_2">If your remote is not listed, choose \'All Remotes\'. Virtual and media keys are also supported.</string>
     <string name="remote_dialog_all">All Remotes (All External Devices)</string>
     <string name="remote_dialog_empty">No external input devices currently connected.
 Connect your remote via Bluetooth and reopen.</string>
@@ -126,7 +126,7 @@ Connect your remote via Bluetooth and reopen.</string>
     <string name="macro_learn_hint">Please press your remote button once...</string>
     <string name="macro_learned_result">Detected: %1$s (%2$s)</string>
     <string name="macro_learned_device">Device: %1$s · %2$s</string>
-    <string name="macro_learned_warning">Key not verified as external device. Enabled if filter mode is set to 'Include Virtual'.</string>
+    <string name="macro_learned_warning">Key not verified as external device. Enabled if filter mode is set to \'Include Virtual\'.</string>
     <string name="macro_section_press">Press Type</string>
     <string name="macro_section_target">Target App</string>
     <string name="macro_target_any">Any App (No Restriction)</string>
@@ -137,7 +137,7 @@ Connect your remote via Bluetooth and reopen.</string>
     <string name="macro_autotext_input">Direct Input (Comma-separated)</string>
     <string name="macro_autotext_empty_warning">Select at least one keyword or coordinate fallback cannot be used.</string>
     <string name="macro_autotext_fallback">Fallback to saved coordinates if text not found</string>
-    <string name="macro_autotext_icon_hint">For icon buttons without text, use 'Point with Aim Overlay' below to record target location.</string>
+    <string name="macro_autotext_icon_hint">For icon buttons without text, use \'Point with Aim Overlay\' below to record target location.</string>
     <string name="macro_launch_desc">Opens the selected app immediately when remote button is pressed. No coordinates needed.</string>
     <string name="macro_launch_empty">No app selected</string>
     <string name="macro_launch_empty_desc">Choose from installed apps</string>
