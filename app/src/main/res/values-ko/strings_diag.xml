@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_verdict_learning">자동 인식 중 — 이 키를 매크로 버튼으로 잡았습니다</string>
+    <string name="diag_verdict_not_initialized">차단 — 설정을 아직 읽지 못했습니다(서비스 다시 켜기)</string>
+    <string name="diag_verdict_blocked_reason">차단 — %1$s</string>
+    <string name="diag_verdict_remote_disabled">차단 — \'리모콘 매크로 사용\'이 꺼져 있습니다</string>
+    <string name="diag_verdict_blocked_no_macro">차단 — %1$s · %2$s</string>
+    <string name="diag_verdict_passed_has_macro">통과 — %1$s · 매크로 있음</string>
+    <string name="diag_no_binding_format">이 버튼에 맞는 매크로가 없습니다 · 화면 앞 앱: %1$s</string>
+    <string name="diag_app_unknown">앱 확인 불가</string>
+    <string name="diag_verdict_executed_format">실행 — %1$s · %2$s</string>
+    <string name="diag_missing_long_required">차단 — 길게(0.4초 이상) 눌러야 실행됩니다</string>
+    <string name="diag_missing_other_types_format">차단 — %1$s 매크로가 없습니다 · 이 버튼은 %2$s에 매크로가 있습니다</string>
+    <string name="diag_missing_none_format">차단 — %1$s 매크로가 없습니다 · 매크로 편집에서 \'%2$s\'를 고르세요</string>
+    <string name="diag_action_launch_format">앱 켜기 · %1$s</string>
+</resources>

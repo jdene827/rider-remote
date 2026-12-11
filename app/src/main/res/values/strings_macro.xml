@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="macro_preset_desc_confirm">Find and click the confirm button on screen</string>
+    <string name="macro_preset_desc_cancel">Find and click the cancel button on screen</string>
+    <string name="macro_preset_desc_select">Find and click the select button on screen</string>
+    <string name="macro_preset_desc_swipe_up" formatted="false">Swipe up along the center vertical line (84% ↔ 38%)</string>
+    <string name="macro_preset_desc_swipe_down" formatted="false">Swipe down along the center vertical line (38% ↔ 84%)</string>
+    <string name="macro_preset_desc_swipe_right" formatted="false">Slide right horizontally at 88% screen height</string>
+    <string name="macro_preset_desc_back">Perform system Back action without coordinates</string>
+    <string name="macro_preset_desc_launch">Open the selected application</string>
+    <string name="macro_device_unknown">Unknown device</string>
+    <string name="macro_device_external">External remote</string>
+    <string name="macro_device_virtual">Virtual / media key</string>
+    <string name="macro_keyword_confirm">Confirm</string>
+    <string name="macro_keyword_cancel">Cancel</string>
+    <string name="macro_keyword_select">Select</string>
+    <string name="macro_keyword_ok">OK</string>
+    <string name="macro_launch_desc_sub">When remote button is pressed, this app opens directly. Coordinates are not used.</string>
+    <string name="macro_section_coords_swipe">Swipe Coordinates</string>
+</resources>

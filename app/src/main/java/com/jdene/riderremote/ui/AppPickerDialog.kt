@@ -27,8 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.R
+import com.jdene.riderremote.data.LaunchApps
 
 data class AppItem(val packageName: String, val label: String)
 
@@ -42,7 +45,7 @@ fun AppPickerDialog(
     var searchQuery by remember { mutableStateOf("") }
 
     val frequentApps = remember(allApps) {
-        allApps.filter { isFrequentDeliveryApp(it) }
+        allApps.filter { it.packageName in LaunchApps.allPackageNames }
     }
 
     val filteredApps = remember(allApps, searchQuery) {
@@ -58,7 +61,7 @@ fun AppPickerDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("대상 앱 선택") },
+        title = { Text(stringResource(R.string.app_picker_title)) },
         text = {
             Column(
                 modifier = Modifier
@@ -68,7 +71,7 @@ fun AppPickerDialog(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("앱 이름 검색") },
+                    placeholder = { Text(stringResource(R.string.app_picker_search)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -91,13 +94,13 @@ fun AppPickerDialog(
                         ) {
                             Column {
                                 Text(
-                                    text = "모든 앱 (제한 없음)",
+                                    text = stringResource(R.string.app_picker_all),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = "어떤 앱이 화면에 떠 있어도 실행됩니다.",
+                                    text = stringResource(R.string.app_picker_all_desc),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -109,19 +112,19 @@ fun AppPickerDialog(
                     if (searchQuery.isBlank() && frequentApps.isNotEmpty()) {
                         item {
                             Text(
-                                text = "자주 쓰는 배달 앱",
+                                text = stringResource(R.string.app_picker_frequent),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                             )
                         }
                         items(frequentApps) {
-                            AppRow(app = it, onClick = { onSelectApp(it.packageName, it.label) })
+                            AppRow(app = it, onClick = { label -> onSelectApp(it.packageName, label) })
                         }
                         item {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                             Text(
-                                text = "전체 앱",
+                                text = stringResource(R.string.app_picker_all_section),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 4.dp)
@@ -130,7 +133,7 @@ fun AppPickerDialog(
                     }
 
                     items(filteredApps) {
-                        AppRow(app = it, onClick = { onSelectApp(it.packageName, it.label) })
+                        AppRow(app = it, onClick = { label -> onSelectApp(it.packageName, label) })
                     }
                 }
             }
@@ -138,22 +141,28 @@ fun AppPickerDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("취소")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     )
 }
 
 @Composable
-private fun AppRow(app: AppItem, onClick: () -> Unit) {
+private fun AppRow(app: AppItem, onClick: (label: String) -> Unit) {
+    val displayLabel = when (app.packageName) {
+        "com.skt.tmap.ku" -> stringResource(R.string.app_quick_tmap)
+        "com.locnall.KimGiSa" -> stringResource(R.string.app_quick_kakao)
+        "com.nhn.android.nmap" -> stringResource(R.string.app_quick_naver)
+        else -> app.label
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable { onClick(displayLabel) }
             .padding(vertical = 8.dp, horizontal = 4.dp)
     ) {
         Text(
-            text = app.label,
+            text = displayLabel,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium
         )
@@ -176,16 +185,4 @@ private fun loadInstalledLauncherApps(context: Context): List<AppItem> {
         val label = ri.loadLabel(pm)?.toString() ?: pkg
         AppItem(packageName = pkg, label = label)
     }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
-}
-
-private fun isFrequentDeliveryApp(app: AppItem): Boolean {
-    val label = app.label.lowercase()
-    val pkg = app.packageName.lowercase()
-    return label.contains("배민") ||
-        label.contains("배달") ||
-        label.contains("쿠팡") ||
-        label.contains("요기요") ||
-        pkg.contains("woowa") ||
-        pkg.contains("baemin") ||
-        pkg.contains("coupang")
 }

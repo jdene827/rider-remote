@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_diag_empty_hint">If this stays unchanged, the accessibility service is not receiving remote key events.</string>
+    <string name="home_preset_tag">Preset · %1$s</string>
+    <string name="home_macro_run_now">Run now</string>
+    <string name="home_action_title_tap">→ Tap</string>
+    <string name="home_action_title_swipe">→ Swipe (%1$dms)</string>
+    <string name="home_action_title_auto_text">→ %1$s</string>
+    <string name="home_action_title_launch">→ Launch App · %1$s</string>
+    <string name="home_action_title_back">→ Back</string>
+    <string name="home_launch_unset">App not set</string>
+    <string name="home_launch_pkg_unset">Package not set</string>
+    <string name="home_detail_swipe_coords">Coords (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="home_detail_swipe_diagonal_hint">Diagonal path detected — tap \'Reset to preset coordinates\' in Edit to align to the vertical center line.</string>
+    <string name="home_detail_tap_coords">Coords (%1$d, %2$d)</string>
+    <string name="home_detail_auto_text">Target text · %1$s</string>
+    <string name="home_detail_launch_app">App to launch · %1$s (%2$s)</string>
+    <string name="home_detail_back">Android system Back · Works without coordinates</string>
+    <string name="home_badge_all">A</string>
+</resources>

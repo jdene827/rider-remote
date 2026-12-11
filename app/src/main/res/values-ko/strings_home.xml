@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_diag_empty_hint">이 줄이 그대로면 접근성 서비스가 리모콘 키를 받지 못하는 상태입니다.</string>
+    <string name="home_preset_tag">프리셋 · %1$s</string>
+    <string name="home_macro_run_now">지금 실행</string>
+    <string name="home_action_title_tap">→ 탭</string>
+    <string name="home_action_title_swipe">→ 스와이프 (%1$dms)</string>
+    <string name="home_action_title_auto_text">→ %1$s</string>
+    <string name="home_action_title_launch">→ 앱 열기 · %1$s</string>
+    <string name="home_action_title_back">→ 뒤로가기</string>
+    <string name="home_launch_unset">앱 미지정</string>
+    <string name="home_launch_pkg_unset">패키지 미지정</string>
+    <string name="home_detail_swipe_coords">좌표 (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="home_detail_swipe_diagonal_hint">대각선으로 잡혀 있음 — 편집에서 \'프리셋 기본 좌표로 되돌리기\'를 누르면 세로 중앙선으로 맞춰집니다</string>
+    <string name="home_detail_tap_coords">좌표 (%1$d, %2$d)</string>
+    <string name="home_detail_auto_text">찾는 글자 · %1$s</string>
+    <string name="home_detail_launch_app">실행할 앱 · %1$s (%2$s)</string>
+    <string name="home_detail_back">안드로이드 시스템 뒤로가기 · 좌표 없이 동작합니다</string>
+    <string name="home_badge_all">전</string>
+</resources>

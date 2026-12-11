@@ -20,8 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.R
 
 @Composable
 fun RemoteDeviceDialog(
@@ -34,19 +36,19 @@ fun RemoteDeviceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("리모콘 기기 선택") },
+        title = { Text(stringResource(R.string.remote_dialog_title)) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "선택한 리모콘의 키만 매크로로 동작하며, 스마트폰 본체 버튼은 원래대로 동작합니다.",
+                    text = stringResource(R.string.remote_dialog_desc_1),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "목록에 리모콘이 안 보이면 '모든 리모콘'을 고르세요. 0.2.5부터는 가상·미디어 키로 들어오는 리모콘 신호도 받습니다.",
+                    text = stringResource(R.string.remote_dialog_desc_2),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -65,7 +67,7 @@ fun RemoteDeviceDialog(
                         onClick = { onSelectDevice("") }
                     )
                     Text(
-                        text = "모든 리모콘 (외부 기기 전체)",
+                        text = stringResource(R.string.remote_dialog_all),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (currentDeviceName.isBlank()) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier.padding(start = 8.dp)
@@ -74,7 +76,7 @@ fun RemoteDeviceDialog(
 
                 if (externalDevices.isEmpty()) {
                     Text(
-                        text = "현재 연결된 외부 입력 장치가 없습니다.\n리모콘을 블루투스로 연결한 뒤 다시 열어 주세요.",
+                        text = stringResource(R.string.remote_dialog_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -106,7 +108,7 @@ fun RemoteDeviceDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("닫기")
+                Text(stringResource(R.string.common_close))
             }
         }
     )

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_overlay_permission">Please enable &quot;Display over other apps&quot; permission first</string>
+    <string name="toast_aim_guide">Switch to the target app, drag the aim markers, and tap Save</string>
+    <string name="toast_macro_added">Macro added (%1$s / %2$s)</string>
+    <string name="toast_macro_saved">Macro saved</string>
+    <string name="toast_remote_all">Set to all remotes</string>
+    <string name="toast_remote_named">Set to \'%1$s\' remote</string>
+    <string name="toast_filter_range">Key detection range: %1$s</string>
+    <string name="toast_visual_saved">Visual style saved (%1$s)</string>
+    <string name="toast_preview_label">Preview</string>
+    <string name="toast_service_needed">Please enable the accessibility service first</string>
+    <string name="toast_ran">Executed</string>
+    <string name="toast_run_failed">Execution failed</string>
+    <string name="toast_disconnected">Accessibility service is not connected. Please turn the service off and on again</string>
+    <string name="toast_macro_deleted">Macro deleted</string>
+    <string name="toast_launch_no_target">No target app is set. Please edit the macro</string>
+    <string name="toast_app_not_found">Could not find %1$s. Please check if it is installed</string>
+    <string name="toast_launch_failed">Could not launch %1$s</string>
+    <string name="toast_exec_launch">Launch App · %1$s</string>
+</resources>
