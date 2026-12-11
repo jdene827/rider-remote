@@ -67,7 +67,7 @@ class AimOverlayService : Service() {
             }.getOrDefault(AimSlot.BOTH)
             showOverlay()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -101,14 +101,12 @@ class AimOverlayService : Service() {
             endMarker = addMarker("끝", initial, END_COLOR)
         }
 
-        addHintChip(
-            when (slot) {
+        addControlPanel(
+            hint = when (slot) {
                 AimSlot.START -> "시작점을 손잡이 위로 끌어다 놓으세요"
                 AimSlot.END -> "끝점을 끌어다 놓으세요"
                 AimSlot.BOTH -> "시작점은 손잡이, 끝점은 위쪽으로 끌어다 놓으세요"
-            }
-        )
-        addButtonRow(
+            },
             saveLabel = when (slot) {
                 AimSlot.START -> "시작점 저장하고 닫기"
                 AimSlot.END -> "끝점 저장하고 닫기"
@@ -194,43 +192,53 @@ class AimOverlayService : Service() {
 
     private fun clampY(y: Int): Int = y.coerceIn(-markerSize / 2, screenHeight.toInt() - markerSize / 2)
 
-    private fun addHintChip(text: String) {
-        val chip = TextView(this).apply {
-            this.text = text
+    /**
+     * 안내와 버튼을 화면 맨 위에 모아 붙입니다.
+     * 아래쪽은 정보 시트 손잡이를 맞추는 자리라 버튼으로 가리지 않습니다.
+     */
+    private fun addControlPanel(hint: String, saveLabel: String) {
+        val density = resources.displayMetrics.density
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        panel.addView(TextView(this).apply {
+            text = hint
             setTextColor(Color.WHITE)
             textSize = 13f
-            setPadding(40, 20, 40, 20)
+            setPadding(36, 16, 36, 16)
             background = GradientDrawable().apply {
                 cornerRadius = 40f
                 setColor(Color.parseColor("#CC1A1C1F"))
             }
-        }
-        val params = overlayParams(Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            // 조작은 통과시키고 안내만 보이도록 터치를 받지 않습니다.
-            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-            y = (40 * resources.displayMetrics.density).toInt()
-        }
-        windowManager.addView(chip, params)
-        views.add(chip)
-    }
+        })
 
-    private fun addButtonRow(saveLabel: String) {
-        val density = resources.displayMetrics.density
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
         row.addView(chipButton(saveLabel) { saveAndClose() })
-        row.addView(chipButton("저장 안 함") { stopSelf() }, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = (10 * density).toInt() })
+        row.addView(
+            chipButton("저장 안 함") { stopSelf() },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = (10 * density).toInt() }
+        )
+        panel.addView(
+            row,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = (10 * density).toInt() }
+        )
 
-        val params = overlayParams(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            y = (48 * density).toInt()
+        val params = overlayParams(Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+            y = (36 * density).toInt()
         }
-        windowManager.addView(row, params)
-        views.add(row)
+        windowManager.addView(panel, params)
+        views.add(panel)
     }
 
     private fun chipButton(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
