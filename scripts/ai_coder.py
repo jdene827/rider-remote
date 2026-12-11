@@ -43,10 +43,14 @@ files = subprocess.check_output(
 file_list = "\n".join(files[:250])
 
 sample_files = {}
-for path in files[:20]:
-    if path.endswith((".kt", ".kts", ".xml")) and os.path.getsize(path) < 40000:
+budget = 420000  # 프롬프트에 넣을 파일 본문 총량(바이트). 2026-12-11: 앞 20개 제한을 풀어 ui/·res/까지 모두 넣습니다.
+for path in files:
+    if path.endswith((".kt", ".kts", ".xml")) and os.path.getsize(path) <= budget:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
-            sample_files[path] = f.read()
+            content = f.read()
+        budget -= len(content.encode("utf-8"))
+        sample_files[path] = content
+print(f"프롬프트에 포함한 파일: {len(sample_files)}개 / 전체 {len(files)}개")
 
 prompt = f"""You are an Android coding assistant working on repository jdene827/rider-remote.
 The app is a personal delivery-rider Bluetooth remote macro app (Korean UI). Its build must stay green.
