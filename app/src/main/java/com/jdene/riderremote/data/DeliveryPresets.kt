@@ -37,7 +37,18 @@ enum class DeliveryPreset(
         swipeFromY = 0.36f,
         swipeToY = 0.86f
     ),
-    PREV_DELIVERY("이전배달확인", ActionType.AUTO_TEXT, listOf("이전배달", "이전 배달", "배달내역", "완료"));
+    PREV_DELIVERY(
+        "이전배달확인",
+        ActionType.AUTO_TEXT,
+        listOf(
+            "이전배달", "이전 배달", "배달내역", "완료",
+            // 0.2.3: '이전내역'처럼 아이콘·짧은 글자로만 있는 버튼도 찾도록 넓혔습니다.
+            "내역", "이전내역", "배달기록", "히스토리", "history"
+        )
+    ),
+
+    /** 어느 앱에서든 안드로이드 시스템 뒤로가기를 실행합니다. (좌표 없이 동작) */
+    BACK("뒤로가기", ActionType.BACK);
 
     /** 스와이프 프리셋의 기본 시작·끝 좌표. 스와이프가 아니면 null */
     fun defaultSwipePoints(width: Float, height: Float): Pair<ScreenPoint, ScreenPoint>? {

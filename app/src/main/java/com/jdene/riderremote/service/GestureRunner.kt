@@ -15,6 +15,11 @@ object GestureRunner {
             return AppLauncher.launch(service, binding.launchPackage, binding.launchLabel)
         }
 
+        // '뒤로가기'는 좌표 대신 접근성 전역 동작을 부릅니다. 어느 앱에서든 시스템 뒤로가기와 같습니다.
+        if (binding.actionType == ActionType.BACK) {
+            return service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+        }
+
         if (binding.actionType == ActionType.AUTO_TEXT) {
             if (TextButtonClicker.click(service, binding.keywords)) {
                 return true
@@ -26,7 +31,7 @@ object GestureRunner {
         }
 
         val duration = when (binding.actionType) {
-            ActionType.TAP, ActionType.AUTO_TEXT, ActionType.LAUNCH_APP -> 60L
+            ActionType.TAP, ActionType.AUTO_TEXT, ActionType.LAUNCH_APP, ActionType.BACK -> 60L
             ActionType.SWIPE -> binding.durationMs.toLong().coerceAtLeast(120L)
         }
         val path = Path().apply {

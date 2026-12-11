@@ -188,6 +188,7 @@ fun MacroEditDialog(
 
             ActionType.TAP -> keywordsText = ""
             ActionType.LAUNCH_APP -> keywordsText = ""
+            ActionType.BACK -> keywordsText = ""
         }
     }
 
@@ -369,6 +370,7 @@ fun MacroEditDialog(
                                 ActionType.SWIPE -> "${preset.label} — 지도가 움직이지 않도록 하단 시트 안에서만 밀도록 잡았습니다. 좌표는 아래에서 직접 맞추세요"
                                 ActionType.TAP -> "${preset.label} — 좌표를 탭합니다"
                                 ActionType.LAUNCH_APP -> "${preset.label} — 저장한 앱을 켭니다"
+                                ActionType.BACK -> "${preset.label} — 어느 앱에서든 안드로이드 시스템 뒤로가기를 실행합니다. 좌표는 필요 없습니다"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
@@ -631,6 +633,11 @@ fun MacroEditDialog(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
+                        Text(
+                            text = "글자가 없는 아이콘 버튼이면 아래 '조준점으로 위치 찍기'로 아이콘 위치를 한 번 찍어 두세요. 찾는 글자를 못 찾았을 때 그 자리를 누릅니다.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (actionType == ActionType.LAUNCH_APP) {
                         Text(
@@ -703,11 +710,23 @@ fun MacroEditDialog(
                             )
                         }
                     }
+                    if (actionType == ActionType.BACK) {
+                        Text(
+                            text = "안드로이드 시스템 뒤로가기를 실행합니다. 좌표 설정이 필요 없습니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "배민커넥트·쿠팡이츠뿐 아니라 어떤 앱에서든 그 앱의 '뒤로'와 똑같이 동작합니다. 안내·팝업 닫기나 직전 화면으로 돌아가기에 쓰세요.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 // 5. 좌표 — 조준점 · 숫자 직접 입력 · ±10 미세 조정
-                // '앱 켜기'는 좌표를 쓰지 않으므로 아래 구역을 숨깁니다.
-                if (actionType != ActionType.LAUNCH_APP) {
+                // '앱 켜기'·'뒤로가기'는 좌표를 쓰지 않으므로 아래 구역을 숨깁니다.
+                if (actionType != ActionType.LAUNCH_APP && actionType != ActionType.BACK) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = if (actionType == ActionType.SWIPE) "스와이프 좌표" else "실행 좌표",

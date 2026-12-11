@@ -205,7 +205,7 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
             Text(
-                text = "매크로 추가 화면 위쪽 '배달 동작 프리셋'에서 수락·거절·배차받기·정보올리기·정보내리기·이전배달확인을 고르면 설정이 한 번에 채워집니다. 좌표는 편집 화면에서 X/Y 숫자로 직접 넣거나, ±10 버튼으로 맞출 수 있습니다.",
+                text = "매크로 추가 화면 위쪽 '배달 동작 프리셋'에서 수락·거절·배차받기·정보올리기·정보내리기·이전배달확인·뒤로가기를 고르면 설정이 한 번에 채워집니다. 좌표는 편집 화면에서 X/Y 숫자로 직접 넣거나, ±10 버튼으로 맞출 수 있습니다. '뒤로가기'는 좌표 없이 시스템 뒤로가기를 실행합니다.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
@@ -316,6 +316,7 @@ private fun MacroRow(
                     val pkg = binding.launchPackage?.takeIf { it.isNotBlank() } ?: "패키지 미지정"
                     "실행할 앱: ${binding.launchDisplayName} ($pkg)"
                 }
+                ActionType.BACK -> "안드로이드 시스템 뒤로가기 · 좌표 없이 동작합니다"
             }
             Text(
                 text = detailText,
