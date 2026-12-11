@@ -17,6 +17,14 @@
         android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
 
+    <!-- Android 11+ 설치된 런처 앱 목록 조회를 위한 queries 선언 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".RiderRemoteApp"
         android:allowBackup="true"

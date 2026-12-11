@@ -4,13 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.fillMaxSize
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
@@ -20,6 +21,8 @@ import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.RiderAccessibilityService
 import com.jdene.riderremote.ui.HomeScreen
+import com.jdene.riderremote.ui.MacroEditDialog
+import com.jdene.riderremote.ui.RemoteDeviceDialog
 import com.jdene.riderremote.ui.theme.RiderTheme
 import java.util.UUID
 
@@ -30,9 +33,14 @@ class MainActivity : ComponentActivity() {
     private val accessibilityEnabled = mutableStateOf(false)
     private val overlayAllowed = mutableStateOf(false)
     private val remoteEnabled = mutableStateOf(true)
+    private val remoteDeviceName = mutableStateOf("")
     private val bindings = mutableStateOf<List<MacroBinding>>(emptyList())
     private val draftStart = mutableStateOf<ScreenPoint?>(null)
     private val draftEnd = mutableStateOf<ScreenPoint?>(null)
+
+    private val editingMacro = mutableStateOf<MacroBinding?>(null)
+    private val showAddEditDialog = mutableStateOf(false)
+    private val showRemoteDeviceDialog = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,19 +56,49 @@ class MainActivity : ComponentActivity() {
                         accessibilityEnabled = accessibilityEnabled.value,
                         overlayAllowed = overlayAllowed.value,
                         remoteEnabled = remoteEnabled.value,
+                        remoteDeviceName = remoteDeviceName.value,
                         bindings = bindings.value,
                         draftStart = draftStart.value,
                         draftEnd = draftEnd.value,
                         onOpenAccessibility = ::openAccessibilitySettings,
                         onOpenOverlayPermission = ::openOverlaySettings,
                         onShowAim = ::startAimOverlay,
+                        onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
+                        onAddNewMacro = {
+                            editingMacro.value = null
+                            showAddEditDialog.value = true
+                        },
                         onQuickAdd = ::quickAddMacro,
+                        onEditMacro = {
+                            editingMacro.value = it
+                            showAddEditDialog.value = true
+                        },
+                        onTestMacro = ::testMacro,
                         onDelete = ::deleteMacro,
                         onToggleRemote = { enabled ->
                             remoteEnabled.value = enabled
                             store.enabled = enabled
                         }
                     )
+
+                    if (showRemoteDeviceDialog.value) {
+                        RemoteDeviceDialog(
+                            currentDeviceName = remoteDeviceName.value,
+                            onSelectDevice = ::handleSelectRemoteDevice,
+                            onDismiss = { showRemoteDeviceDialog.value = false }
+                        )
+                    }
+
+                    if (showAddEditDialog.value) {
+                        MacroEditDialog(
+                            initialBinding = editingMacro.value,
+                            draftStart = draftStart.value,
+                            draftEnd = draftEnd.value,
+                            existingBindings = bindings.value,
+                            onDismiss = { showAddEditDialog.value = false },
+                            onSave = ::handleSaveMacro
+                        )
+                    }
                 }
             }
         }
@@ -75,6 +113,7 @@ class MainActivity : ComponentActivity() {
         accessibilityEnabled.value = isAccessibilityServiceEnabled()
         overlayAllowed.value = Settings.canDrawOverlays(this)
         remoteEnabled.value = store.enabled
+        remoteDeviceName.value = store.remoteDeviceName
         bindings.value = store.bindings()
         draftStart.value = store.draftStart
         draftEnd.value = store.draftEnd
@@ -118,11 +157,64 @@ class MainActivity : ComponentActivity() {
         )
         store.upsert(binding)
         refreshState()
+        Toast.makeText(this, "매크로가 추가되었습니다 (재생/한 번)", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun handleSaveMacro(binding: MacroBinding, overwriteDuplicate: Boolean) {
+        if (overwriteDuplicate) {
+            val currentList = store.bindings()
+            val cleaned = currentList.filterNot {
+                it.id != binding.id &&
+                    it.button == binding.button &&
+                    it.pressType == binding.pressType &&
+                    it.targetPackage == binding.targetPackage
+            }
+            val mutable = cleaned.toMutableList()
+            val index = mutable.indexOfFirst { it.id == binding.id }
+            if (index >= 0) mutable[index] = binding else mutable.add(binding)
+            store.saveBindings(mutable)
+        } else {
+            store.upsert(binding)
+        }
+        showAddEditDialog.value = false
+        refreshState()
+        Toast.makeText(this, "매크로를 저장했습니다", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun handleSelectRemoteDevice(name: String) {
+        store.remoteDeviceName = name
+        remoteDeviceName.value = name
+        showRemoteDeviceDialog.value = false
+        val message = if (name.isBlank()) {
+            "모든 리모콘으로 설정했습니다"
+        } else {
+            "'$name' 리모콘으로 설정했습니다"
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun testMacro(binding: MacroBinding) {
+        if (!isAccessibilityServiceEnabled()) {
+            Toast.makeText(this, "접근성 서비스를 먼저 켜 주세요", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val service = RiderAccessibilityService.instance
+        if (service != null) {
+            val success = service.executeBinding(binding)
+            if (success) {
+                Toast.makeText(this, "실행했습니다", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "실행에 실패했습니다", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(this, "접근성 서비스가 연결되지 않았습니다. 서비스를 다시 켜 주세요", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun deleteMacro(id: String) {
         store.remove(id)
         refreshState()
+        Toast.makeText(this, "매크로를 삭제했습니다", Toast.LENGTH_SHORT).show()
     }
 
     /** 접근성 서비스가 켜져 있는지 확인 */

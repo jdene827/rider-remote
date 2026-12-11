@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.TriggerButton
@@ -49,6 +50,7 @@ class RiderAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         store = MacroStore(this)
     }
 
@@ -93,8 +95,18 @@ class RiderAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        if (instance == this) {
+            instance = null
+        }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+
+    /**
+     * 저장된 매크로를 접근성 제스처로 실행합니다.
+     */
+    fun executeBinding(binding: MacroBinding): Boolean {
+        return GestureRunner.run(this, binding)
     }
 
     /**
@@ -137,8 +149,12 @@ class RiderAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(resolveTask)
     }
 
-    private companion object {
-        const val DOUBLE_TAP_WAIT_MS = 280L
-        const val LONG_PRESS_MS = 550L
+    companion object {
+        /** '지금 실행' 시험 버튼이 접근성 서비스를 직접 부르기 위한 참조 */
+        var instance: RiderAccessibilityService? = null
+            private set
+
+        private const val DOUBLE_TAP_WAIT_MS = 280L
+        private const val LONG_PRESS_MS = 550L
     }
 }

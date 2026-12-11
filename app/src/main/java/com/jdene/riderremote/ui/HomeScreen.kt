@@ -1,5 +1,6 @@
 package com.jdene.riderremote.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.ScreenPoint
 
@@ -33,13 +35,18 @@ fun HomeScreen(
     accessibilityEnabled: Boolean,
     overlayAllowed: Boolean,
     remoteEnabled: Boolean,
+    remoteDeviceName: String,
     bindings: List<MacroBinding>,
     draftStart: ScreenPoint?,
     draftEnd: ScreenPoint?,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onShowAim: () -> Unit,
+    onOpenRemoteDevicePicker: () -> Unit,
+    onAddNewMacro: () -> Unit,
     onQuickAdd: () -> Unit,
+    onEditMacro: (MacroBinding) -> Unit,
+    onTestMacro: (MacroBinding) -> Unit,
     onDelete: (String) -> Unit,
     onToggleRemote: (Boolean) -> Unit
 ) {
@@ -96,12 +103,52 @@ fun HomeScreen(
                 }
             }
 
-            Button(
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "리모콘 기기 지정",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = if (remoteDeviceName.isBlank()) {
+                                "모든 리모콘 (외부 기기 전체)"
+                            } else {
+                                remoteDeviceName
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    OutlinedButton(onClick = onOpenRemoteDevicePicker) {
+                        Text("기기 선택")
+                    }
+                }
+            }
+
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                enabled = overlayAllowed,
-                onClick = onShowAim
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("조준점 띄우기")
+                Button(
+                    modifier = Modifier.weight(1f),
+                    enabled = overlayAllowed,
+                    onClick = onShowAim
+                ) {
+                    Text("조준점 띄우기")
+                }
+
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    onClick = onAddNewMacro
+                ) {
+                    Text("매크로 추가")
+                }
             }
 
             Text(
@@ -114,12 +161,13 @@ fun HomeScreen(
                 style = MaterialTheme.typography.bodySmall
             )
 
-            OutlinedButton(
-                modifier = Modifier.fillMaxWidth(),
-                enabled = draftStart != null,
-                onClick = onQuickAdd
-            ) {
-                Text("이 좌표로 매크로 추가 (재생/한 번)")
+            if (draftStart != null) {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onQuickAdd
+                ) {
+                    Text("이 좌표로 빠른 추가 (재생/한 번)")
+                }
             }
 
             Text(
@@ -130,12 +178,17 @@ fun HomeScreen(
 
             if (bindings.isEmpty()) {
                 Text(
-                    text = "등록된 매크로가 없습니다. 좌표를 찍고 위 버튼으로 추가하면 바로 동작합니다.",
+                    text = "등록된 매크로가 없습니다. 좌표를 찍고 매크로를 추가하면 바로 동작합니다.",
                     style = MaterialTheme.typography.bodySmall
                 )
             } else {
                 bindings.forEach { binding ->
-                    MacroRow(binding = binding, onDelete = onDelete)
+                    MacroRow(
+                        binding = binding,
+                        onEdit = { onEditMacro(binding) },
+                        onTest = { onTestMacro(binding) },
+                        onDelete = { onDelete(binding.id) }
+                    )
                 }
             }
 
@@ -185,26 +238,67 @@ private fun StatusCard(
 }
 
 @Composable
-private fun MacroRow(binding: MacroBinding, onDelete: (String) -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
+private fun MacroRow(
+    binding: MacroBinding,
+    onEdit: () -> Unit,
+    onTest: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit)
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "${binding.button.label} · ${binding.pressType.label} → ${binding.actionType.label}",
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = "대상: ${binding.targetLabel ?: "모든 앱"} · 시작 " +
-                        "(${binding.start.x.toInt()}, ${binding.start.y.toInt()})",
-                    style = MaterialTheme.typography.bodySmall
+                    text = "${binding.button.label} · ${binding.pressType.label} → ${binding.actionType.label}" +
+                        if (binding.actionType == ActionType.SWIPE) " (${binding.durationMs}ms)" else "",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            TextButton(onClick = { onDelete(binding.id) }) { Text("삭제") }
+            Text(
+                text = "대상: ${binding.targetLabel ?: "모든 앱"} · " +
+                    if (binding.actionType == ActionType.SWIPE) {
+                        "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
+                    } else {
+                        "좌표: (${binding.start.x.toInt()}, ${binding.start.y.toInt()})"
+                    },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onTest,
+                    modifier = Modifier.padding(end = 8.dp)
+                ) {
+                    Text("지금 실행")
+                }
+                TextButton(
+                    onClick = onEdit,
+                    modifier = Modifier.padding(end = 4.dp)
+                ) {
+                    Text("편집")
+                }
+                TextButton(onClick = onDelete) {
+                    Text("삭제", color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
     }
 }
