@@ -116,6 +116,12 @@ class MainActivity : ComponentActivity() {
         refreshState()
     }
 
+    override fun onDestroy() {
+        // 화면을 떠날 때 학습 모드가 켜진 채로 남아 키 입력을 막는 일이 없게 합니다.
+        KeyLearn.stop()
+        super.onDestroy()
+    }
+
     @Suppress("DEPRECATION")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (KeyLearn.isActive) {
