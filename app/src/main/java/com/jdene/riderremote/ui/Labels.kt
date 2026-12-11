@@ -1,0 +1,103 @@
+package com.jdene.riderremote.ui
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.jdene.riderremote.R
+import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.KeyFilterMode
+import com.jdene.riderremote.data.PressType
+import com.jdene.riderremote.data.TriggerButton
+import com.jdene.riderremote.data.VisualStyle
+
+fun presetLabelRes(preset: DeliveryPreset?): Int = when (preset) {
+    DeliveryPreset.CONFIRM -> R.string.preset_confirm
+    DeliveryPreset.CANCEL -> R.string.preset_cancel
+    DeliveryPreset.SELECT -> R.string.preset_select
+    DeliveryPreset.SWIPE_UP -> R.string.preset_swipe_up
+    DeliveryPreset.SWIPE_DOWN -> R.string.preset_swipe_down
+    DeliveryPreset.SWIPE_RIGHT -> R.string.preset_swipe_right
+    DeliveryPreset.BACK -> R.string.preset_back
+    DeliveryPreset.LAUNCH -> R.string.preset_launch
+    null -> 0
+}
+
+fun actionLabelRes(type: ActionType): Int = when (type) {
+    ActionType.TAP -> R.string.action_tap
+    ActionType.SWIPE -> R.string.action_swipe
+    ActionType.AUTO_TEXT -> R.string.action_autotext
+    ActionType.LAUNCH_APP -> R.string.action_launch
+    ActionType.BACK -> R.string.action_back
+}
+
+fun pressLabelRes(type: PressType): Int = when (type) {
+    PressType.SINGLE -> R.string.press_single
+    PressType.DOUBLE -> R.string.press_double
+    PressType.TRIPLE -> R.string.press_triple
+    PressType.LONG -> R.string.press_long
+}
+
+fun triggerLabelRes(button: TriggerButton): Int = when (button.keyCode) {
+    85 -> R.string.trigger_play
+    87 -> R.string.trigger_next
+    88 -> R.string.trigger_prev
+    24 -> R.string.trigger_vol_up
+    25 -> R.string.trigger_vol_down
+    else -> 0
+}
+
+fun keyFilterLabelRes(mode: KeyFilterMode): Int = when (mode) {
+    KeyFilterMode.EXTERNAL_ONLY -> R.string.keyfilter_external_only_label
+    KeyFilterMode.INCLUDE_VIRTUAL -> R.string.keyfilter_include_virtual_label
+    KeyFilterMode.ALL_DEVICES -> R.string.keyfilter_all_devices_label
+}
+
+fun keyFilterSummaryRes(mode: KeyFilterMode): Int = when (mode) {
+    KeyFilterMode.EXTERNAL_ONLY -> R.string.keyfilter_external_only_summary
+    KeyFilterMode.INCLUDE_VIRTUAL -> R.string.keyfilter_include_virtual_summary
+    KeyFilterMode.ALL_DEVICES -> R.string.keyfilter_all_devices_summary
+}
+
+fun visualSummary(context: Context, style: VisualStyle): String {
+    val durationText = context.getString(R.string.visual_duration_value, VisualStyle.durationNumber(style.clampedDurationMs))
+    return context.getString(R.string.visual_summary, durationText, style.clampedAlphaPercent)
+}
+
+@Composable
+fun presetLabel(preset: DeliveryPreset?): String {
+    val resId = presetLabelRes(preset)
+    return if (resId != 0) stringResource(resId) else ""
+}
+
+@Composable
+fun actionLabel(type: ActionType): String {
+    return stringResource(actionLabelRes(type))
+}
+
+@Composable
+fun pressLabel(type: PressType): String {
+    return stringResource(pressLabelRes(type))
+}
+
+@Composable
+fun triggerLabel(button: TriggerButton): String {
+    val resId = triggerLabelRes(button)
+    return if (resId != 0) stringResource(resId) else button.label
+}
+
+@Composable
+fun keyFilterLabel(mode: KeyFilterMode): String {
+    return stringResource(keyFilterLabelRes(mode))
+}
+
+@Composable
+fun keyFilterSummary(mode: KeyFilterMode): String {
+    return stringResource(keyFilterSummaryRes(mode))
+}
+
+@Composable
+fun visualSummary(style: VisualStyle): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return visualSummary(context, style)
+}
