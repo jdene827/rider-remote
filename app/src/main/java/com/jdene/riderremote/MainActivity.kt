@@ -2,8 +2,10 @@ package com.jdene.riderremote
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,6 +15,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.KeyLearn
+import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
@@ -95,7 +99,10 @@ class MainActivity : ComponentActivity() {
                             draftStart = draftStart.value,
                             draftEnd = draftEnd.value,
                             existingBindings = bindings.value,
-                            onDismiss = { showAddEditDialog.value = false },
+                            onDismiss = {
+                                KeyLearn.stop()
+                                showAddEditDialog.value = false
+                            },
                             onSave = ::handleSaveMacro
                         )
                     }
@@ -107,6 +114,35 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshState()
+    }
+
+    override fun onDestroy() {
+        // 화면을 떠날 때 학습 모드가 켜진 채로 남아 키 입력을 막는 일이 없게 합니다.
+        KeyLearn.stop()
+        super.onDestroy()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (KeyLearn.isActive) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                val device = event.device
+                val isExternal = when {
+                    device == null -> false
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> device.isExternal
+                    else -> device.id != 0
+                }
+                KeyLearn.publish(
+                    LearnedKey(
+                        keyCode = event.keyCode,
+                        deviceName = device?.name,
+                        isExternal = isExternal
+                    )
+                )
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     private fun refreshState() {
@@ -161,11 +197,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleSaveMacro(binding: MacroBinding, overwriteDuplicate: Boolean) {
+        KeyLearn.stop()
         if (overwriteDuplicate) {
             val currentList = store.bindings()
             val cleaned = currentList.filterNot {
                 it.id != binding.id &&
-                    it.button == binding.button &&
+                    it.button.keyCode == binding.button.keyCode &&
                     it.pressType == binding.pressType &&
                     it.targetPackage == binding.targetPackage
             }

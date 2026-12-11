@@ -60,12 +60,23 @@ class MacroStore(context: Context) {
     }
 
     /**
-     * 지금 눌린 버튼·누른 방식·화면 앞의 앱에 맞는 매크로를 찾습니다.
+     * 해당 키코드로 지금 화면 앞의 앱(또는 모든 앱)에서 실행될 매크로가 있는지 확인합니다.
+     * 없으면 리모콘 키를 소비하지 않고 그대로 통과시킵니다.
+     */
+    fun hasBindingFor(keyCode: Int, foregroundPackage: String?): Boolean =
+        bindings().any {
+            it.enabled &&
+                it.button.keyCode == keyCode &&
+                (it.targetPackage == null || it.targetPackage == foregroundPackage)
+        }
+
+    /**
+     * 지금 눌린 키코드·누른 방식·화면 앞의 앱에 맞는 매크로를 찾습니다.
      * 앱을 지정한 매크로가 있으면 그쪽을 먼저 쓰고, 없으면 "모든 앱" 매크로를 씁니다.
      */
-    fun find(button: TriggerButton, pressType: PressType, foregroundPackage: String?): MacroBinding? {
+    fun find(keyCode: Int, pressType: PressType, foregroundPackage: String?): MacroBinding? {
         val candidates = bindings().filter {
-            it.enabled && it.button == button && it.pressType == pressType
+            it.enabled && it.button.keyCode == keyCode && it.pressType == pressType
         }
         return candidates.firstOrNull { it.targetPackage != null && it.targetPackage == foregroundPackage }
             ?: candidates.firstOrNull { it.targetPackage == null }
