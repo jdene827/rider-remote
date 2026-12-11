@@ -8,32 +8,47 @@
 - **새 권한을 추가하지 않습니다.** 현재 매니페스트의 `SYSTEM_ALERT_WINDOW`, 접근성 서비스, `BLUETOOTH_CONNECT`, `VIBRATE`만 사용합니다. 인터넷 권한 금지.
 - **외부 라이브러리를 추가하지 않습니다.** `gradle/libs.versions.toml`의 현재 항목(Compose BOM, core-ktx, activity-compose, lifecycle-runtime-ktx)만 사용합니다. DataStore·Room·Hilt·Retrofit·WorkManager 금지.
 - 손대는 범위: `app/src/**`, `app/build.gradle.kts`, `README.md`, `SPEC.md`. `.github/`, `gradle.properties`, 서명 파일, `gradle/**`는 수정 금지.
+- 새 파일은 `app/src/main/java/com/jdene/riderremote/` 아래에만 만듭니다.
 - UI 문구는 **한국어**. 새 문자열은 `res/values/strings.xml`이 아니라 화면 코드에 직접 넣어도 되지만, 일관되게 한국어로 씁니다.
 - minSdk 26, targetSdk/compileSdk 36, Kotlin 2.0.21, Compose(Material3). JDK 17.
 
 ## 1. 데이터 모델 (`data/MacroModels.kt`, `data/MacroStore.kt`)
 
-- `TriggerButton`: 재생/일시정지(85), 다음(87), 이전(88), 볼륨 업(24), 볼륨 다운(25).
+- `TriggerButton`은 **enum이 아니라 data class**: `data class TriggerButton(val keyCode: Int, val label: String)`.
+  - 기본 프리셋 `TriggerButton.presets`: 재생/일시정지(85), 다음(87), 이전(88), 볼륨 업(24), 볼륨 다운(25).
+  - `TriggerButton.of(keyCode: Int)`: 프리셋이면 그 프리셋, 아니면 `KeyEvent.keyCodeToString(keyCode)`(예: `KEYCODE_BUTTON_1`)를 라벨로 한 새 인스턴스.
+  - `fromKeyCode(keyCode): TriggerButton?`, `labelFor(keyCode): String`, `keyCodeName(keyCode): String`, `fromLegacyName(name): TriggerButton?`(예전 저장값 `MEDIA_PLAY`·`MEDIA_NEXT`·`MEDIA_PREVIOUS`·`VOLUME_UP`·`VOLUME_DOWN` 변환) 제공.
 - `PressType`: 한 번, 두 번, 길게.
-- `ActionType`: 탭, 스와이프.
-- `MacroBinding`: 버튼 + 누름방식 + 대상 앱(패키지, null이면 모든 앱) + 좌표(시작/끝) + 길이 + 사용 여부.
-- 저장은 `MacroStore`(SharedPreferences + `org.json`). 새 저장 라이브러리 금지.
+- `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`.
+- `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 두 개를 추가.
+  - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개(`"수락,배차수락"`).
+  - `fallbackToCoordinate: Boolean = true` — 글자를 못 찾았을 때 저장 좌표를 탭할지.
+- JSON 저장 키: `keyCode`(Int), `buttonLabel`(String), `keywords`(JSONArray), `fallbackToCoordinate`(Boolean). **예전 JSON(`"button": "MEDIA_PLAY"`만 있음)도 그대로 읽혀야 합니다.**
+- 매크로가 같은지 판정할 때는 `button.keyCode`로 비교합니다(라벨 문자열 비교 금지).
 
 ## 2. 리모콘 키 처리 (`service/RiderAccessibilityService.kt`)
 
 - `onKeyEvent`에서 `event.device`가 **외부 장치**일 때만 처리합니다(`Build.VERSION_CODES.Q` 이상은 `device.isExternal`, 그 아래는 `device.id != 0`).
 - 외부 장치가 아니면 **반드시 `false`를 반환**해 폰 본체 볼륨·전원·빅스비 버튼이 평소대로 동작하게 합니다.
 - `store.remoteDeviceName`이 비어 있지 않으면 그 이름의 기기만 처리합니다.
+- **학습 모드(버튼 자동 인식)**: `data/KeyLearn.kt`의 `object KeyLearn`.
+  - `LearnedKey(keyCode: Int, deviceName: String?, isExternal: Boolean)`.
+  - `KeyLearn.start()`, `KeyLearn.stop()`, `KeyLearn.isActive`, `KeyLearn.lastKey: StateFlow<LearnedKey?>`.
+  - 학습 중이면 `onKeyEvent`는 매크로를 실행하지 않고 들어온 키를 `KeyLearn.publish(...)`로 UI에 넘기고 `true`를 반환합니다. 기기 구분 없이 모든 키를 넘깁니다(폰 버튼인지 리모콘인지 사용자가 눈으로 확인).
+- **목록에 없는 keyCode도 동작**: `TriggerButton.fromKeyCode(keyCode)`가 null이라고 `false`를 반환하지 않습니다. `TriggerButton.of(keyCode)`로 만들어 처리합니다.
+- 단, 그 keyCode에 켜진 매크로(`store.hasBindingFor(keyCode)`)가 하나도 없으면 이벤트를 소비하지 않고 `false`를 반환합니다.
 - 같은 버튼 판정:
   - 280ms 안에 두 번 → `DOUBLE`
   - 550ms 이상 누르고 있으면 → `LONG` (한 번 더 눌렀을 때 SINGLE이 겹치지 않아야 함)
   - 그 외 → `SINGLE`
-- 실행할 매크로 선택: `store.find(button, pressType, foregroundPackage)` — 앱을 지정한 매크로가 우선, 없으면 "모든 앱" 매크로.
+- 실행할 매크로 선택: `store.find(keyCode, pressType, foregroundPackage)` — 앱을 지정한 매크로가 우선, 없으면 "모든 앱" 매크로.
 - 포그라운드 앱: `rootInActiveWindow?.packageName`. null이면 "모든 앱" 매크로만 사용.
 
-## 3. 좌표 실행 (`service/GestureRunner.kt`)
+## 3. 동작 실행 (`service/GestureRunner.kt`, `service/TextButtonClicker.kt`)
 
-- `dispatchGesture`로 탭(60ms) 또는 스와이프(설정 길이, 최소 120ms).
+- `TAP`: `dispatchGesture`로 60ms 탭.
+- `SWIPE`: `dispatchGesture`로 설정 길이(최소 120ms) 스와이프.
+- `AUTO_TEXT`: `TextButtonClicker.click(service, keywords)` → 성공하면 끝. 실패하고 `fallbackToCoordinate`가 true면 `start` 좌표를 탭. false면 실패 반환.
 - 좌표는 화면 픽셀 기준. 회전이 바뀌면 좌표가 어긋날 수 있다는 점을 UI에 안내.
 
 ## 4. 조준점 오버레이 (`service/AimOverlayService.kt`)
@@ -49,19 +64,35 @@
 - 리모콘 매크로 전체 On/Off 스위치.
 - 조준점 띄우기 버튼(오버레이 권한 없으면 권한 화면으로).
 - 마지막 좌표 표시 + 좌표로 매크로 추가.
-- 매크로 목록(버튼·누름방식·동작·대상 앱·좌표)과 삭제.
+- 매크로 목록(버튼·누름방식·동작·대상 앱·좌표)과 삭제. `AUTO_TEXT` 매크로는 좌표 대신 `찾는 글자: 수락, 배차수락`처럼 보여 줍니다.
 - 앱이 다시 앞으로 올 때(onResume) 권한·목록을 새로 읽습니다.
 
-## 6. 다음 단계(이슈로 요청할 기능)
+## 6. 매크로 편집 화면 (`ui/MacroEditDialog.kt`)
 
-- **M1 매크로 편집 화면**: 버튼/누름방식/대상 앱/동작 종류를 고르고 저장. 같은 조합이 이미 있으면 덮어쓸지 묻기.
-- **M2 대상 앱 고르기**: 설치된 앱 목록(`PackageManager`)에서 배민커넥트·쿠팡이츠를 골라 패키지 이름 저장. 앱 이름은 `applicationInfo.loadLabel`로 표시.
-- **M3 리모콘 기기 선택**: 연결된 입력 장치 목록(`InputManager.inputDeviceIds` + `getInputDevice`)에서 외부 장치 이름을 보여 주고 선택. '모든 리모콘' 옵션 포함.
-- **M4 매크로 시험 실행**: 각 매크로 옆에 "지금 실행" 버튼(접근성 서비스가 켜져 있을 때만) + 실행 결과 토스트.
-- **M5 스와이프 시간 조절**: 120~800ms 슬라이더.
+- 버튼/누름방식/대상 앱/동작 종류를 고르고 저장. 같은 조합(`button.keyCode` + 누름방식 + 대상 앱)이 이미 있으면 덮어쓸지 묻기.
+- **리모콘 버튼 영역에 "버튼 눌러서 자동 인식" 버튼**: 누르면 학습 모드 시작(`KeyLearn.start()`), 배지 `"리모콘 버튼을 한 번 눌러주세요..."` 표시. 키가 들어오면 그 keyCode로 버튼을 자동 선택하고 학습을 끝냅니다.
+- **인식 결과 표시**: `인식됨: <버튼 이름> (KEYCODE_...)`, `기기: <deviceName> · 외부 리모콘` 또는 `기기: <deviceName> · 폰 내장 버튼`. 외부 기기가 아니면 "폰 본체 버튼은 리모콘으로 쓰이지 않습니다" 안내.
+- 다이얼로그가 닫히거나 저장될 때 `KeyLearn.stop()`.
+- **동작 종류에 `화면 버튼 자동`(AUTO_TEXT)** 선택지: 찾을 글자 칩 `수락`·`거절`·`모두 수락`·`모두 거절` + 직접 입력(쉼표 구분 여러 개). AUTO_TEXT일 때만 `못 찾으면 저장된 좌표를 누르기` 체크박스(기본 켜짐).
+- `저장`은 `startPoint`/`endPoint`, `keywords`, `fallbackToCoordinate`를 `MacroBinding`에 담아 넘깁니다.
 
-## 7. 완료 기준
+## 7. 텍스트 버튼 자동 클릭 (`service/TextButtonClicker.kt`)
+
+- `fun click(service: AccessibilityService, keywords: List<String>): Boolean`.
+- 찾는 곳: `service.rootInActiveWindow` + `service.windows`의 각 루트(중복 제거). 노드 트리를 BFS로 훑습니다(방문 노드 3000개 상한).
+- 일치 판정: 노드의 `text` 또는 `contentDescription`에 키워드가 **포함**되면 일치(대소문자 무시, 앞뒤 공백 제거).
+- 클릭: 일치 노드에서 위로 최대 6단계 올라가며 `isClickable && isEnabled`인 노드를 찾아 `performAction(ACTION_CLICK)`. 없으면 일치 노드의 `getBoundsInScreen` 중심을 `dispatchGesture` 60ms 탭으로 누릅니다. 크기가 0인 노드는 건너뜁니다.
+- 접근성 설정(`res/xml/accessibility_service_config.xml`)의 `canRetrieveWindowContent="true"`, `accessibilityFlags`의 `flagRetrieveInteractiveWindows`는 이미 켜져 있습니다. 이 값은 끄지 않습니다.
+- 배달앱이 텍스트를 노출하지 않으면 못 찾습니다 → 이때만 폴백 좌표를 씁니다.
+
+## 8. 다음 단계(이슈로 요청할 기능)
+
+- **M6 리모콘 버튼 자동 인식**: 위 2·6번.
+- **M7 화면 '수락'/'거절' 자동 인식 클릭**: 위 7번.
+
+## 9. 완료 기준
 
 - `./gradlew :app:assembleDebug` 성공(GitHub Actions에서 확인).
 - 앱 실행 → 권한 3개 안내 → 조준점 띄우기 → 좌표 저장 → 매크로 추가까지 크래시 없이 동작.
 - 폰 본체 볼륨 버튼은 매크로가 아니라 볼륨 조절로 동작(외부 장치 필터).
+- 이전 버전에서 저장한 매크로(JSON `"button": "MEDIA_PLAY"`)가 새 버전에서 그대로 읽히고 실행됨.
