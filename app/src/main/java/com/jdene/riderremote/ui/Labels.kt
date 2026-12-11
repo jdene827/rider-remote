@@ -60,7 +60,7 @@ fun keyFilterSummaryRes(mode: KeyFilterMode): Int = when (mode) {
 }
 
 fun visualSummary(context: Context, style: VisualStyle): String {
-    val durationText = VisualStyle.durationText(style.clampedDurationMs)
+    val durationText = context.getString(R.string.visual_duration_value, VisualStyle.durationNumber(style.clampedDurationMs))
     return context.getString(R.string.visual_summary, durationText, style.clampedAlphaPercent)
 }
 
@@ -71,7 +71,7 @@ fun presetLabel(preset: DeliveryPreset?): String {
 }
 
 @Composable
-actionLabelFun@Composable fun actionLabel(type: ActionType): String {
+fun actionLabel(type: ActionType): String {
     return stringResource(actionLabelRes(type))
 }
 
