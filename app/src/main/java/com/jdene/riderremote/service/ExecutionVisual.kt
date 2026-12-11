@@ -122,7 +122,7 @@ object ExecutionVisual {
         shown.startedAt = SystemClock.uptimeMillis()
         active += shown
 
-        shown.frame = object : Runnable {
+        val frame = object : Runnable {
             override fun run() {
                 val elapsed = SystemClock.uptimeMillis() - shown.startedAt
                 view.progress = (elapsed / DURATION_MS.toFloat()).coerceIn(0f, 1f)
@@ -134,7 +134,8 @@ object ExecutionVisual {
                 }
             }
         }
-        handler.post(shown.frame)
+        shown.frame = frame
+        handler.post(frame)
 
         // 애니메이션 진행 상황과 무관하게 0.5초 뒤에는 반드시 사라지게 하는 안전 타이머.
         val stop = Runnable { remove(shown) }
