@@ -440,7 +440,7 @@ fun MacroEditDialog(
                         val btnLabel = TriggerButton.labelFor(result.keyCode)
                         val codeName = TriggerButton.keyCodeName(result.keyCode)
                         val deviceName = result.deviceName?.takeIf { it.isNotBlank() } ?: "알 수 없는 기기"
-                        val deviceKind = if (result.isExternal) "외부 리모콘" else "폰 내장 버튼"
+                        val deviceKind = if (result.isExternal) "외부 리모콘" else "기기 정보 없음(가상·미디어 키)"
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = "인식됨: $btnLabel ($codeName)",
@@ -455,9 +455,9 @@ fun MacroEditDialog(
                             )
                             if (!result.isExternal) {
                                 Text(
-                                    text = "폰 본체 버튼은 리모콘으로 쓰이지 않습니다",
+                                    text = "외부 기기로 확인되지 않은 키입니다. '리모콘 키 인식 범위'가 '가상·미디어 포함'(기본)이면 매크로가 그대로 동작합니다.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }

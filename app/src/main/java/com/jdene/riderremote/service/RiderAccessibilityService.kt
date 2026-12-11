@@ -1,26 +1,33 @@
 package com.jdene.riderremote.service
 
 import android.accessibilityservice.AccessibilityService
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.DeliveryApps
+import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyLearn
+import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
+import com.jdene.riderremote.data.RemoteKeyFilter
 import com.jdene.riderremote.data.TriggerButton
 
 /**
- * 외부 블루투스 리모콘 키만 골라 매크로를 실행하는 접근성 서비스.
+ * 리모콘 키를 골라 매크로를 실행하는 접근성 서비스.
  *
  * 핵심 규칙
- *  - event.device?.isExternal == true (외부 입력 장치) 인 키만 처리합니다.
- *  - 스마트폰 본체 볼륨·측면 버튼은 이벤트를 소비하지 않고 그대로 통과시킵니다(return false).
+ *  - 어떤 키를 받을지는 [RemoteKeyFilter]가 [MacroStore.keyFilterMode]로 판단합니다.
+ *    0.2.5 기본값은 '가상·미디어 포함'이라, 갤럭시에서 기기 정보 없이 들어오는 리모콘 키도 받습니다.
+ *  - 폰 본체 볼륨·측면 버튼은 이벤트를 소비하지 않고 그대로 통과시킵니다(return false).
  *  - 같은 버튼도 한 번/두 번/길게에 따라 다른 매크로를 실행합니다.
  *  - 화면 앞에 있는 앱(배민커넥트 · 쿠팡이츠 등)에 따라 다른 매크로를 실행합니다.
+ *  - 받은 키는 매크로 실행 여부와 상관없이 [KeyDiagnostics]에 남겨 홈 화면에서 볼 수 있게 합니다.
  */
 class RiderAccessibilityService : AccessibilityService() {
 
@@ -57,23 +64,55 @@ class RiderAccessibilityService : AccessibilityService() {
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
+        val startOfPress = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+
         if (KeyLearn.isActive) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            if (startOfPress) {
                 val device = event.device
                 KeyLearn.publish(
                     LearnedKey(
                         keyCode = event.keyCode,
                         deviceName = device?.name,
-                        isExternal = isExternalDevice(event)
+                        isExternal = RemoteKeyFilter.isExternal(event)
                     )
                 )
+                publishReport(event, passed = true, verdict = "자동 인식 중 — 이 키를 매크로 버튼으로 잡았습니다")
             }
             return true
         }
 
-        if (!isFromRemote(event)) return false
-        if (!this::store.isInitialized || !store.enabled) return false
-        if (!store.hasBindingFor(event.keyCode, foregroundPackage())) return false
+        if (!this::store.isInitialized) {
+            if (startOfPress) {
+                publishReport(event, passed = false, verdict = "차단 — 설정을 아직 읽지 못했습니다(서비스 다시 켜기)")
+            }
+            return false
+        }
+
+        val decision = RemoteKeyFilter.decide(event, store.keyFilterMode, store.remoteDeviceName)
+        if (!decision.passed) {
+            if (startOfPress) {
+                publishReport(event, passed = false, verdict = "차단 — ${decision.reason}")
+            }
+            return false
+        }
+
+        if (!store.enabled) {
+            if (startOfPress) {
+                publishReport(event, passed = false, verdict = "차단 — '리모콘 매크로 사용'이 꺼져 있습니다")
+            }
+            return false
+        }
+
+        if (!store.hasBindingFor(event.keyCode, foregroundPackage())) {
+            if (startOfPress) {
+                publishReport(event, passed = false, verdict = "차단 — ${decision.reason} · ${noBindingText()}")
+            }
+            return false
+        }
+
+        if (startOfPress) {
+            publishReport(event, passed = true, verdict = "통과 — ${decision.reason} · 매크로 있음")
+        }
 
         val button = TriggerButton.of(event.keyCode)
 
@@ -130,29 +169,6 @@ class RiderAccessibilityService : AccessibilityService() {
         return GestureRunner.run(this, binding)
     }
 
-    @Suppress("DEPRECATION")
-    private fun isExternalDevice(event: KeyEvent): Boolean {
-        val device = event.device ?: return false
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            device.isExternal
-        } else {
-            device.id != 0
-        }
-    }
-
-    /**
-     * 외부 입력 장치(블루투스 리모콘)에서 온 키인지 확인합니다.
-     * 사용자가 특정 리모콘 이름을 골라 두었다면 그 이름과 일치할 때만 처리합니다.
-     */
-    private fun isFromRemote(event: KeyEvent): Boolean {
-        val device = event.device ?: return false
-        if (!isExternalDevice(event)) return false
-
-        val wantedName = if (this::store.isInitialized) store.remoteDeviceName else ""
-        if (wantedName.isNotBlank() && device.name != wantedName) return false
-        return true
-    }
-
     /** 지금 화면 맨 앞에 있는 앱의 패키지 이름 (앱별 자동 분기에 사용) */
     private fun foregroundPackage(): String? = try {
         rootInActiveWindow?.packageName?.toString()
@@ -160,10 +176,43 @@ class RiderAccessibilityService : AccessibilityService() {
         null
     }
 
+    /** 매크로를 못 찾았을 때 진단 줄에 붙일 설명 (어느 앱 앞이었는지) */
+    private fun noBindingText(): String {
+        val packageName = foregroundPackage()
+        val appName = DeliveryApps.labelOf(packageName) ?: packageName ?: "앱 확인 불가"
+        return "이 버튼에 맞는 매크로가 없습니다 · 화면 앞 앱: $appName"
+    }
+
+    /** 지금 받은 키 한 건을 홈 화면 진단 줄에 남깁니다. */
+    private fun publishReport(event: KeyEvent, passed: Boolean, verdict: String) {
+        val device = event.device
+        KeyDiagnostics.publish(
+            LastKeyReport(
+                keyName = TriggerButton.keyCodeName(event.keyCode).removePrefix("KEYCODE_"),
+                deviceName = device?.name,
+                external = RemoteKeyFilter.isExternal(event),
+                virtualDevice = device?.isVirtual == true,
+                passed = passed,
+                verdict = verdict,
+                atMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
     private fun fire(keyCode: Int, pressType: PressType) {
         if (!this::store.isInitialized) return
         val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return
         GestureRunner.run(this, binding)
+        KeyDiagnostics.updateVerdict("실행 — ${pressType.label} · ${actionText(binding)}")
+    }
+
+    private fun actionText(binding: MacroBinding): String {
+        val presetLabel = DeliveryPreset.labelOf(binding.preset)
+        return when (binding.actionType) {
+            ActionType.AUTO_TEXT -> presetLabel ?: "화면 버튼 자동"
+            ActionType.LAUNCH_APP -> "앱 켜기 · ${binding.launchDisplayName}"
+            ActionType.TAP, ActionType.SWIPE, ActionType.BACK -> presetLabel ?: binding.actionType.label
+        }
     }
 
     private fun resetPress() {

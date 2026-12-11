@@ -62,9 +62,14 @@
 
 ## 2. 리모콘 키 처리 (`service/RiderAccessibilityService.kt`)
 
-- `onKeyEvent`에서 `event.device`가 **외부 장치**일 때만 처리합니다(`Build.VERSION_CODES.Q` 이상은 `device.isExternal`, 그 아래는 `device.id != 0`).
-- 외부 장치가 아니면 **반드시 `false`를 반환**해 폰 본체 볼륨·전원·빅스비 버튼이 평소대로 동작하게 합니다.
-- `store.remoteDeviceName`이 비어 있지 않으면 그 이름의 기기만 처리합니다.
+- 어떤 키를 받을지는 `data/RemoteKeyFilter.kt`의 `RemoteKeyFilter.decide(event, mode, wantedDeviceName)`가 정합니다. 판단 순서:
+  1. `Build.VERSION_CODES.Q` 이상에서 `device.isExternal == true`(그 아래는 `device.id != 0`)면 외부 기기 → 이름만 확인하고 통과.
+  2. `KeyFilterMode.ALL_DEVICES`면 모든 키 통과(점검용).
+  3. `KeyFilterMode.EXTERNAL_ONLY`면 외부 장치가 아닌 키는 막음(0.2.4 동작).
+  4. `KeyFilterMode.INCLUDE_VIRTUAL`(기본)이면 `device.name`이 내장 하드웨어 키 이름(`gpio`, `qpnp`, `pmic`, `sec_key`, `s2mps`, `touchkey`, `keypad`, `kpd`, `hall`)에 걸릴 때만 막고, `device == null`·`isVirtual`·외부 확인 안 됨 키는 통과.
+- 막은 키는 **반드시 `false`를 반환**해 폰 본체 볼륨·전원·빅스비 버튼이 평소대로 동작하게 합니다.
+- `store.remoteDeviceName`이 비어 있지 않으면 `deviceName.contains(wanted, ignoreCase = true)`로만 통과시킵니다. 기기 정보가 아예 없는 키는 이름 확인이 불가능해 통과시키되 진단 사유에 남깁니다.
+- `MacroStore.keyFilterMode` (키 `key_filter_mode`, 기본 `INCLUDE_VIRTUAL`, 모르는 값이면 기본). 홈 화면 설정 타일 **리모콘 키 인식 범위 → 변경**이 `ui/KeyFilterDialog.kt`로 세 모드를 고르게 합니다.
 - **학습 모드(버튼 자동 인식)**: `data/KeyLearn.kt`의 `object KeyLearn`.
   - `LearnedKey(keyCode: Int, deviceName: String?, isExternal: Boolean)`.
   - `KeyLearn.start()`, `KeyLearn.stop()`, `KeyLearn.isActive`, `KeyLearn.lastKey: StateFlow<LearnedKey?>`.
@@ -77,6 +82,14 @@
   - 그 외 → `SINGLE`
 - 실행할 매크로 선택: `store.find(keyCode, pressType, foregroundPackage)` — 앱을 지정한 매크로가 우선, 없으면 "모든 앱" 매크로.
 - 포그라운드 앱: `rootInActiveWindow?.packageName`. null이면 "모든 앱" 매크로만 사용.
+
+## 2-1. 최근 키 입력 진단 (`data/KeyDiagnostics.kt`, 0.2.5)
+
+- `LastKeyReport(keyName, deviceName, external, virtualDevice, passed, verdict, atMillis)`. `keyName`은 `KeyEvent.keyCodeToString(keyCode)`에서 `KEYCODE_`를 뗀 이름.
+- `onKeyEvent`에서 `ACTION_DOWN` + `repeatCount == 0`(누름 시작)마다 매크로 실행 여부와 무관하게 한 건 기록합니다. `verdict`는 통과/차단 사유 전문(예: `차단 — 폰 본체 버튼 · gpio-keys`, `차단 — 이 버튼에 맞는 매크로가 없습니다 · 화면 앞 앱: 배민커넥트`).
+- 매크로가 실제로 실행되면 `KeyDiagnostics.updateVerdict("실행 — 한 번 · 수락")`으로 같은 기록의 문구만 바꿉니다.
+- `object KeyDiagnostics`가 `StateFlow<LastKeyReport?>`로 넘기고, `MainActivity`가 `collectAsState()`로 받아 `HomeScreen`의 **최근 키 입력 (리모콘 진단)** 카드에 보여 줍니다(지우기 버튼 포함).
+- 학습 모드(`KeyLearn`) 중에도 같은 기록을 남깁니다(verdict `자동 인식 중`).
 
 ## 3. 동작 실행 (`service/GestureRunner.kt`, `service/TextButtonClicker.kt`, `service/AppLauncher.kt`)
 
@@ -103,7 +116,8 @@
 ## 5. 홈 화면 (`MainActivity.kt`, `ui/HomeScreen.kt`)
 
 - 접근성/오버레이 권한 상태를 켜짐·꺼짐으로 보여 주고, 각 설정 화면으로 이동하는 버튼.
-- 리모콘 매크로 전체 On/Off 스위치.
+- 리모콘 매크로 전체 On/Off 스위치. 기기 지정과 함께 **리모콘 키 인식 범위** 타일(0.2.5, `KeyFilterDialog`)을 둡니다.
+- 설정 카드 아래 **최근 키 입력 (리모콘 진단)** 카드(0.2.5). 기록이 없으면 `아직 받은 키가 없습니다` 안내.
 - 조준점 띄우기 버튼(오버레이 권한 없으면 권한 화면으로).
 - 마지막 좌표 표시 + 좌표로 매크로 추가.
 - 매크로 목록(버튼·누름방식·동작·대상 앱·좌표)과 삭제. `AUTO_TEXT` 매크로는 좌표 대신 `찾는 글자: 수락, 배차수락`처럼, `LAUNCH_APP` 매크로는 제목에 `앱 켜기 → 배민커넥트`처럼 실행할 앱 이름을 보여 줍니다(`상세: 실행할 앱: 배민커넥트 (com.woowahan.bros)`).

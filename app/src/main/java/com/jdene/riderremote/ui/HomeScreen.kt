@@ -47,10 +47,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.text.format.DateFormat
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryApps
 import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.KeyFilterMode
+import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.ui.theme.RiderPalette
@@ -67,6 +70,8 @@ fun HomeScreen(
     remoteEnabled: Boolean,
     showExecutionVisual: Boolean,
     remoteDeviceName: String,
+    keyFilterMode: KeyFilterMode,
+    lastKey: LastKeyReport?,
     bindings: List<MacroBinding>,
     draftStart: ScreenPoint?,
     draftEnd: ScreenPoint?,
@@ -74,6 +79,8 @@ fun HomeScreen(
     onOpenOverlayPermission: () -> Unit,
     onShowAim: () -> Unit,
     onOpenRemoteDevicePicker: () -> Unit,
+    onOpenKeyFilterPicker: () -> Unit,
+    onClearLastKey: () -> Unit,
     onAddNewMacro: () -> Unit,
     onQuickAdd: () -> Unit,
     onEditMacro: (MacroBinding) -> Unit,
@@ -188,8 +195,38 @@ fun HomeScreen(
                             Text("기기 선택")
                         }
                     }
+                    TileDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "리모콘 키 인식 범위",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = keyFilterMode.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenKeyFilterPicker,
+                            shape = ButtonShape
+                        ) {
+                            Text("변경")
+                        }
+                    }
                 }
             }
+
+            // 리모콘 키 진단 — 리모콘을 눌렀을 때 앱이 키를 받았는지, 왜 넘어갔는지 바로 보이게
+            LastKeyCard(lastKey = lastKey, onClear = onClearLastKey)
 
             // 주 액션 두 개
             Row(
@@ -377,6 +414,68 @@ private fun StatusPill(label: String, on: Boolean) {
         )
     }
 }
+
+/** 0.2.5: 마지막으로 받은 리모콘 키와 처리 결과(통과·차단)를 한 카드에 보여 줍니다. */
+@Composable
+private fun LastKeyCard(lastKey: LastKeyReport?, onClear: () -> Unit) {
+    Surface(
+        shape = ButtonShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "최근 키 입력 (리모콘 진단)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (lastKey != null) {
+                    TextButton(onClick = onClear) {
+                        Text("지우기", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            if (lastKey == null) {
+                Text(
+                    text = "아직 받은 키가 없습니다. 리모콘을 한 번 눌러 보세요.\n" +
+                        "이 줄이 그대로면 접근성 서비스가 리모콘 키를 받지 못하는 상태입니다.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = "${lastKey.keyName} · ${deviceText(lastKey)} · ${timeText(lastKey.atMillis)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = lastKey.verdict,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (lastKey.passed) RiderPalette.Mint else MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
+private fun deviceText(report: LastKeyReport): String {
+    val name = report.deviceName?.takeIf { it.isNotBlank() } ?: "기기 이름 없음"
+    val kind = when {
+        report.external -> "외부 기기"
+        report.virtualDevice -> "가상 기기"
+        else -> "외부 확인 안 됨"
+    }
+    return "$name · $kind"
+}
+
+private fun timeText(atMillis: Long): String = DateFormat.format("HH:mm:ss", atMillis).toString()
 
 @Composable
 private fun PermissionBanner(

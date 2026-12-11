@@ -12,6 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import com.jdene.riderremote.data.ActionType
@@ -19,6 +21,8 @@ import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.KeyDiagnostics
+import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
@@ -29,6 +33,7 @@ import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.RiderAccessibilityService
 import com.jdene.riderremote.ui.HomeScreen
+import com.jdene.riderremote.ui.KeyFilterDialog
 import com.jdene.riderremote.ui.MacroEditDialog
 import com.jdene.riderremote.ui.RemoteDeviceDialog
 import com.jdene.riderremote.ui.theme.RiderTheme
@@ -43,6 +48,7 @@ class MainActivity : ComponentActivity() {
     private val remoteEnabled = mutableStateOf(true)
     private val showExecutionVisual = mutableStateOf(true)
     private val remoteDeviceName = mutableStateOf("")
+    private val keyFilterMode = mutableStateOf(KeyFilterMode.INCLUDE_VIRTUAL)
     private val bindings = mutableStateOf<List<MacroBinding>>(emptyList())
     private val draftStart = mutableStateOf<ScreenPoint?>(null)
     private val draftEnd = mutableStateOf<ScreenPoint?>(null)
@@ -50,6 +56,7 @@ class MainActivity : ComponentActivity() {
     private val editingMacro = mutableStateOf<MacroBinding?>(null)
     private val showAddEditDialog = mutableStateOf(false)
     private val showRemoteDeviceDialog = mutableStateOf(false)
+    private val showKeyFilterDialog = mutableStateOf(false)
 
     /** 앱이 기억하는 마지막 조준점 저장 횟수 (이미 편집 화면에 적용한 것인지 판단) */
     private var consumedAimSeq = 0
@@ -67,6 +74,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val lastKey by KeyDiagnostics.last.collectAsState()
             RiderTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -78,6 +86,8 @@ class MainActivity : ComponentActivity() {
                         remoteEnabled = remoteEnabled.value,
                         showExecutionVisual = showExecutionVisual.value,
                         remoteDeviceName = remoteDeviceName.value,
+                        keyFilterMode = keyFilterMode.value,
+                        lastKey = lastKey,
                         bindings = bindings.value,
                         draftStart = draftStart.value,
                         draftEnd = draftEnd.value,
@@ -85,6 +95,8 @@ class MainActivity : ComponentActivity() {
                         onOpenOverlayPermission = ::openOverlaySettings,
                         onShowAim = { startAimOverlay(AimSlot.BOTH) },
                         onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
+                        onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
+                        onClearLastKey = { KeyDiagnostics.clear() },
                         onAddNewMacro = {
                             editingMacro.value = null
                             showAddEditDialog.value = true
@@ -111,6 +123,14 @@ class MainActivity : ComponentActivity() {
                             currentDeviceName = remoteDeviceName.value,
                             onSelectDevice = ::handleSelectRemoteDevice,
                             onDismiss = { showRemoteDeviceDialog.value = false }
+                        )
+                    }
+
+                    if (showKeyFilterDialog.value) {
+                        KeyFilterDialog(
+                            currentMode = keyFilterMode.value,
+                            onSelectMode = ::handleSelectKeyFilterMode,
+                            onDismiss = { showKeyFilterDialog.value = false }
                         )
                     }
 
@@ -201,6 +221,7 @@ class MainActivity : ComponentActivity() {
         remoteEnabled.value = store.enabled
         showExecutionVisual.value = store.showExecutionVisual
         remoteDeviceName.value = store.remoteDeviceName
+        keyFilterMode.value = store.keyFilterMode
 
         // 0.2.0까지 쓰던 스와이프 기본 좌표가 남아 있으면 이번에 한 번만 새 기본값으로 바꿉니다.
         val (width, height) = DisplayGeometry.sizeOf(this)
@@ -304,6 +325,13 @@ class MainActivity : ComponentActivity() {
             "'$name' 리모콘으로 설정했습니다"
         }
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun handleSelectKeyFilterMode(mode: KeyFilterMode) {
+        store.keyFilterMode = mode
+        keyFilterMode.value = mode
+        showKeyFilterDialog.value = false
+        Toast.makeText(this, "키 인식 범위: ${mode.label}", Toast.LENGTH_SHORT).show()
     }
 
     private fun testMacro(binding: MacroBinding) {        if (!isAccessibilityServiceEnabled()) {

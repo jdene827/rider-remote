@@ -23,6 +23,17 @@ class MacroStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_REMOTE_NAME, value).apply()
 
     /**
+     * 0.2.5: 리모콘 키를 어디까지 받을지.
+     *
+     * 0.2.4까지는 외부 입력 장치(isExternal)로 확인된 키만 받아서, 갤럭시에서 리모콘 신호가
+     * 기기 정보 없이(가상·미디어 키로) 들어오면 매크로가 안 먹었습니다. 기본값은 그런 키까지
+     * 받는 [KeyFilterMode.INCLUDE_VIRTUAL]입니다.
+     */
+    var keyFilterMode: KeyFilterMode
+        get() = KeyFilterMode.fromStorage(prefs.getString(KEY_KEY_FILTER_MODE, null))
+        set(value) = prefs.edit().putString(KEY_KEY_FILTER_MODE, value.storageValue).apply()
+
+    /**
      * 0.2.4: 매크로가 실행될 때 눌리는 위치·스와이프 경로를 화면에 잠깐 보여 줄지.
      * 기본값은 켜짐이고, 홈 화면 설정 타일에서 끌 수 있습니다.
      */
@@ -159,6 +170,7 @@ class MacroStore(context: Context) {
         const val PREFS_NAME = "rider_remote"
         const val KEY_ENABLED = "enabled"
         const val KEY_REMOTE_NAME = "remote_device_name"
+        const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"
         const val KEY_BINDINGS = "bindings"
         const val KEY_DRAFT_START_X = "draft_start_x"
