@@ -38,6 +38,15 @@ class RiderAccessibilityService : AccessibilityService() {
     private var tapCount = 0
     private var longPressFired = false
 
+    /**
+     * 0.2.7: 지금 버튼을 누르고 있는 중인지.
+     *
+     * 블루투스 리모콘은 누르고 있는 동안 `ACTION_DOWN`을 `repeatCount = 0`으로 **반복**해서 보내는
+     * 경우가 있습니다. 예전에는 그때마다 길게 누르기 타이머를 취소하고 다시 걸어서, 아무리 오래
+     * 눌러도 `LONG`이 실행되지 않았습니다. 이제 DOWN이 반복되면 처음 잡은 타이머를 그대로 둡니다.
+     */
+    private var isDown = false
+
     private val longPressTask = Runnable {
         pressedButton?.let { button ->
             longPressFired = true
@@ -48,11 +57,13 @@ class RiderAccessibilityService : AccessibilityService() {
     private val resolveTask = Runnable {
         val button = pressedButton
         if (button != null && !longPressFired) {
-            if (tapCount >= 2) {
-                fire(button.keyCode, PressType.DOUBLE)
-            } else {
-                fire(button.keyCode, PressType.SINGLE)
+            // 0.2.7: 세 번까지 셉니다.
+            val type = when {
+                tapCount >= 3 -> PressType.TRIPLE
+                tapCount == 2 -> PressType.DOUBLE
+                else -> PressType.SINGLE
             }
+            if (!fire(button.keyCode, type)) reportMissing(button, type)
         }
         resetPress()
     }
@@ -118,22 +129,36 @@ class RiderAccessibilityService : AccessibilityService() {
 
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
-                if (event.repeatCount == 0) {
-                    handler.removeCallbacks(resolveTask)
-                    if (pressedButton?.keyCode != button.keyCode) {
-                        handler.removeCallbacks(longPressTask)
-                        pressedButton = button
-                        tapCount = 0
-                    }
-                    tapCount += 1
-                    longPressFired = false
+                // 누르고 있는 중에 들어온 반복 DOWN(리모콘에 따라 repeatCount가 0으로 옵니다).
+                // 길게 누르기 타이머는 처음 누른 순간 잡은 것을 그대로 두어야 LONG이 실행됩니다.
+                if (isDown) return true
+
+                isDown = true
+                handler.removeCallbacks(resolveTask)
+
+                if (pressedButton?.keyCode != button.keyCode) {
+                    // 다른 버튼으로 넘어갔습니다. 이전 버튼의 대기 중이던 누름은 버립니다.
                     handler.removeCallbacks(longPressTask)
-                    handler.postDelayed(longPressTask, LONG_PRESS_MS)
+                    pressedButton = button
+                    tapCount = 0
+                    longPressFired = false
+                } else if (longPressFired) {
+                    // 길게 누르기가 이미 실행된 뒤 같은 버튼을 다시 눌렀다면 새 누름으로 셉니다.
+                    tapCount = 0
+                    longPressFired = false
                 }
+
+                tapCount += 1
+                handler.removeCallbacks(longPressTask)
+                handler.postDelayed(longPressTask, LONG_PRESS_MS)
                 return true
             }
 
             KeyEvent.ACTION_UP -> {
+                // 이미 정리된 누름의 UP(리모콘 중복 UP)은 조용히 넘깁니다.
+                if (!isDown) return pressedButton?.keyCode == button.keyCode
+
+                isDown = false
                 handler.removeCallbacks(longPressTask)
                 if (pressedButton?.keyCode != button.keyCode) {
                     return false
@@ -142,6 +167,16 @@ class RiderAccessibilityService : AccessibilityService() {
                     resetPress()
                     return true
                 }
+
+                // 0.2.7: 세 번 누르기 매크로가 없는 버튼은 두 번째에서 바로 실행해 기다림을 줄입니다.
+                if (tapCount >= 2 && !store.hasTripleBinding(button.keyCode, foregroundPackage())) {
+                    if (!fire(button.keyCode, PressType.DOUBLE)) {
+                        reportMissing(button, PressType.DOUBLE)
+                    }
+                    resetPress()
+                    return true
+                }
+
                 handler.removeCallbacks(resolveTask)
                 handler.postDelayed(resolveTask, DOUBLE_TAP_WAIT_MS)
                 return true
@@ -201,11 +236,35 @@ class RiderAccessibilityService : AccessibilityService() {
         )
     }
 
-    private fun fire(keyCode: Int, pressType: PressType) {
-        if (!this::store.isInitialized) return
-        val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return
+    /** @return 그 누름 방식의 매크로를 찾아 실행했는지 */
+    private fun fire(keyCode: Int, pressType: PressType): Boolean {
+        if (!this::store.isInitialized) return false
+        val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return false
         GestureRunner.run(this, binding)
         KeyDiagnostics.updateVerdict("실행 — ${pressType.label} · ${actionText(binding)}")
+        return true
+    }
+
+    /**
+     * 0.2.7: 그 누름 방식에 매크로가 없을 때 이유를 진단 카드에 남깁니다.
+     *
+     * 길게 누르기 매크로만 있는 버튼을 0.4초보다 짧게 눌렀다면, 아무 일도 일어나지 않은 것처럼
+     * 보이지 않게 그 사실을 바로 알려 줍니다.
+     */
+    private fun reportMissing(button: TriggerButton, pressType: PressType) {
+        if (!this::store.isInitialized) return
+        val foreground = foregroundPackage()
+        val otherTypes = PressType.entries.filter {
+            it != pressType && store.hasPressBinding(button.keyCode, it, foreground)
+        }
+        val verdict = when {
+            pressType != PressType.LONG && otherTypes == listOf(PressType.LONG) ->
+                "차단 — 길게(0.4초 이상) 눌러야 실행됩니다"
+            otherTypes.isNotEmpty() ->
+                "차단 — ${pressType.label} 매크로가 없습니다 · 이 버튼은 ${otherTypes.joinToString("·") { it.label }}에 매크로가 있습니다"
+            else -> "차단 — ${pressType.label} 매크로가 없습니다 · 매크로 편집에서 '${pressType.label}'를 고르세요"
+        }
+        KeyDiagnostics.updateVerdict(verdict)
     }
 
     private fun actionText(binding: MacroBinding): String {
@@ -221,6 +280,7 @@ class RiderAccessibilityService : AccessibilityService() {
         pressedButton = null
         tapCount = 0
         longPressFired = false
+        isDown = false
         handler.removeCallbacks(longPressTask)
         handler.removeCallbacks(resolveTask)
     }
@@ -230,7 +290,15 @@ class RiderAccessibilityService : AccessibilityService() {
         var instance: RiderAccessibilityService? = null
             private set
 
+        /** 두 번째·세 번째 탭을 기다리는 시간 */
         private const val DOUBLE_TAP_WAIT_MS = 280L
-        private const val LONG_PRESS_MS = 550L
+
+        /**
+         * 0.2.7: 550ms → 420ms.
+         *
+         * 리모콘 자체 타임아웃(약 300~500ms)으로 UP이 일찍 끊기는 기기가 있어, 0.5초를 채 누르지
+         * 못하면 SINGLE로 빠져 길게 누르기 매크로가 실행되지 않았습니다.
+         */
+        private const val LONG_PRESS_MS = 420L
     }
 }

@@ -18,7 +18,7 @@
   - 기본 프리셋 `TriggerButton.presets`: 재생/일시정지(85), 다음(87), 이전(88), 볼륨 업(24), 볼륨 다운(25).
   - `TriggerButton.of(keyCode: Int)`: 프리셋이면 그 프리셋, 아니면 `KeyEvent.keyCodeToString(keyCode)`(예: `KEYCODE_BUTTON_1`)를 라벨로 한 새 인스턴스.
   - `fromKeyCode(keyCode): TriggerButton?`, `labelFor(keyCode): String`, `keyCodeName(keyCode): String`, `fromLegacyName(name): TriggerButton?`(예전 저장값 `MEDIA_PLAY`·`MEDIA_NEXT`·`MEDIA_PREVIOUS`·`VOLUME_UP`·`VOLUME_DOWN` 변환) 제공.
-- `PressType`: 한 번, 두 번, 길게.
+- `PressType`: 한 번(`SINGLE`), 두 번(`DOUBLE`), 세 번(`TRIPLE`, 0.2.7), 길게(`LONG`).
 - `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`, `BACK("뒤로가기")`.
 - `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 네 개를 추가.
   - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개(`"수락,배차수락"`).
@@ -29,16 +29,21 @@
 - 매크로가 같은지 판정할 때는 `button.keyCode`로 비교합니다(라벨 문자열 비교 금지).
 
 - `MacroStore`: `showExecutionVisual: Boolean`(기본 `true`, 키 `show_execution_visual`), `enabled`, `remoteDeviceName`, 매크로 JSON… (기존과 같음)
+- `MacroStore` 시각화 모양(0.2.7): `visualDurationMs`(기본 500, 범위 200~1500, 키 `visual_duration_ms`), `visualColorArgb`(기본 `0xFF2AC1BC` 민트, 키 `visual_color_argb`), `visualAlphaPercent`(기본 85, 범위 20~100, 키 `visual_alpha_percent`). 읽고 쓸 때 항상 범위로 클램프합니다. `visualStyle: VisualStyle`로 세 값을 한 번에 읽고, `saveVisualStyle(style)`로 한 번에 저장합니다.
 
-## 1-1. 매크로 실행 시각화 (`service/ExecutionVisual.kt`, 0.2.4 · 0.2.6 재작성)
+## 1-1. 매크로 실행 시각화 (`service/ExecutionVisual.kt`, `data/VisualStyle.kt`, 0.2.4 · 0.2.6 재작성 · 0.2.7 커스텀 · 0.2.8 원점 보정)
 
 - 옵션: `MacroStore.showExecutionVisual` 기본 `true`. 홈 화면 **매크로 실행 시각화** 스위치로 켜고 끕니다(오버레이 권한이 없으면 꺼진 것처럼 보입니다).
 - `Settings.canDrawOverlays(context)`가 false거나 옵션이 꺼져 있으면 아무것도 띄우지 않고 바로 끝냅니다.
-- 표시 창: `TYPE_APPLICATION_OVERLAY`, `MATCH_PARENT`, `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`, `PixelFormat.TRANSLUCENT`. 실제 배달앱 터치·제스처 전달을 가로채지 않습니다.
-- **표시 시간은 0.5초(500ms) 고정입니다.** `ValueAnimator`를 쓰지 않고 메인 `Handler`로 `DURATION_MS = 500`까지의 진행도를 직접 계산하며 그리고, 표시와 동시에 `postDelayed(remove, 500)` 안전 타이머를 걸어 애니메이션·시스템 애니메이터 배율과 무관하게 반드시 제거합니다.
+- 모양(0.2.7): `data/VisualStyle.kt`의 `VisualStyle(durationMs, colorArgb, alphaPercent)`가 표시 시간·색·투명도를 들고 있습니다. 기본 500ms · `#2AC1BC` · 85%이고, `clampedDurationMs`(200~1500), `clampedAlphaPercent`(20~100), `alphaScale`(0.2~1.0), `summary`(`0.5초 · 투명도 85%`), 색상 팔레트 `VisualStyle.palette`(민트 `#2AC1BC`, 하늘 `#38BDF8`, 연두 `#4ADE80`, 노랑 `#FACC15`, 주황 `#FB923C`, 빨강 `#F43F5E`, 흰색 `#F8FAFC`)를 제공합니다.
+- 홈 화면 **시각화 모양** 줄에 현재 요약과 `꾸미기` 버튼이 있고(`ui/VisualStyleDialog.kt`), 시각화가 꺼져 있어도 모양은 미리 맞출 수 있습니다. 다이얼로그: 표시 시간 슬라이더(0.2~1.5초, 0.1초 단위)·색상 칩 7개·투명도 슬라이더(20~100%, 5% 단위)·미리보기·`화면에서 테스트`.
+- `ExecutionVisual.testTap(context, x, y, label, style)`은 다이얼로그의 `화면에서 테스트`용으로, 저장 전 값이어도 되고 홈 스위치가 꺼져 있어도 한 번 띄웁니다(오버레이 권한은 필요).
+- 표시 창: `TYPE_APPLICATION_OVERLAY`, `MATCH_PARENT`, `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`, `PixelFormat.TRANSLUCENT`. 0.2.8부터 `layoutInDisplayCutoutMode` = `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`(Android 11+) / `SHORT_EDGES`(Android 9+). 실제 배달앱 터치·제스처 전달을 가로채지 않습니다.
+- **화면 원점 보정(0.2.8)** — 오버레이 창의 `(0,0)`은 기기(상태바 인셋·컷아웃)에 따라 화면 `(0,0)`보다 아래일 수 있습니다. `VisualView.onDraw`가 매 프레임 `view.getLocationOnScreen(loc)`으로 실제 화면 원점을 읽고 `canvas.translate(-loc[0], -loc[1])`로 되돌린 뒤 그립니다. 시각화에 넘기는 좌표는 `dispatchGesture`와 같은 **화면 전체 좌표** 하나뿐이라, 그리는 좌표와 실제 터치 지점이 1px도 어긋나지 않습니다. 상단 배지는 `originY + 54dp`(화면 기준), 라벨 알약 좌우 클램프도 화면 폭 기준입니다.
+- **표시 시간은 설정값(기본 0.5초, 0.2~1.5초)입니다.** `ValueAnimator`를 쓰지 않고 메인 `Handler`로 `durationMs`까지의 진행도를 직접 계산하며 그리고, 표시와 동시에 `postDelayed(remove, durationMs)` 안전 타이머를 걸어 애니메이션·시스템 애니메이터 배율과 무관하게 반드시 제거합니다.
 - 제거는 `removeViewImmediate`. 제거가 실패하면 `active` 목록에 남아 다음에 다시 시도합니다. 새 시각화가 오면 이전 창과 콜백(`frame`·`stop`)을 모두 먼저 정리합니다.
 - 모든 추가·제거는 메인 스레드에서만 하고(`onMain`), 접근성 서비스 `onDestroy`에서는 `ExecutionVisual.dismissAll()`로 남은 창을 지웁니다.
-- 모양: `TAP`/`AUTO_TEXT`는 누른 좌표에 민트 리플 + 라벨(프리셋 이름 우선, 없으면 동작 이름), `SWIPE`는 시작→끝 선·화살촉·경로를 따라가는 점, `LAUNCH_APP`/`BACK`은 상단 중앙 알약 배지.
+- 모양: `TAP`/`AUTO_TEXT`는 누른 좌표에 리플 + 라벨(프리셋 이름 우선, 없으면 동작 이름), `SWIPE`는 시작→끝 선·화살촉·경로를 따라가는 점, `LAUNCH_APP`/`BACK`은 상단 중앙 알약 배지.
 - `AUTO_TEXT`는 `TextButtonClicker.click(service, keywords, onFound)`의 `onFound` 콜백으로 실제 클릭한 노드의 화면 중심을 받아 그 자리에 그립니다.
 - 창을 못 붙이는 기기·상태에서도 예외를 밖으로 던지지 않습니다(`runCatching`). 매크로 실행 결과에는 영향을 주지 않습니다.
 
@@ -79,8 +84,11 @@
 - **목록에 없는 keyCode도 동작**: `TriggerButton.fromKeyCode(keyCode)`가 null이라고 `false`를 반환하지 않습니다. `TriggerButton.of(keyCode)`로 만들어 처리합니다.
 - 단, 그 keyCode에 켜진 매크로(`store.hasBindingFor(keyCode)`)가 하나도 없으면 이벤트를 소비하지 않고 `false`를 반환합니다.
 - 같은 버튼 판정:
-  - 280ms 안에 두 번 → `DOUBLE`
-  - 550ms 이상 누르고 있으면 → `LONG` (한 번 더 눌렀을 때 SINGLE이 겹치지 않아야 함)
+  - 280ms 안에 두 번 → `DOUBLE`, 세 번 → `TRIPLE` (0.2.7)
+  - 420ms 이상 누르고 있으면 → `LONG` (0.2.7: 550ms → 420ms. 리모콘이 UP을 300~500ms에 끊는 기기에서 0.5초를 못 채워 SINGLE로 빠지던 문제)
+  - `ACTION_DOWN`은 `isDown`으로 중복을 걸러, 리모콘이 누르는 동안 `repeatCount = 0`으로 DOWN을 반복해도 길게 누르기 타이머를 다시 걸지 않습니다(0.2.7).
+  - `LONG` 매크로만 있는 버튼을 짧게 누르면 진단 카드에 `차단 — 길게(0.4초 이상) 눌러야 실행됩니다`를 남깁니다.
+  - 두 번째 탭에서 `TRIPLE` 매크로가 없으면(`MacroStore.hasTripleBinding`) 280ms를 더 기다리지 않고 바로 `DOUBLE`을 실행합니다.
   - 그 외 → `SINGLE`
 - 실행할 매크로 선택: `store.find(keyCode, pressType, foregroundPackage)` — 앱을 지정한 매크로가 우선, 없으면 "모든 앱" 매크로.
 - 포그라운드 앱: `rootInActiveWindow?.packageName`. null이면 "모든 앱" 매크로만 사용.
@@ -109,9 +117,9 @@
 
 - `TYPE_APPLICATION_OVERLAY` 창(시작·끝) + 안내 칩 + 버튼 줄(저장/저장 안 함).
 - `EXTRA_SLOT`(`AimSlot.START`/`END`/`BOTH`)로 이번에 찍을 범위를 정합니다. `START`면 시작 원만, `END`면 끝 원만 띄웁니다.
-- 각 원은 88dp, 끌어다 놓으면 위치가 바뀌고 손을 떼는 순간 그 좌표를 원 안에 숫자로 보여 줍니다.
+- 각 원은 88dp, 끌어다 놓으면 위치가 바뀌고 손을 떼는 순간 그 좌표를 원 안에 숫자로 보여 줍니다. 0.2.8부터 원의 중심이 뷰 정중앙이라 **보이는 원 중심 = 저장되는 좌표**입니다.
 - 저장하면 `MacroStore.draftStart`/`draftEnd`에 남기고, `AimBus`로 열려 있는 편집 화면에 바로 넘깁니다. `MacroStore.recordAimCapture(slot)`로 저장 번호를 올려 두고, 앱이 다시 만들어졌으면 `MainActivity.replayAimCaptureIfNeeded()`가 돌아올 때 한 번 더 채워 줍니다.
-- 좌표는 화면 전체 크기(`DisplayGeometry.sizeOf`, `maximumWindowMetrics`) 기준입니다. 창 좌표와 화면 좌표가 어긋나는 기기는 붙인 뒤 `getLocationOnScreen`으로 차이를 보정합니다.
+- 좌표는 화면 전체 크기(`DisplayGeometry.sizeOf`, `maximumWindowMetrics`) 기준입니다. 창 좌표와 화면 좌표가 어긋나는 기기는 붙인 뒤 `getLocationOnScreen`으로 차이를 보정하고, 0.2.8부터는 **드래그를 끝내는 순간(ACTION_UP) 다시 읽어** 저장합니다.
 - 오버레이가 떠 있는 동안 배달앱은 그대로 조작 가능해야 합니다(포커스 없는 창, 안내 칩은 터치 통과).
 - 닫으면 저장된 좌표가 홈 화면에 표시됩니다.
 
@@ -154,16 +162,19 @@
 | 수락 | `ACCEPT` | AUTO_TEXT `수락, 모두수락, 모두 수락, 배차수락` |
 | 거절 | `REJECT` | AUTO_TEXT `거절, 모두거절, 모두 거절` |
 | 배차받기 | `TAKE_ORDER` | AUTO_TEXT `배차받기, 배차 받기, 배차` |
+| 도착 (0.2.7) | `ARRIVE` | AUTO_TEXT `도착, 매장도착, 매장 도착, 픽업도착, 도착완료, 도착 완료` |
+| 픽업완료 (0.2.7) | `PICKUP` | AUTO_TEXT `픽업완료, 픽업 완료, 픽업, 음식수령, 수령완료` |
 | 배달완료 (0.2.4) | `COMPLETE` | AUTO_TEXT `배달완료, 배달 완료, 전달완료, 전달 완료, 완료` |
 | 정보올리기 (0.2.6) | `INFO_UP` | SWIPE 위로(세로 중앙선, y 84% → 38%) |
 | 정보내리기 (0.2.6) | `INFO_DOWN` | SWIPE 아래로(세로 중앙선, y 38% → 84%) |
+| 오른쪽밀기 (0.2.7) | `SLIDE_RIGHT` | SWIPE 오른쪽(같은 높이 y 88%, x 18% → 86%, 350ms) |
 | 이전배달확인 | `PREV_DELIVERY` | AUTO_TEXT `이전배달, 이전 배달, 배달내역, 이전내역, 내역, 배달기록, 히스토리, history` |
 | 뒤로가기 | `BACK` | BACK(`GLOBAL_ACTION_BACK`) |
 
 - AUTO_TEXT 프리셋을 고르면 `keywordsText`가 그 키워드로 채워지고 `fallbackToCoordinate`가 켜집니다.
 - **키워드가 겹치지 않게 유지합니다.** `완료`는 0.2.4에서 `이전배달확인`에서 빼 `배달완료`만 씁니다(배달완료를 누를 때 이전 내역이 열리지 않도록).
 - 저장된 매크로의 `preset` 이름을 읽어 홈 카드에 `프리셋: 배달완료`처럼 보여 줍니다(`DeliveryPreset.labelOf`).
-- `DeliveryPreset.isVerticalSheetSwipe`(스와이프 + 방향이 있는 프리셋), `looksOffVerticalSwipe(binding, width)`(X가 다르거나 방향이 반대), `resolveSwipePoints(binding, width, height)`(실행에 쓸 좌표 — 어긋나 있으면 중앙선 기본값)를 제공합니다.
+- `DeliveryPreset.isVerticalSheetSwipe`(스와이프 + UP/DOWN인 프리셋), `isHorizontalSlideSwipe`(스와이프 + RIGHT인 프리셋, 0.2.7), `looksOffVerticalSwipe(binding, width)`(X가 다르거나 방향이 반대), `looksOffHorizontalSwipe(binding, height)`(0.2.7: Y가 다르거나 오른쪽→왼쪽), `resolveSwipePoints(binding, width, height)`(실행에 쓸 좌표 — 어긋나 있으면 프리셋 기본값)를 제공합니다. **`SwipeDirection.RIGHT`는 `isVerticalSheetSwipe`가 아니므로 대각선 보정이 가로 스와이프를 덮어쓰지 않습니다.**
 - `MacroStore` 마이그레이션 `migrateSwipePresetDefaults`(저장 키 `swipe_default_version`, 현재 3): 0.2.0 기본값(72% ↔ 30%)과 0.2.5까지 대각선으로 꼬인 프리셋 스와이프를 한 번만 정리합니다. 사용자가 직접 맞춘 세로 스와이프는 건드리지 않습니다.
 - `GestureRunner`는 스와이프 좌표를 한 번만 계산해 시각화와 `dispatchGesture`에 같은 값을 넘깁니다.
 

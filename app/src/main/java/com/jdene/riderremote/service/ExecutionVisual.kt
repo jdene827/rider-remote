@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.graphics.RectF
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -15,13 +16,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.VisualStyle
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
  * 매크로가 실행될 때 "어디를 눌렀는지 / 어디로 밀었는지 / 무슨 동작이었는지"를
- * 화면 위에 **정확히 0.5초** 보여 주는 시각화 오버레이 (0.2.4 도입, 0.2.6 재작성).
+ * 화면 위에 잠깐 보여 주는 시각화 오버레이 (0.2.4 도입, 0.2.6 재작성, 0.2.7 커스텀).
  *
  * 0.2.5까지의 문제
  *  - 제거가 `ValueAnimator.onAnimationEnd` 콜백 한 곳에만 매달려 있었습니다.
@@ -32,12 +34,28 @@ import kotlin.math.sin
  *  - `removeView`는 창 제거를 다음 프레임으로 미루기 때문에, 창이 큰 반투명
  *    오버레이라 화면에 마지막 그림이 남아 보이는 일도 있었습니다.
  *
- * 0.2.6의 규칙
+ * 0.2.6의 규칙 (0.2.7에서도 그대로)
  *  - 애니메이터를 쓰지 않습니다. 메인 `Handler`로 진행도(progress)를 직접 계산합니다.
- *  - 표시와 동시에 **500ms 뒤 무조건 제거**하는 타이머를 겁니다. 다른 조건은 없습니다.
- *  - 띄운 창은 [Shown] 목록으로 계속 들고 있어, 제거가 한 번 실패해도 다음 기회에 다시 지웁니다.
+ *  - 표시와 동시에 **설정한 시간 뒤 무조건 제거**하는 타이머를 겁니다. 다른 조건은 없습니다.
+ *  - 띄운 창은 [active] 목록으로 계속 들고 있어, 제거가 한 번 실패해도 다음 기회에 다시 지웁니다.
  *  - 새 시각화가 들어오면 이전 창과 예약된 콜백을 **먼저 전부** 지웁니다(고아 창 방지).
  *  - 모든 추가·제거는 메인 스레드에서만 합니다.
+ *
+ * 0.2.8의 규칙 — 터치 위치와 정확히 맞추기
+ *  - 오버레이 창의 (0,0)은 화면의 (0,0)이 아닐 수 있습니다. 기기(상태바 인셋·컷아웃)에 따라
+ *    창이 화면 위쪽에서 그만큼 내려가 붙고, 그러면 뷰 좌표로 그린 원이 `dispatchGesture`의
+ *    화면 좌표보다 그 높이만큼 아래에 그려집니다(0.2.7 실기기 제보: "시각화 터치위치랑 안맞아").
+ *  - 창은 컷아웃 영역까지 펼치고(`layoutInDisplayCutoutMode`), 그려질 때마다
+ *    `getLocationOnScreen`으로 실제 화면 원점을 읽어 `canvas.translate`로 그 차이를 되돌립니다.
+ *    그래서 원·선·배지가 모두 `dispatchGesture`가 쓰는 화면 좌표와 1px도 어긋나지 않습니다.
+ *
+ * 0.2.7의 규칙 — 모양 커스텀
+ *  - 표시 시간·색·투명도를 [MacroStore]에서 읽어 옵니다(`visual_duration_ms`,
+ *    `visual_color_argb`, `visual_alpha_percent`). 값은 항상 [VisualStyle]에서 범위를 맞춥니다.
+ *  - 색은 탭 리플·중심점·스와이프 선/화살촉/점·배지 테두리에 모두 적용되고,
+ *    투명도는 그려지는 모든 요소의 알파에 곱해집니다.
+ *  - [testTap]은 다이얼로그에서 고른 값으로 바로 미리 보기 위한 것으로, 홈 스위치가 꺼져 있어도
+ *    한 번 띄웁니다(오버레이 권한은 필요).
  *
  * 안전 규칙 (0.2.4부터 유지)
  *  - `FLAG_NOT_TOUCHABLE` 창만 씁니다. 그래서 배달앱 터치·제스처를 가로채지 않습니다.
@@ -47,11 +65,14 @@ import kotlin.math.sin
  */
 object ExecutionVisual {
 
-    /** 화면에 보이는 시간. 요청대로 0.5초(500ms) 고정입니다. */
-    const val DURATION_MS = 500L
+    /** 아무 설정도 없을 때의 기본 표시 시간(ms). 실제 값은 [MacroStore.visualDurationMs]입니다. */
+    val DEFAULT_DURATION_MS: Long = VisualStyle.DEFAULT_DURATION_MS.toLong()
 
     /** 진행도 갱신 간격(약 60fps) */
     private const val FRAME_MS = 16L
+
+    /** 라벨·배지 뒤에 까는 어두운 알약 배경 (진하기는 투명도 설정을 곱합니다) */
+    private val PILL_BACKGROUND: Int = 0xE6101418.toInt()
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -61,11 +82,12 @@ object ExecutionVisual {
     /** 창 하나와 그 창의 예약 콜백. 제거가 실패해도 이 참조로 다시 지울 수 있습니다. */
     private class Shown(val view: View, val windowManager: WindowManager) {
         var startedAt: Long = 0L
+        var durationMs: Long = 0L
         var frame: Runnable? = null
         var stop: Runnable? = null
     }
 
-    /** 탭·화면 버튼 자동: 눌린 자리에 민트색 리플 + 작은 라벨 */
+    /** 탭·화면 버튼 자동: 눌린 자리에 리플 + 작은 라벨 */
     fun tap(context: Context, x: Float, y: Float, label: String?) {
         show(context, Shape.Tap(x, y, label))
     }
@@ -80,27 +102,46 @@ object ExecutionVisual {
         show(context, Shape.Badge(text))
     }
 
+    /**
+     * 0.2.7: 다이얼로그의 `화면에서 테스트` — 지금 고른 모양 그대로 탭 리플을 한 번 띄웁니다.
+     *
+     * 저장 전 값으로도 볼 수 있게 [style]을 직접 받고, 홈 스위치가 꺼져 있어도 띄웁니다.
+     * 오버레이 권한이 없으면 아무것도 하지 않습니다(권한 안내는 화면 쪽에서 합니다).
+     */
+    fun testTap(context: Context, x: Float, y: Float, label: String, style: VisualStyle) {
+        show(context, Shape.Tap(x, y, label), style = style, force = true)
+    }
+
     /** 접근성 서비스가 꺼지거나 앱이 끝날 때 남은 창을 지웁니다. */
     fun dismissAll() {
         onMain { clearAll() }
     }
 
-    private fun show(context: Context, shape: Shape) {
+    private fun show(
+        context: Context,
+        shape: Shape,
+        style: VisualStyle? = null,
+        force: Boolean = false
+    ) {
         val appContext = context.applicationContext
         onMain {
-            if (!MacroStore(appContext).showExecutionVisual) return@onMain
+            val store = MacroStore(appContext)
+            if (!force && !store.showExecutionVisual) return@onMain
             if (!Settings.canDrawOverlays(appContext)) return@onMain
+
+            val resolved = (style ?: store.visualStyle).clamped
 
             // 새 시각화가 오면 이전 창은 즉시 정리합니다. (겹쳐 쌓여 남는 일 방지)
             clearAll()
-            runCatching { attach(appContext, shape) }.onFailure { clearAll() }
+            runCatching { attach(appContext, shape, resolved) }.onFailure { clearAll() }
         }
     }
 
-    /** 메인 스레드에서 창을 붙이고, 진행도 갱신과 500ms 강제 제거를 예약합니다. */
-    private fun attach(context: Context, shape: Shape) {
+    /** 메인 스레드에서 창을 붙이고, 진행도 갱신과 설정한 시간 뒤 강제 제거를 예약합니다. */
+    private fun attach(context: Context, shape: Shape, style: VisualStyle) {
         val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val view = VisualView(context, shape)
+        val durationMs = style.clampedDurationMs.toLong()
+        val view = VisualView(context, shape, style)
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -114,20 +155,31 @@ object ExecutionVisual {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            // 0.2.8: 상태바·컷아웃 영역까지 창을 펼칩니다. 이걸 지정하지 않으면 기본값이
+            // 컷아웃을 피해 창을 아래로 내려, 시각화가 실제 터치보다 그만큼 아래에 그려집니다.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+            }
         }
 
         windowManager.addView(view, params)
 
         val shown = Shown(view, windowManager)
         shown.startedAt = SystemClock.uptimeMillis()
+        shown.durationMs = durationMs
         active += shown
 
         val frame = object : Runnable {
             override fun run() {
                 val elapsed = SystemClock.uptimeMillis() - shown.startedAt
-                view.progress = (elapsed / DURATION_MS.toFloat()).coerceIn(0f, 1f)
+                view.progress = (elapsed / shown.durationMs.toFloat()).coerceIn(0f, 1f)
                 view.invalidate()
-                if (elapsed < DURATION_MS) {
+                if (elapsed < shown.durationMs) {
                     handler.postDelayed(this, FRAME_MS)
                 } else {
                     remove(shown)
@@ -137,10 +189,10 @@ object ExecutionVisual {
         shown.frame = frame
         handler.post(frame)
 
-        // 애니메이션 진행 상황과 무관하게 0.5초 뒤에는 반드시 사라지게 하는 안전 타이머.
+        // 애니메이션 진행 상황과 무관하게 설정한 시간 뒤에는 반드시 사라지게 하는 안전 타이머.
         val stop = Runnable { remove(shown) }
         shown.stop = stop
-        handler.postDelayed(stop, DURATION_MS)
+        handler.postDelayed(stop, shown.durationMs)
     }
 
     /** 창 하나를 지웁니다. 여러 번 불려도 한 번만 처리됩니다. */
@@ -178,22 +230,35 @@ object ExecutionVisual {
     }
 
     /** 화면 전체 크기의 투명 뷰. 진행도(0~1)에 따라 모양만 그립니다. */
-    private class VisualView(context: Context, private val shape: Shape) : View(context) {
+    private class VisualView(
+        context: Context,
+        private val shape: Shape,
+        // 주의: apply { style = ... } 안에서 Paint.style 과 이름이 겹치지 않도록 visualStyle 로 둡니다.
+        visualStyle: VisualStyle
+    ) : View(context) {
 
         var progress: Float = 0f
 
         private val density = resources.displayMetrics.density
-        private val mint = Color.parseColor("#4DE1C1")
-        private val mintSoft = Color.parseColor("#8FF5E2")
+
+        /** 이 뷰의 실제 화면 원점(px). 0.2.8부터 그리기 전에 이 값만큼 되돌립니다. */
+        private val screenOrigin = IntArray(2)
+        private var originX = 0f
+        private var originY = 0f
+
+        /** 사용자가 고른 색과 투명도 (0.2.7) */
+        private val accent: Int = visualStyle.colorArgb
+        private val accentSoft: Int = lighten(visualStyle.colorArgb, 0.45f)
+        private val alphaScale: Float = visualStyle.alphaScale
 
         private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = mint
+            color = accent
             style = Paint.Style.STROKE
             strokeWidth = dp(5f)
             strokeCap = Paint.Cap.ROUND
         }
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = mintSoft
+            color = accentSoft
             style = Paint.Style.FILL
         }
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -204,11 +269,11 @@ object ExecutionVisual {
             isAntiAlias = true
         }
         private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E6101418")
+            color = PILL_BACKGROUND
             style = Paint.Style.FILL
         }
         private val pillStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = mint
+            color = accent
             style = Paint.Style.STROKE
             strokeWidth = dp(2f)
         }
@@ -220,29 +285,48 @@ object ExecutionVisual {
 
         private fun dp(value: Float): Float = value * density
 
+        /** 알파 계산: (기본 알파 × 사용자가 고른 투명도) 를 0~255로 자릅니다. */
+        private fun alphaOf(base: Float): Int =
+            (base * alphaScale).toInt().coerceIn(0, 255)
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val p = progress.coerceIn(0f, 1f)
+
+            // 0.2.8 — 화면 원점 보정.
+            // 오버레이 창은 기기에 따라 화면 (0,0)이 아니라 상태바·컷아웃 높이만큼 아래에서
+            // 시작합니다. 저장 좌표·`dispatchGesture`는 화면 전체 좌표를 쓰므로, 창 원점과의
+            // 차이를 지금 읽어 그만큼 되돌려 그려야 원·선·배지가 실제 터치 지점에 정확히 옵니다.
+            // (그리는 동안 창 위치는 바뀌지 않고, 읽기는 가볍습니다.)
+            getLocationOnScreen(screenOrigin)
+            originX = screenOrigin[0].toFloat()
+            originY = screenOrigin[1].toFloat()
+
+            canvas.save()
+            canvas.translate(-originX, -originY)
             when (val current = shape) {
                 is Shape.Tap -> drawTap(canvas, current, p)
                 is Shape.Swipe -> drawSwipe(canvas, current, p)
                 is Shape.Badge -> drawBadge(canvas, current, p)
             }
+            canvas.restore()
         }
 
         private fun drawTap(canvas: Canvas, tap: Shape.Tap, p: Float) {
             val fade = fadeOut(p)
 
-            // 퍼져 나가는 민트색 리플 두 겹
+            // 퍼져 나가는 리플 두 겹
+            strokePaint.color = accent
             strokePaint.strokeWidth = dp(4f)
-            strokePaint.alpha = (230 * (1f - p)).toInt().coerceIn(0, 255)
+            strokePaint.alpha = alphaOf(230f * (1f - p))
             canvas.drawCircle(tap.x, tap.y, dp(12f) + dp(34f) * p, strokePaint)
             strokePaint.strokeWidth = dp(2f)
-            strokePaint.alpha = (140 * (1f - p)).toInt().coerceIn(0, 255)
+            strokePaint.alpha = alphaOf(140f * (1f - p))
             canvas.drawCircle(tap.x, tap.y, dp(12f) + dp(20f) * p, strokePaint)
 
             // 눌린 중심점
-            fillPaint.alpha = (235 * fade).toInt().coerceIn(0, 255)
+            fillPaint.color = accentSoft
+            fillPaint.alpha = alphaOf(235f * fade)
             canvas.drawCircle(tap.x, tap.y, dp(7f), fillPaint)
 
             tap.label?.takeIf { it.isNotBlank() }?.let { label ->
@@ -256,27 +340,30 @@ object ExecutionVisual {
             val to = PointF(swipe.toX, swipe.toY)
 
             // 이동 경로
+            strokePaint.color = accent
             strokePaint.strokeWidth = dp(5f)
-            strokePaint.alpha = (210 * fade).toInt().coerceIn(0, 255)
+            strokePaint.alpha = alphaOf(210f * fade)
             canvas.drawLine(from.x, from.y, to.x, to.y, strokePaint)
 
             // 도착점 표시
             strokePaint.strokeWidth = dp(3f)
-            strokePaint.alpha = (200 * fade).toInt().coerceIn(0, 255)
+            strokePaint.alpha = alphaOf(200f * fade)
             canvas.drawCircle(to.x, to.y, dp(13f), strokePaint)
 
             // 진행 중인 점이 경로를 따라 움직입니다.
             val cx = from.x + (to.x - from.x) * p
             val cy = from.y + (to.y - from.y) * p
-            fillPaint.alpha = 255
+            fillPaint.color = accentSoft
+            fillPaint.alpha = alphaOf(255f)
             canvas.drawCircle(cx, cy, dp(9f), fillPaint)
 
             // 도착점 화살촉
             val angle = atan2((to.y - from.y).toDouble(), (to.x - from.x).toDouble())
             val arrow = dp(15f)
             val spread = 0.45
+            strokePaint.color = accent
             strokePaint.strokeWidth = dp(5f)
-            strokePaint.alpha = (210 * fade).toInt().coerceIn(0, 255)
+            strokePaint.alpha = alphaOf(210f * fade)
             canvas.drawLine(
                 to.x,
                 to.y,
@@ -303,18 +390,22 @@ object ExecutionVisual {
             val textWidth = textPaint.measureText(text)
             val pillWidth = textWidth + dp(36f)
             val pillHeight = dp(42f)
-            val left = (width - pillWidth) / 2f
-            val top = dp(54f)
+            // 0.2.8: 화면 기준(창 원점을 더한) 위쪽 가운데. 창이 아래에서 시작해도 화면 밖으로 나가지 않습니다.
+            val centerX = originX + width / 2f
+            val left = centerX - pillWidth / 2f
+            val top = originY + dp(54f)
             val rect = RectF(left, top, left + pillWidth, top + pillHeight)
 
-            pillPaint.alpha = (225 * fade).toInt().coerceIn(0, 255)
+            pillPaint.color = PILL_BACKGROUND
+            pillPaint.alpha = alphaOf(225f * fade)
             canvas.drawRoundRect(rect, dp(21f), dp(21f), pillPaint)
-            pillStrokePaint.alpha = (210 * fade).toInt().coerceIn(0, 255)
+            pillStrokePaint.color = accent
+            pillStrokePaint.alpha = alphaOf(210f * fade)
             canvas.drawRoundRect(rect, dp(21f), dp(21f), pillStrokePaint)
 
-            textPaint.alpha = (255 * fade).toInt().coerceIn(0, 255)
+            textPaint.alpha = alphaOf(255f * fade)
             val baseline = top + pillHeight / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(text, width / 2f, baseline, textPaint)
+            canvas.drawText(text, centerX, baseline, textPaint)
         }
 
         private fun drawLabelPill(canvas: Canvas, label: String, centerX: Float, centerY: Float, fade: Float) {
@@ -323,16 +414,20 @@ object ExecutionVisual {
             val padV = dp(5f)
             val halfW = textWidth / 2f + padH
             val halfH = textPaint.textSize / 2f + padV
+            // 0.2.8: 좌우 클램프도 화면 기준(창 원점 + 뷰 폭)으로 계산합니다.
+            val screenLeft = originX + dp(2f)
+            val screenRight = originX + width - dp(2f)
             val rect = RectF(
-                (centerX - halfW).coerceAtLeast(dp(2f)),
+                (centerX - halfW).coerceAtLeast(screenLeft),
                 centerY - halfH,
-                (centerX + halfW).coerceAtMost(width - dp(2f)),
+                (centerX + halfW).coerceAtMost(screenRight),
                 centerY + halfH
             )
 
-            pillPaint.alpha = (190 * fade).toInt().coerceIn(0, 255)
+            pillPaint.color = PILL_BACKGROUND
+            pillPaint.alpha = alphaOf(190f * fade)
             canvas.drawRoundRect(rect, dp(10f), dp(10f), pillPaint)
-            textPaint.alpha = (255 * fade).toInt().coerceIn(0, 255)
+            textPaint.alpha = alphaOf(255f * fade)
             val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(label, (rect.left + rect.right) / 2f, baseline, textPaint)
         }
@@ -342,6 +437,14 @@ object ExecutionVisual {
             p < 0.12f -> 0.4f + 0.6f * (p / 0.12f)
             p > 0.75f -> 1f - (p - 0.75f) / 0.25f
             else -> 1f
+        }
+
+        /** 고른 색을 흰색 쪽으로 섞어 중심점·점 표시용 밝은 색을 만듭니다. */
+        private fun lighten(color: Int, ratio: Float): Int {
+            val r = (Color.red(color) + (255 - Color.red(color)) * ratio).toInt()
+            val g = (Color.green(color) + (255 - Color.green(color)) * ratio).toInt()
+            val b = (Color.blue(color) + (255 - Color.blue(color)) * ratio).toInt()
+            return Color.argb(255, r.coerceIn(0, 255), g.coerceIn(0, 255), b.coerceIn(0, 255))
         }
     }
 }

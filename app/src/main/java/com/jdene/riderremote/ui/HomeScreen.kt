@@ -56,6 +56,7 @@ import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.ScreenPoint
+import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.ui.theme.RiderPalette
 
 private val PillShape = RoundedCornerShape(999.dp)
@@ -69,6 +70,7 @@ fun HomeScreen(
     overlayAllowed: Boolean,
     remoteEnabled: Boolean,
     showExecutionVisual: Boolean,
+    visualStyle: VisualStyle,
     remoteDeviceName: String,
     keyFilterMode: KeyFilterMode,
     lastKey: LastKeyReport?,
@@ -87,7 +89,8 @@ fun HomeScreen(
     onTestMacro: (MacroBinding) -> Unit,
     onDelete: (String) -> Unit,
     onToggleRemote: (Boolean) -> Unit,
-    onToggleExecutionVisual: (Boolean) -> Unit
+    onToggleExecutionVisual: (Boolean) -> Unit,
+    onOpenVisualStyle: () -> Unit
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -164,6 +167,36 @@ fun HomeScreen(
                         enabled = overlayAllowed,
                         onCheckedChange = onToggleExecutionVisual
                     )
+                    // 0.2.7: 시각화가 꺼져 있어도 모양을 미리 맞춰 둘 수 있게 항상 눌립니다.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .background(Color(visualStyle.colorArgb).copy(alpha = 0.85f), CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "시각화 모양",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = visualStyle.summary,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        OutlinedButton(onClick = onOpenVisualStyle, shape = ButtonShape) {
+                            Text("꾸미기")
+                        }
+                    }
                     TileDivider()
                     Row(
                         modifier = Modifier

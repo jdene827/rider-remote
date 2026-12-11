@@ -171,6 +171,16 @@ fun MacroEditDialog(
                 endY = tmpY
             }
 
+            // 0.2.7: 오른쪽밀기는 같은 높이에서 왼쪽 → 오른쪽. 방향이 반대면 X만 바꿉니다.
+            SwipeDirection.RIGHT -> if (endX <= startX) {
+                val tmpX = startX
+                startX = endX
+                endX = tmpX
+                val tmpY = startY
+                startY = endY
+                endY = tmpY
+            }
+
             null -> Unit
         }
     }
@@ -186,10 +196,11 @@ fun MacroEditDialog(
 
             ActionType.SWIPE -> {
                 keywordsText = ""
-                durationMs = 320f
+                durationMs = preset.swipeDurationMs.toFloat()
                 val defaults = preset.defaultSwipePoints(screenWidth, screenHeight)
                 if (defaults != null) {
-                    if (preset.isVerticalSheetSwipe || !coordsTouched) {
+                    // 세로(정보올리기·정보내리기)·가로(오른쪽밀기) 프리셋은 정해진 축으로 다시 맞춥니다.
+                    if (preset.isVerticalSheetSwipe || preset.isHorizontalSlideSwipe || !coordsTouched) {
                         // 0.2.6: 정보올리기·정보내리기를 고르면 화면 수직 중앙선(84% ↔ 38%)으로 다시 맞춥니다.
                         // 0.2.5까지는 X를 그대로 두고 Y만 바꿔서 대각선 스와이프가 만들어졌습니다.
                         applyPoints(defaults.first, defaults.second)
@@ -212,8 +223,9 @@ fun MacroEditDialog(
         val capture = pendingAim ?: return@LaunchedEffect
         // 0.2.6: 정보올리기·정보내리기는 세로로만 밀어야 하므로, 한 점만 새로 찍으면
         // 다른 점의 X도 같은 세로선에 맞춥니다. (예전에는 X가 남아 대각선이 되었습니다)
-        val verticalPreset = DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })
-            ?.isVerticalSheetSwipe == true
+        val preset = DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })
+        val verticalPreset = preset?.isVerticalSheetSwipe == true
+        val horizontalPreset = preset?.isHorizontalSlideSwipe == true
         if (capture.slot != AimSlot.END) {
             capture.start?.let {
                 startX = clampX(it.x.roundToInt())
@@ -232,14 +244,18 @@ fun MacroEditDialog(
         if (capture.slot == AimSlot.START) {
             when {
                 verticalPreset -> endX = startX
+                horizontalPreset -> endY = startY
                 actionTypeName != ActionType.SWIPE.name -> {
                     endX = startX
                     endY = startY
                 }
             }
         }
-        if (capture.slot == AimSlot.END && verticalPreset) {
-            startX = endX
+        if (capture.slot == AimSlot.END) {
+            when {
+                verticalPreset -> startX = endX
+                horizontalPreset -> startY = endY
+            }
         }
         coordsTouched = true
         AimBus.consume()
@@ -847,10 +863,23 @@ fun MacroEditDialog(
                         if (presetDefaults != null) {
                             val defaultFrom = presetDefaults.first
                             val defaultTo = presetDefaults.second
-                            val looksDiagonal = abs(endX - startX) > (screenWidth * 0.02f).roundToInt()
+                            val selectedPreset = DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })
+                            val horizontalSlide = selectedPreset?.isHorizontalSlideSwipe == true
+                            // 세로 프리셋에서만 X 차이를 대각선으로 봅니다. (가로 프리셋은 X가 달라야 정상)
+                            val looksDiagonal = selectedPreset?.isVerticalSheetSwipe == true &&
+                                abs(endX - startX) > (screenWidth * 0.02f).roundToInt()
+                            val looksSkewed = horizontalSlide &&
+                                (abs(endY - startY) > (screenHeight * 0.02f).roundToInt() || endX <= startX)
                             if (looksDiagonal) {
                                 Text(
                                     text = "지금 좌표는 대각선입니다 — X가 $startX → $endX 로 달라져서 세로로 밀지 않고 옆으로도 밀립니다. 아래 버튼으로 되돌리면 화면 가운데 세로선에 맞춰집니다.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            if (looksSkewed) {
+                                Text(
+                                    text = "지금 좌표는 오른쪽밀기에 맞지 않습니다 — 같은 높이에서 왼쪽 → 오른쪽으로 밀어야 슬라이드가 풀립니다. 아래 버튼으로 되돌리면 프리셋 기본값에 맞춰집니다.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error
                                 )
@@ -865,8 +894,13 @@ fun MacroEditDialog(
                                 Text("프리셋 기본 좌표로 되돌리기")
                             }
                             Text(
-                                text = "화면 가운데 세로선 · (${defaultFrom.x.roundToInt()}, ${defaultFrom.y.roundToInt()}) → " +
-                                    "(${defaultTo.x.roundToInt()}, ${defaultTo.y.roundToInt()}) · 화면 높이 84% ↔ 38%",
+                                text = if (horizontalSlide) {
+                                    "같은 높이 가로선 · (${defaultFrom.x.roundToInt()}, ${defaultFrom.y.roundToInt()}) → " +
+                                        "(${defaultTo.x.roundToInt()}, ${defaultTo.y.roundToInt()}) · 화면 너비 18% → 86%, 높이 88%"
+                                } else {
+                                    "화면 가운데 세로선 · (${defaultFrom.x.roundToInt()}, ${defaultFrom.y.roundToInt()}) → " +
+                                        "(${defaultTo.x.roundToInt()}, ${defaultTo.y.roundToInt()}) · 화면 높이 84% ↔ 38%"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

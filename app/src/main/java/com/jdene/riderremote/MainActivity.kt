@@ -30,12 +30,15 @@ import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.TriggerButton
+import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.service.AimOverlayService
+import com.jdene.riderremote.service.ExecutionVisual
 import com.jdene.riderremote.service.RiderAccessibilityService
 import com.jdene.riderremote.ui.HomeScreen
 import com.jdene.riderremote.ui.KeyFilterDialog
 import com.jdene.riderremote.ui.MacroEditDialog
 import com.jdene.riderremote.ui.RemoteDeviceDialog
+import com.jdene.riderremote.ui.VisualStyleDialog
 import com.jdene.riderremote.ui.theme.RiderTheme
 import java.util.UUID
 
@@ -47,6 +50,7 @@ class MainActivity : ComponentActivity() {
     private val overlayAllowed = mutableStateOf(false)
     private val remoteEnabled = mutableStateOf(true)
     private val showExecutionVisual = mutableStateOf(true)
+    private val visualStyle = mutableStateOf(VisualStyle())
     private val remoteDeviceName = mutableStateOf("")
     private val keyFilterMode = mutableStateOf(KeyFilterMode.INCLUDE_VIRTUAL)
     private val bindings = mutableStateOf<List<MacroBinding>>(emptyList())
@@ -57,6 +61,7 @@ class MainActivity : ComponentActivity() {
     private val showAddEditDialog = mutableStateOf(false)
     private val showRemoteDeviceDialog = mutableStateOf(false)
     private val showKeyFilterDialog = mutableStateOf(false)
+    private val showVisualStyleDialog = mutableStateOf(false)
 
     /** 앱이 기억하는 마지막 조준점 저장 횟수 (이미 편집 화면에 적용한 것인지 판단) */
     private var consumedAimSeq = 0
@@ -85,6 +90,7 @@ class MainActivity : ComponentActivity() {
                         overlayAllowed = overlayAllowed.value,
                         remoteEnabled = remoteEnabled.value,
                         showExecutionVisual = showExecutionVisual.value,
+                        visualStyle = visualStyle.value,
                         remoteDeviceName = remoteDeviceName.value,
                         keyFilterMode = keyFilterMode.value,
                         lastKey = lastKey,
@@ -115,7 +121,8 @@ class MainActivity : ComponentActivity() {
                         onToggleExecutionVisual = { enabled ->
                             showExecutionVisual.value = enabled
                             store.showExecutionVisual = enabled
-                        }
+                        },
+                        onOpenVisualStyle = { showVisualStyleDialog.value = true }
                     )
 
                     if (showRemoteDeviceDialog.value) {
@@ -131,6 +138,17 @@ class MainActivity : ComponentActivity() {
                             currentMode = keyFilterMode.value,
                             onSelectMode = ::handleSelectKeyFilterMode,
                             onDismiss = { showKeyFilterDialog.value = false }
+                        )
+                    }
+
+                    if (showVisualStyleDialog.value) {
+                        VisualStyleDialog(
+                            initial = visualStyle.value,
+                            overlayAllowed = overlayAllowed.value,
+                            onSave = ::handleSaveVisualStyle,
+                            onTest = ::testVisualStyle,
+                            onOpenOverlay = ::openOverlaySettings,
+                            onDismiss = { showVisualStyleDialog.value = false }
                         )
                     }
 
@@ -220,6 +238,7 @@ class MainActivity : ComponentActivity() {
         overlayAllowed.value = Settings.canDrawOverlays(this)
         remoteEnabled.value = store.enabled
         showExecutionVisual.value = store.showExecutionVisual
+        visualStyle.value = store.visualStyle
         remoteDeviceName.value = store.remoteDeviceName
         keyFilterMode.value = store.keyFilterMode
 
@@ -333,6 +352,31 @@ class MainActivity : ComponentActivity() {
         keyFilterMode.value = mode
         showKeyFilterDialog.value = false
         Toast.makeText(this, "키 인식 범위: ${mode.label}", Toast.LENGTH_SHORT).show()
+    }
+
+    /** 0.2.7: 시각화 꾸미기 결과를 저장하고 홈 화면 요약을 바로 갱신합니다. */
+    private fun handleSaveVisualStyle(style: VisualStyle) {
+        store.saveVisualStyle(style)
+        visualStyle.value = store.visualStyle
+        showVisualStyleDialog.value = false
+        Toast.makeText(
+            this,
+            "시각화 모양을 저장했습니다 (${visualStyle.value.summary})",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    /**
+     * 0.2.7: 다이얼로그에서 고른(아직 저장 전일 수 있는) 모양으로 탭 리플을 한 번 띄웁니다.
+     * 화면 전체 기준 정중앙에 그리고, 오버레이 권한이 없으면 권한 안내만 합니다.
+     */
+    private fun testVisualStyle(style: VisualStyle) {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "화면 위 오버레이 권한을 먼저 켜 주세요", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val (width, height) = DisplayGeometry.sizeOf(this)
+        ExecutionVisual.testTap(this, width / 2f, height / 2f, "미리보기", style)
     }
 
     private fun testMacro(binding: MacroBinding) {        if (!isAccessibilityServiceEnabled()) {
