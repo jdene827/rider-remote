@@ -97,8 +97,10 @@ object ExecutionVisual {
     }
 
     private fun clear() {
-        runCatching { animator?.cancel() }
+        // 애니메이션이 끝나며 부르는 경우 자기 자신을 다시 취소하지 않도록 참조를 먼저 비웁니다.
+        val running = animator
         animator = null
+        runCatching { running?.cancel() }
         val view = currentView
         val wm = windowManager
         currentView = null
