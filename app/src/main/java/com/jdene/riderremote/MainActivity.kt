@@ -34,11 +34,7 @@ import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.ExecutionVisual
 import com.jdene.riderremote.service.RiderAccessibilityService
-import com.jdene.riderremote.ui.HomeScreen
-import com.jdene.riderremote.ui.KeyFilterDialog
-import com.jdene.riderremote.ui.MacroEditDialog
-import com.jdene.riderremote.ui.RemoteDeviceDialog
-import com.jdene.riderremote.ui.VisualStyleDialog
+import com.jdene.riderremote.ui.*
 import com.jdene.riderremote.ui.theme.RiderTheme
 import java.util.UUID
 
@@ -71,7 +67,7 @@ class MainActivity : ComponentActivity() {
         store = MacroStore(this)
         consumedAimSeq = store.aimSeq
 
-        // 배달앱 화면에 가서 좌표를 찍고 돌아올 때 앱이 다시 만들어져도 편집 중이던 매크로를 되살립니다.
+        // 다른 앱 화면에 가서 좌표를 찍고 돌아올 때 앱이 다시 만들어져도 편집 중이던 매크로를 되살립니다.
         if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_SHOW_EDIT, false)) {
             val editingId = savedInstanceState.getString(STATE_EDITING_ID)
             editingMacro.value = editingId?.let { id -> store.bindings().firstOrNull { it.id == id } }
@@ -242,8 +238,8 @@ class MainActivity : ComponentActivity() {
         remoteDeviceName.value = store.remoteDeviceName
         keyFilterMode.value = store.keyFilterMode
 
-        // 0.2.0까지 쓰던 스와이프 기본 좌표, 또는 0.2.5까지 대각선으로 꼬인 정보올리기·정보내리기
-        // 좌표가 남아 있으면 이번에 한 번만 수직 중앙선 기본값으로 바꿉니다.
+        // 예전 스와이프 기본 좌표나 대각선으로 어긋난 세로 스와이프 좌표를
+        // 수직 중앙선 기본값으로 한 번 정리합니다.
         val (width, height) = DisplayGeometry.sizeOf(this)
         store.migrateSwipePresetDefaults(width, height)
 
@@ -276,7 +272,7 @@ class MainActivity : ComponentActivity() {
         seedEnd: ScreenPoint? = null
     ) {
         if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "화면 위 오버레이 권한을 먼저 켜 주세요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.toast_overlay_permission), Toast.LENGTH_SHORT).show()
             openOverlaySettings()
             return
         }
@@ -288,7 +284,7 @@ class MainActivity : ComponentActivity() {
         startService(intent)
         Toast.makeText(
             this,
-            "배달앱 화면으로 넘어가 조준점을 끌어다 놓고 '저장'을 누르세요",
+            getString(R.string.toast_aim_guide),
             Toast.LENGTH_LONG
         ).show()
     }
@@ -310,7 +306,14 @@ class MainActivity : ComponentActivity() {
         )
         store.upsert(binding)
         refreshState()
-        Toast.makeText(this, "매크로가 추가되었습니다 (재생/한 번)", Toast.LENGTH_SHORT).show()
+        val triggerRes = triggerLabelRes(TriggerButton.MEDIA_PLAY)
+        val triggerName = if (triggerRes != 0) getString(triggerRes) else TriggerButton.MEDIA_PLAY.label
+        val pressName = getString(pressLabelRes(PressType.SINGLE))
+        Toast.makeText(
+            this,
+            getString(R.string.toast_macro_added, triggerName, pressName),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun handleSaveMacro(binding: MacroBinding, overwriteDuplicate: Boolean) {
@@ -332,7 +335,7 @@ class MainActivity : ComponentActivity() {
         }
         showAddEditDialog.value = false
         refreshState()
-        Toast.makeText(this, "매크로를 저장했습니다", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.toast_macro_saved), Toast.LENGTH_SHORT).show()
     }
 
     private fun handleSelectRemoteDevice(name: String) {
@@ -340,9 +343,9 @@ class MainActivity : ComponentActivity() {
         remoteDeviceName.value = name
         showRemoteDeviceDialog.value = false
         val message = if (name.isBlank()) {
-            "모든 리모콘으로 설정했습니다"
+            getString(R.string.toast_remote_all)
         } else {
-            "'$name' 리모콘으로 설정했습니다"
+            getString(R.string.toast_remote_named, name)
         }
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
@@ -351,55 +354,66 @@ class MainActivity : ComponentActivity() {
         store.keyFilterMode = mode
         keyFilterMode.value = mode
         showKeyFilterDialog.value = false
-        Toast.makeText(this, "키 인식 범위: ${mode.label}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            this,
+            getString(R.string.toast_filter_range, getString(keyFilterLabelRes(mode))),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
-    /** 0.2.7: 시각화 꾸미기 결과를 저장하고 홈 화면 요약을 바로 갱신합니다. */
+    /** 시각화 꾸미기 결과를 저장하고 홈 화면 요약을 바로 갱신합니다. */
     private fun handleSaveVisualStyle(style: VisualStyle) {
         store.saveVisualStyle(style)
         visualStyle.value = store.visualStyle
         showVisualStyleDialog.value = false
         Toast.makeText(
             this,
-            "시각화 모양을 저장했습니다 (${visualStyle.value.summary})",
+            getString(R.string.toast_visual_saved, visualSummary(this, visualStyle.value)),
             Toast.LENGTH_SHORT
         ).show()
     }
 
     /**
-     * 0.2.7: 다이얼로그에서 고른(아직 저장 전일 수 있는) 모양으로 탭 리플을 한 번 띄웁니다.
+     * 다이얼로그에서 고른(아직 저장 전일 수 있는) 모양으로 탭 리플을 한 번 띄웁니다.
      * 화면 전체 기준 정중앙에 그리고, 오버레이 권한이 없으면 권한 안내만 합니다.
      */
     private fun testVisualStyle(style: VisualStyle) {
         if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "화면 위 오버레이 권한을 먼저 켜 주세요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.toast_overlay_permission), Toast.LENGTH_SHORT).show()
             return
         }
         val (width, height) = DisplayGeometry.sizeOf(this)
-        ExecutionVisual.testTap(this, width / 2f, height / 2f, "미리보기", style)
+        ExecutionVisual.testTap(
+            this,
+            width / 2f,
+            height / 2f,
+            getString(R.string.toast_preview_label),
+            style
+        )
     }
 
-    private fun testMacro(binding: MacroBinding) {        if (!isAccessibilityServiceEnabled()) {
-            Toast.makeText(this, "접근성 서비스를 먼저 켜 주세요", Toast.LENGTH_SHORT).show()
+    private fun testMacro(binding: MacroBinding) {
+        if (!isAccessibilityServiceEnabled()) {
+            Toast.makeText(this, getString(R.string.toast_service_needed), Toast.LENGTH_SHORT).show()
             return
         }
         val service = RiderAccessibilityService.instance
         if (service != null) {
             val success = service.executeBinding(binding)
             if (success) {
-                Toast.makeText(this, "실행했습니다", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.toast_ran), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this, "실행에 실패했습니다", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.toast_run_failed), Toast.LENGTH_SHORT).show()
             }
         } else {
-            Toast.makeText(this, "접근성 서비스가 연결되지 않았습니다. 서비스를 다시 켜 주세요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.toast_disconnected), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun deleteMacro(id: String) {
         store.remove(id)
         refreshState()
-        Toast.makeText(this, "매크로를 삭제했습니다", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.toast_macro_deleted), Toast.LENGTH_SHORT).show()
     }
 
     private companion object {

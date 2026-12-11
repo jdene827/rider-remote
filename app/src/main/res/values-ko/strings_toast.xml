@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_overlay_permission">화면 위 오버레이 권한을 먼저 켜 주세요</string>
+    <string name="toast_aim_guide">대상 앱 화면으로 넘어가 조준점을 끌어다 놓고 \'저장\'을 누르세요</string>
+    <string name="toast_macro_added">매크로가 추가되었습니다 (%1$s/%2$s)</string>
+    <string name="toast_macro_saved">매크로를 저장했습니다</string>
+    <string name="toast_remote_all">모든 리모콘으로 설정했습니다</string>
+    <string name="toast_remote_named">\'%1$s\' 리모콘으로 설정했습니다</string>
+    <string name="toast_filter_range">키 인식 범위: %1$s</string>
+    <string name="toast_visual_saved">시각화 모양을 저장했습니다 (%1$s)</string>
+    <string name="toast_preview_label">미리보기</string>
+    <string name="toast_service_needed">접근성 서비스를 먼저 켜 주세요</string>
+    <string name="toast_ran">실행했습니다</string>
+    <string name="toast_run_failed">실행에 실패했습니다</string>
+    <string name="toast_disconnected">접근성 서비스가 연결되지 않았습니다. 서비스를 다시 켜 주세요</string>
+    <string name="toast_macro_deleted">매크로를 삭제했습니다</string>
+    <string name="toast_launch_no_target">실행할 앱이 지정되어 있지 않습니다. 매크로를 편집해 주세요</string>
+    <string name="toast_app_not_found">%1$s 앱을 찾을 수 없습니다. 설치되어 있는지 확인해 주세요</string>
+    <string name="toast_launch_failed">%1$s 앱을 실행하지 못했습니다</string>
+    <string name="toast_exec_launch">앱 켜기 · %1$s</string>
+</resources>
