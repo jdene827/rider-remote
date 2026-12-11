@@ -55,7 +55,10 @@ enum class PressType(val label: String) {
 enum class ActionType(val label: String) {
     TAP("탭"),
     SWIPE("스와이프"),
-    AUTO_TEXT("화면 버튼 자동")
+    AUTO_TEXT("화면 버튼 자동"),
+
+    /** 저장해 둔 앱(배민커넥트·티맵 등)을 바로 화면에 띄웁니다. */
+    LAUNCH_APP("앱 켜기")
 }
 
 /** 화면 좌표(픽셀). 배달앱 화면을 캡처하지 않고 조준점으로 찍은 값입니다. */
@@ -80,8 +83,18 @@ data class MacroBinding(
     val keywords: List<String> = emptyList(),
     val fallbackToCoordinate: Boolean = true,
     /** 배달 동작 프리셋(수락·거절·배차받기 등)으로 만든 매크로면 그 이름 */
-    val preset: String? = null
+    val preset: String? = null,
+    /** LAUNCH_APP에서 실행할 앱의 패키지 이름 */
+    val launchPackage: String? = null,
+    /** LAUNCH_APP에서 실행할 앱의 표시 이름 (화면 표시용) */
+    val launchLabel: String? = null
 ) {
+    /** 화면에 보여 줄 '앱 켜기' 대상 이름 (없으면 패키지 이름, 그것도 없으면 안내 문구) */
+    val launchDisplayName: String
+        get() = launchLabel?.takeIf { it.isNotBlank() }
+            ?: launchPackage?.takeIf { it.isNotBlank() }
+            ?: "앱 미지정"
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("keyCode", button.keyCode)
@@ -99,6 +112,8 @@ data class MacroBinding(
         put("keywords", JSONArray(keywords))
         put("fallbackToCoordinate", fallbackToCoordinate)
         put("preset", preset ?: JSONObject.NULL)
+        put("launchPackage", launchPackage ?: JSONObject.NULL)
+        put("launchLabel", launchLabel ?: JSONObject.NULL)
     }
 
     companion object {
@@ -147,6 +162,11 @@ data class MacroBinding(
                 keywords = keywords,
                 fallbackToCoordinate = json.optBoolean("fallbackToCoordinate", true),
                 preset = json.optString("preset")
+                    .takeIf { it.isNotBlank() && it != "null" },
+                // 0.2.1까지 저장한 JSON에는 이 두 키가 없습니다. 없으면 null로 읽혀 그대로 동작합니다.
+                launchPackage = json.optString("launchPackage")
+                    .takeIf { it.isNotBlank() && it != "null" },
+                launchLabel = json.optString("launchLabel")
                     .takeIf { it.isNotBlank() && it != "null" }
             )
         }

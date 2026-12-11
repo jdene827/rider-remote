@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -29,19 +31,24 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.AimBus
+import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.DeliveryApps
 import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.KeyLearn
+import com.jdene.riderremote.data.LaunchApps
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.PressType
@@ -49,9 +56,21 @@ import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
 import java.util.UUID
+import kotlin.math.roundToInt
 
 private val KEYWORD_PRESETS = listOf("수락", "거절", "모두 수락", "모두 거절")
 
+/**
+ * 매크로 편집 화면.
+ *
+ * 좌표는 세 가지 방법으로 잡을 수 있습니다. (모든 동작 종류에서 동일)
+ *  1. 배달앱 화면 위 조준점을 끌어다 놓기 — [onPickAim] 으로 오버레이를 띄웁니다.
+ *  2. X / Y 숫자 직접 입력.
+ *  3. ±10 버튼으로 미세 조정.
+ *
+ * 조준점으로 찍은 값은 [AimBus] 로 돌아와 지금 칸에 바로 채워지고,
+ * 앱이 다시 만들어져도 입력값이 남도록 [rememberSaveable] 을 씁니다.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MacroEditDialog(
@@ -59,70 +78,95 @@ fun MacroEditDialog(
     draftStart: ScreenPoint?,
     draftEnd: ScreenPoint?,
     existingBindings: List<MacroBinding>,
+    onPickAim: (start: ScreenPoint, end: ScreenPoint, slot: AimSlot) -> Unit,
     onDismiss: () -> Unit,
     onSave: (binding: MacroBinding, overwriteDuplicate: Boolean) -> Unit
 ) {
-    var button by remember {
-        mutableStateOf(initialBinding?.button ?: TriggerButton.MEDIA_PLAY)
-    }
-    var pressType by remember {
-        mutableStateOf(initialBinding?.pressType ?: PressType.SINGLE)
-    }
-    var actionType by remember {
-        mutableStateOf(
-            initialBinding?.actionType ?: if (draftEnd != null && draftStart != null && draftEnd != draftStart) {
-                ActionType.SWIPE
-            } else {
-                ActionType.TAP
-            }
-        )
-    }
-    var targetPackage by remember { mutableStateOf(initialBinding?.targetPackage) }
-    var targetLabel by remember { mutableStateOf(initialBinding?.targetLabel) }
+    val context = LocalContext.current
+    val screenSize = remember { DisplayGeometry.sizeOf(context) }
+    val screenWidth = screenSize.first
+    val screenHeight = screenSize.second
 
-    var startPoint by remember {
-        mutableStateOf(
-            initialBinding?.start
-                ?: draftStart
-                ?: ScreenPoint(540f, 1200f)
-        )
-    }
-    var endPoint by remember {
-        mutableStateOf(
-            initialBinding?.end
-                ?: draftEnd
-                ?: startPoint
-        )
-    }
-    var durationMs by remember {
-        mutableFloatStateOf(
-            (initialBinding?.durationMs ?: if (actionType == ActionType.SWIPE) 300 else 60).toFloat()
-        )
-    }
+    val initialStart = initialBinding?.start ?: draftStart ?: ScreenPoint(screenWidth / 2f, screenHeight * 0.5f)
+    val initialEnd = initialBinding?.end ?: draftEnd ?: initialStart
+    val initialIsSwipe = initialBinding?.actionType == ActionType.SWIPE ||
+        (draftStart != null && draftEnd != null && (draftEnd.x != draftStart.x || draftEnd.y != draftStart.y))
 
-    var keywordsText by remember {
+    // rememberSaveable 은 SnapshotMutableState 만 저장할 수 있어, 기본형 상태 대신 mutableStateOf 를 씁니다.
+    var buttonKeyCode by rememberSaveable {
+        mutableStateOf(initialBinding?.button?.keyCode ?: TriggerButton.MEDIA_PLAY.keyCode)
+    }
+    var pressTypeName by rememberSaveable {
+        mutableStateOf((initialBinding?.pressType ?: PressType.SINGLE).name)
+    }
+    var actionTypeName by rememberSaveable {
+        mutableStateOf((initialBinding?.actionType ?: if (initialIsSwipe) ActionType.SWIPE else ActionType.TAP).name)
+    }
+    var targetPackage by rememberSaveable { mutableStateOf(initialBinding?.targetPackage.orEmpty()) }
+    var targetLabel by rememberSaveable { mutableStateOf(initialBinding?.targetLabel.orEmpty()) }
+
+    var startX by rememberSaveable { mutableStateOf(initialStart.x.roundToInt()) }
+    var startY by rememberSaveable { mutableStateOf(initialStart.y.roundToInt()) }
+    var endX by rememberSaveable { mutableStateOf(initialEnd.x.roundToInt()) }
+    var endY by rememberSaveable { mutableStateOf(initialEnd.y.roundToInt()) }
+
+    var durationMs by rememberSaveable {
+        mutableStateOf((initialBinding?.durationMs ?: if (initialIsSwipe) 320 else 60).toFloat())
+    }
+    var keywordsText by rememberSaveable {
         mutableStateOf(initialBinding?.keywords?.joinToString(", ").orEmpty())
     }
-    var fallbackToCoordinate by remember {
+    var fallbackToCoordinate by rememberSaveable {
         mutableStateOf(initialBinding?.fallbackToCoordinate ?: true)
     }
-    var presetName by remember { mutableStateOf(initialBinding?.preset) }
+    var presetName by rememberSaveable { mutableStateOf(initialBinding?.preset.orEmpty()) }
 
-    val context = LocalContext.current
-    val screenWidth = context.resources.displayMetrics.widthPixels.toFloat()
-    val screenHeight = context.resources.displayMetrics.heightPixels.toFloat()
-    val swipePointsFor: (SwipeDirection) -> Pair<ScreenPoint, ScreenPoint> = { direction ->
-        val centerX = screenWidth / 2f
-        val topY = screenHeight * 0.30f
-        val bottomY = screenHeight * 0.72f
+    /** '앱 켜기'에서 실행할 앱 */
+    var launchPackage by rememberSaveable { mutableStateOf(initialBinding?.launchPackage.orEmpty()) }
+    var launchLabel by rememberSaveable { mutableStateOf(initialBinding?.launchLabel.orEmpty()) }
+    var launchError by rememberSaveable { mutableStateOf(false) }
+
+    /** 사용자가 좌표를 직접 손댔는지. 프리셋을 골라도 이 값이 true면 좌표를 덮어쓰지 않습니다. */
+    var coordsTouched by rememberSaveable {
+        mutableStateOf(initialBinding != null || draftStart != null)
+    }
+
+    val actionType = runCatching { ActionType.valueOf(actionTypeName) }.getOrDefault(ActionType.TAP)
+    val pressType = runCatching { PressType.valueOf(pressTypeName) }.getOrDefault(PressType.SINGLE)
+    val button = TriggerButton.of(buttonKeyCode)
+
+    val clampX: (Int) -> Int = { it.coerceIn(0, screenWidth.toInt()) }
+    val clampY: (Int) -> Int = { it.coerceIn(0, screenHeight.toInt()) }
+
+    val applyPoints: (ScreenPoint, ScreenPoint) -> Unit = { from, to ->
+        startX = clampX(from.x.roundToInt())
+        startY = clampY(from.y.roundToInt())
+        endX = clampX(to.x.roundToInt())
+        endY = clampY(to.y.roundToInt())
+    }
+
+    /** 프리셋 방향과 좌표의 위아래가 반대면 서로 바꿉니다. (직접 맞춘 높이는 그대로 둡니다) */
+    val alignToDirection: (SwipeDirection?) -> Unit = { direction ->
         when (direction) {
-            SwipeDirection.UP -> ScreenPoint(centerX, bottomY) to ScreenPoint(centerX, topY)
-            SwipeDirection.DOWN -> ScreenPoint(centerX, topY) to ScreenPoint(centerX, bottomY)
+            SwipeDirection.UP -> if (endY >= startY) {
+                val tmpY = startY
+                startY = endY
+                endY = tmpY
+            }
+
+            SwipeDirection.DOWN -> if (endY <= startY) {
+                val tmpY = startY
+                startY = endY
+                endY = tmpY
+            }
+
+            null -> Unit
         }
     }
+
     val applyPreset: (DeliveryPreset) -> Unit = { preset ->
         presetName = preset.name
-        actionType = preset.actionType
+        actionTypeName = preset.actionType.name
         when (preset.actionType) {
             ActionType.AUTO_TEXT -> {
                 keywordsText = preset.keywords.joinToString(", ")
@@ -131,14 +175,47 @@ fun MacroEditDialog(
 
             ActionType.SWIPE -> {
                 keywordsText = ""
-                val (from, to) = swipePointsFor(preset.swipeDirection ?: SwipeDirection.UP)
-                startPoint = from
-                endPoint = to
-                durationMs = 300f
+                durationMs = 320f
+                val defaults = preset.defaultSwipePoints(screenWidth, screenHeight)
+                if (defaults != null) {
+                    if (coordsTouched) {
+                        alignToDirection(preset.swipeDirection)
+                    } else {
+                        applyPoints(defaults.first, defaults.second)
+                    }
+                }
             }
 
             ActionType.TAP -> keywordsText = ""
+            ActionType.LAUNCH_APP -> keywordsText = ""
         }
+    }
+
+    // 조준점 오버레이가 저장한 좌표를 이 화면 칸에 채웁니다.
+    val pendingAim = AimBus.pending
+    LaunchedEffect(pendingAim) {
+        val capture = pendingAim ?: return@LaunchedEffect
+        if (capture.slot != AimSlot.END) {
+            capture.start?.let {
+                startX = clampX(it.x.roundToInt())
+                startY = clampY(it.y.roundToInt())
+            }
+        }
+        if (capture.slot != AimSlot.START) {
+            capture.end?.let {
+                endX = clampX(it.x.roundToInt())
+                endY = clampY(it.y.roundToInt())
+                if (actionTypeName != ActionType.SWIPE.name && (endX != startX || endY != startY)) {
+                    actionTypeName = ActionType.SWIPE.name
+                }
+            }
+        }
+        if (capture.slot == AimSlot.START && actionTypeName != ActionType.SWIPE.name) {
+            endX = startX
+            endY = startY
+        }
+        coordsTouched = true
+        AimBus.consume()
     }
 
     var isLearning by remember { mutableStateOf(false) }
@@ -154,7 +231,7 @@ fun MacroEditDialog(
     LaunchedEffect(lastLearnedKey, isLearning) {
         val key = lastLearnedKey
         if (isLearning && key != null) {
-            button = TriggerButton.of(key.keyCode)
+            buttonKeyCode = key.keyCode
             learnedResult = key
             isLearning = false
             KeyLearn.stop()
@@ -167,15 +244,16 @@ fun MacroEditDialog(
             .filter { it.isNotEmpty() }
     }
 
-    val buttonChoices = remember(button) {
-        if (TriggerButton.presets.any { it.keyCode == button.keyCode }) {
+    val buttonChoices = remember(buttonKeyCode) {
+        if (TriggerButton.presets.any { it.keyCode == buttonKeyCode }) {
             TriggerButton.presets
         } else {
-            TriggerButton.presets + button
+            TriggerButton.presets + TriggerButton.of(buttonKeyCode)
         }
     }
 
     var showAppPicker by remember { mutableStateOf(false) }
+    var showLaunchAppPicker by remember { mutableStateOf(false) }
     var showOverwriteConfirm by remember { mutableStateOf(false) }
     var pendingBinding by remember { mutableStateOf<MacroBinding?>(null) }
 
@@ -183,9 +261,24 @@ fun MacroEditDialog(
         AppPickerDialog(
             onDismiss = { showAppPicker = false },
             onSelectApp = { pkg, label ->
-                targetPackage = pkg
-                targetLabel = label
+                targetPackage = pkg.orEmpty()
+                targetLabel = label.orEmpty()
                 showAppPicker = false
+            }
+        )
+    }
+
+    if (showLaunchAppPicker) {
+        // '실행할 앱' 고르기는 기존 앱 목록 화면을 그대로 씁니다. ("모든 앱"은 고를 수 없게 무시합니다)
+        AppPickerDialog(
+            onDismiss = { showLaunchAppPicker = false },
+            onSelectApp = { pkg, label ->
+                if (!pkg.isNullOrBlank()) {
+                    launchPackage = pkg
+                    launchLabel = label.orEmpty()
+                    launchError = false
+                }
+                showLaunchAppPicker = false
             }
         )
     }
@@ -218,6 +311,11 @@ fun MacroEditDialog(
         )
     }
 
+    val startText = "($startX, $startY)"
+    val endText = "($endX, $endY)"
+    val presetDefaults = DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })
+        ?.defaultSwipePoints(screenWidth, screenHeight)
+
     AlertDialog(
         onDismissRequest = {
             KeyLearn.stop()
@@ -242,7 +340,7 @@ fun MacroEditDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "누르면 아래 설정이 한 번에 채워집니다. 버튼·누름 방식·대상 앱은 이어서 골라 주세요.",
+                        text = "누르면 아래 설정이 한 번에 채워집니다. 좌표를 직접 맞춘 뒤에는 프리셋을 눌러도 좌표는 그대로 둡니다.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -255,7 +353,7 @@ fun MacroEditDialog(
                                 selected = (presetName == preset.name),
                                 onClick = {
                                     if (presetName == preset.name) {
-                                        presetName = null
+                                        presetName = ""
                                     } else {
                                         applyPreset(preset)
                                     }
@@ -264,18 +362,17 @@ fun MacroEditDialog(
                             )
                         }
                     }
-                    presetName?.let { name ->
-                        DeliveryPreset.fromName(name)?.let { preset ->
-                            Text(
-                                text = when (preset.actionType) {
-                                    ActionType.AUTO_TEXT -> "${preset.label} — 화면에서 '${preset.keywords.firstOrNull() ?: ""}' 글자를 찾아 누릅니다"
-                                    ActionType.SWIPE -> "${preset.label} — 화면을 ${if (preset.swipeDirection == SwipeDirection.UP) "위로" else "아래로"} 밀어 올립니다"
-                                    ActionType.TAP -> "${preset.label} — 좌표를 탭합니다"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                    DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })?.let { preset ->
+                        Text(
+                            text = when (preset.actionType) {
+                                ActionType.AUTO_TEXT -> "${preset.label} — 화면에서 '${preset.keywords.firstOrNull() ?: ""}' 글자를 찾아 누릅니다"
+                                ActionType.SWIPE -> "${preset.label} — 지도가 움직이지 않도록 하단 시트 안에서만 밀도록 잡았습니다. 좌표는 아래에서 직접 맞추세요"
+                                ActionType.TAP -> "${preset.label} — 좌표를 탭합니다"
+                                ActionType.LAUNCH_APP -> "${preset.label} — 저장한 앱을 켭니다"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
 
@@ -292,8 +389,8 @@ fun MacroEditDialog(
                     ) {
                         buttonChoices.forEach { btn ->
                             FilterChip(
-                                selected = (button.keyCode == btn.keyCode),
-                                onClick = { button = btn },
+                                selected = (buttonKeyCode == btn.keyCode),
+                                onClick = { buttonKeyCode = btn.keyCode },
                                 label = { Text(btn.label) }
                             )
                         }
@@ -370,7 +467,7 @@ fun MacroEditDialog(
                         PressType.entries.forEach { pt ->
                             FilterChip(
                                 selected = (pressType == pt),
-                                onClick = { pressType = pt },
+                                onClick = { pressTypeName = pt.name },
                                 label = { Text(pt.label) }
                             )
                         }
@@ -393,8 +490,8 @@ fun MacroEditDialog(
                                 selected = (targetPackage == app.packageName),
                                 onClick = {
                                     if (targetPackage == app.packageName) {
-                                        targetPackage = null
-                                        targetLabel = null
+                                        targetPackage = ""
+                                        targetLabel = ""
                                     } else {
                                         targetPackage = app.packageName
                                         targetLabel = app.label
@@ -420,12 +517,12 @@ fun MacroEditDialog(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = targetLabel ?: "모든 앱",
+                                    text = targetLabel.ifBlank { "모든 앱" },
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = targetPackage ?: "어떤 화면에서도 실행",
+                                    text = targetPackage.ifBlank { "어떤 화면에서도 실행" },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -437,7 +534,7 @@ fun MacroEditDialog(
                     }
                 }
 
-                // 4. 동작 (탭 / 스와이프 / 화면 버튼 자동)
+                // 4. 동작 (탭 / 스와이프 / 화면 버튼 자동 / 앱 켜기)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "동작 종류",
@@ -452,10 +549,14 @@ fun MacroEditDialog(
                             FilterChip(
                                 selected = (actionType == at),
                                 onClick = {
-                                    if (actionType != at) presetName = null
-                                    actionType = at
-                                    if (at == ActionType.SWIPE && durationMs < 120f) {
-                                        durationMs = 300f
+                                    if (actionType != at) presetName = ""
+                                    actionTypeName = at.name
+                                    if (at == ActionType.SWIPE) {
+                                        if (endX == startX && endY == startY) {
+                                            // 스와이프로 바꾸면 끝점이 시작점과 겹쳐 있으니 위로 하나 띄웁니다.
+                                            endY = clampY(startY - (screenHeight * 0.4f).roundToInt())
+                                        }
+                                        if (durationMs < 120f) durationMs = 320f
                                     }
                                 },
                                 label = { Text(at.label) }
@@ -531,70 +632,265 @@ fun MacroEditDialog(
                             )
                         }
                     }
+                    if (actionType == ActionType.LAUNCH_APP) {
+                        Text(
+                            text = "실행할 앱",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "리모콘 버튼을 누르면 이 앱이 바로 열립니다. 좌표는 쓰지 않습니다.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LaunchApps.quick.forEach { app ->
+                                FilterChip(
+                                    selected = (launchPackage == app.packageName),
+                                    onClick = {
+                                        if (launchPackage == app.packageName) {
+                                            launchPackage = ""
+                                            launchLabel = ""
+                                        } else {
+                                            launchPackage = app.packageName
+                                            launchLabel = app.label
+                                            launchError = false
+                                        }
+                                    },
+                                    label = { Text(app.label) }
+                                )
+                            }
+                        }
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showLaunchAppPicker = true },
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = launchLabel.ifBlank { "앱을 고르지 않음" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = launchPackage.ifBlank { "설치된 앱에서 직접 고를 수 있습니다" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                OutlinedButton(onClick = { showLaunchAppPicker = true }) {
+                                    Text("앱 직접 고르기")
+                                }
+                            }
+                        }
+                        if (launchError && launchPackage.isBlank()) {
+                            Text(
+                                text = "실행할 앱을 먼저 골라 주세요.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
 
-                // 5. 좌표 정보
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 5. 좌표 — 조준점 · 숫자 직접 입력 · ±10 미세 조정
+                // '앱 켜기'는 좌표를 쓰지 않으므로 아래 구역을 숨깁니다.
+                if (actionType != ActionType.LAUNCH_APP) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "실행 좌표",
+                        text = if (actionType == ActionType.SWIPE) "스와이프 좌표" else "실행 좌표",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = when (actionType) {
-                            ActionType.SWIPE ->
-                                "시작: (${startPoint.x.toInt()}, ${startPoint.y.toInt()}) → 끝: (${endPoint.x.toInt()}, ${endPoint.y.toInt()})"
-                            ActionType.TAP ->
-                                "탭 위치: (${startPoint.x.toInt()}, ${startPoint.y.toInt()})"
-                            ActionType.AUTO_TEXT -> {
-                                val kwLabel = if (parsedKeywords.isEmpty()) "(미지정)" else parsedKeywords.joinToString(", ")
-                                val fallbackLabel = if (fallbackToCoordinate) {
-                                    "못 찾으면 (${startPoint.x.toInt()}, ${startPoint.y.toInt()}) 탭"
-                                } else {
-                                    "못 찾으면 좌표 탭 안 함"
-                                }
-                                "찾는 글자: $kwLabel\n$fallbackLabel"
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall
-                    )
-
-                    if (draftStart != null && (startPoint != draftStart || endPoint != (draftEnd ?: draftStart))) {
-                        OutlinedButton(
-                            onClick = {
-                                startPoint = draftStart
-                                endPoint = draftEnd ?: draftStart
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("최근 조준점 좌표 불러오기")
-                        }
-                    }
-                    Text(
-                        text = "좌표를 다시 잡으려면 홈 화면에서 '조준점 띄우기'를 이용하세요. 화면 회전이 바뀌면 좌표가 어긋날 수 있습니다.",
+                        text = "화면 ${screenWidth.toInt()}×${screenHeight.toInt()} 픽셀 기준",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    if (actionType != ActionType.SWIPE) {
+                        PointEditor(
+                            title = if (actionType == ActionType.AUTO_TEXT) "못 찾았을 때 누를 지점" else "탭할 지점",
+                            x = startX,
+                            y = startY,
+                            onX = {
+                                startX = clampX(it)
+                                coordsTouched = true
+                            },
+                            onY = {
+                                startY = clampY(it)
+                                coordsTouched = true
+                            }
+                        )
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                onPickAim(
+                                    ScreenPoint(startX.toFloat(), startY.toFloat()),
+                                    ScreenPoint(endX.toFloat(), endY.toFloat()),
+                                    AimSlot.START
+                                )
+                            }
+                        ) {
+                            Text("조준점으로 위치 찍기")
+                        }
+                    } else {
+                        PointEditor(
+                            title = "시작점 (손잡이·아래쪽)",
+                            x = startX,
+                            y = startY,
+                            onX = {
+                                startX = clampX(it)
+                                coordsTouched = true
+                            },
+                            onY = {
+                                startY = clampY(it)
+                                coordsTouched = true
+                            }
+                        )
+                        PointEditor(
+                            title = "끝점 (위쪽)",
+                            x = endX,
+                            y = endY,
+                            onX = {
+                                endX = clampX(it)
+                                coordsTouched = true
+                            },
+                            onY = {
+                                endY = clampY(it)
+                                coordsTouched = true
+                            }
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onPickAim(
+                                        ScreenPoint(startX.toFloat(), startY.toFloat()),
+                                        ScreenPoint(endX.toFloat(), endY.toFloat()),
+                                        AimSlot.START
+                                    )
+                                }
+                            ) {
+                                Text("시작점만 찍기")
+                            }
+                            OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onPickAim(
+                                        ScreenPoint(startX.toFloat(), startY.toFloat()),
+                                        ScreenPoint(endX.toFloat(), endY.toFloat()),
+                                        AimSlot.END
+                                    )
+                                }
+                            ) {
+                                Text("끝점만 찍기")
+                            }
+                        }
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                onPickAim(
+                                    ScreenPoint(startX.toFloat(), startY.toFloat()),
+                                    ScreenPoint(endX.toFloat(), endY.toFloat()),
+                                    AimSlot.BOTH
+                                )
+                            }
+                        ) {
+                            Text("조준점 두 개로 시작·끝 한 번에 찍기")
+                        }
+                        if (presetDefaults != null) {
+                            TextButton(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { applyPoints(presetDefaults.first, presetDefaults.second) }
+                            ) {
+                                Text("프리셋 기본 좌표로 되돌리기")
+                            }
+                        }
+                    }
+
+                    val savedStartPoint = draftStart
+                    val savedEndPoint = draftEnd
+                    if (savedStartPoint != null &&
+                        (savedStartPoint.x.roundToInt() != startX ||
+                            savedStartPoint.y.roundToInt() != startY ||
+                            (actionType == ActionType.SWIPE && savedEndPoint != null &&
+                                (savedEndPoint.x.roundToInt() != endX || savedEndPoint.y.roundToInt() != endY)))
+                    ) {
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                startX = clampX(savedStartPoint.x.roundToInt())
+                                startY = clampY(savedStartPoint.y.roundToInt())
+                                if (actionType == ActionType.SWIPE && savedEndPoint != null) {
+                                    endX = clampX(savedEndPoint.x.roundToInt())
+                                    endY = clampY(savedEndPoint.y.roundToInt())
+                                } else {
+                                    endX = startX
+                                    endY = startY
+                                }
+                                coordsTouched = true
+                            }
+                        ) {
+                            Text("최근 찍은 좌표 불러오기 (${savedStartPoint.x.toInt()}, ${savedStartPoint.y.toInt()})")
+                        }
+                    }
+
+                    Text(
+                        text = if (actionType == ActionType.SWIPE) {
+                            "지금: 시작 $startText → 끝 $endText\n" +
+                                "지도를 잡으면 시작점을 정보 시트 손잡이(화면 아래 80~90%)까지 내리세요."
+                        } else {
+                            "지금: $startText"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = {
+                onClick = save@{
+                    val isSwipe = actionType == ActionType.SWIPE
+                    val isLaunch = actionType == ActionType.LAUNCH_APP
+                    // '앱 켜기'는 실행할 앱이 없으면 저장하지 않습니다.
+                    if (isLaunch && launchPackage.isBlank()) {
+                        launchError = true
+                        return@save
+                    }
                     val bindingToSave = MacroBinding(
                         id = initialBinding?.id ?: UUID.randomUUID().toString(),
                         button = button,
                         pressType = pressType,
-                        targetPackage = targetPackage,
-                        targetLabel = targetLabel,
+                        targetPackage = targetPackage.takeIf { it.isNotBlank() },
+                        targetLabel = targetLabel.takeIf { it.isNotBlank() },
                         actionType = actionType,
-                        start = startPoint,
-                        end = if (actionType == ActionType.SWIPE) endPoint else startPoint,
-                        durationMs = if (actionType == ActionType.SWIPE) durationMs.toInt().coerceAtLeast(120) else 60,
+                        start = ScreenPoint(startX.toFloat(), startY.toFloat()),
+                        end = if (isSwipe) ScreenPoint(endX.toFloat(), endY.toFloat()) else ScreenPoint(startX.toFloat(), startY.toFloat()),
+                        durationMs = if (isSwipe) durationMs.toInt().coerceAtLeast(120) else 60,
                         enabled = initialBinding?.enabled ?: true,
                         keywords = if (actionType == ActionType.AUTO_TEXT) parsedKeywords else emptyList(),
                         fallbackToCoordinate = if (actionType == ActionType.AUTO_TEXT) fallbackToCoordinate else true,
-                        preset = presetName
+                        preset = presetName.takeIf { it.isNotBlank() },
+                        launchPackage = if (isLaunch) launchPackage.takeIf { it.isNotBlank() } else null,
+                        launchLabel = if (isLaunch) launchLabel.takeIf { it.isNotBlank() } else null
                     )
 
                     val duplicate = existingBindings.firstOrNull {
@@ -627,4 +923,81 @@ fun MacroEditDialog(
             }
         }
     )
+}
+
+/** X · Y 숫자 입력 + ±10 미세 조정 */
+@Composable
+private fun PointEditor(
+    title: String,
+    x: Int,
+    y: Int,
+    onX: (Int) -> Unit,
+    onY: (Int) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CoordinateField(label = "X", value = x, onChange = onX, modifier = Modifier.weight(1f))
+            NudgeButton("−10") { onX(x - 10) }
+            NudgeButton("+10") { onX(x + 10) }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CoordinateField(label = "Y", value = y, onChange = onY, modifier = Modifier.weight(1f))
+            NudgeButton("−10") { onY(y - 10) }
+            NudgeButton("+10") { onY(y + 10) }
+        }
+    }
+}
+
+@Composable
+private fun CoordinateField(
+    label: String,
+    value: Int,
+    onChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var text by rememberSaveable { mutableStateOf(value.toString()) }
+
+    // 조준점·프리셋·±버튼으로 값이 바뀌면 입력칸도 같이 따라갑니다.
+    LaunchedEffect(value) {
+        if (text.trim().toIntOrNull() != value) {
+            text = value.toString()
+        }
+    }
+
+    OutlinedTextField(
+        value = text,
+        onValueChange = { raw ->
+            val digits = raw.filter { it.isDigit() }.take(5)
+            text = digits
+            digits.toIntOrNull()?.let(onChange)
+        },
+        label = { Text(label) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        textStyle = MaterialTheme.typography.bodySmall,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun NudgeButton(label: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall)
+    }
 }

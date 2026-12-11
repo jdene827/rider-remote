@@ -19,6 +19,13 @@
 
     <!-- Android 11+ 설치된 런처 앱 목록 조회를 위한 queries 선언 -->
     <queries>
+        <!-- '앱 켜기' 매크로가 띄우는 앱들. 없어도 LAUNCHER 조회로 찾을 수 있지만,
+             패키지 이름을 직접 적어 두면 조회가 확실합니다. -->
+        <package android:name="com.woowahan.bros" />
+        <package android:name="com.coupang.mobile.eats.courier" />
+        <package android:name="com.skt.tmap.ku" />
+        <package android:name="com.locnall.KimGiSa" />
+        <package android:name="com.nhn.android.nmap" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
