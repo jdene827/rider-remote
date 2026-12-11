@@ -111,16 +111,31 @@ def call(model):
         return json.loads(resp.read().decode("utf-8"))
 
 
-data, used, last_err = None, None, "알 수 없는 오류"
+def extract(data):
+    """응답에서 JSON을 꺼냅니다. 잘렸거나 형식이 깨졌으면 (None, 원문)을 돌려줍니다."""
+    raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    if raw.startswith("```"):
+        raw = raw.split("\n", 1)[1] if "\n" in raw else raw
+        if raw.rstrip().endswith("```"):
+            raw = raw.rstrip()[:-3]
+    try:
+        obj = json.loads(raw)
+    except json.JSONDecodeError:
+        return None, raw
+    if not isinstance(obj, dict) or not obj.get("files"):
+        return None, raw
+    return obj, raw
+
+
+result, used, last_err = None, None, "알 수 없는 오류"
 for round_no in range(2):
     if round_no > 0:
-        print("모든 모델이 혼잡했습니다. 20초 뒤 한 번 더 시도합니다.", flush=True)
+        print("모두 실패했습니다. 20초 뒤 한 번 더 시도합니다.", flush=True)
         time.sleep(20)
     for model in models:
         for attempt in range(1, 4):
             try:
-                data, used = call(model), model
-                break
+                data = call(model)
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", "replace")
                 print(f"[{model}] 시도 {attempt} 실패 — HTTP {e.code}: {detail[:400]}", flush=True)
@@ -128,30 +143,36 @@ for round_no in range(2):
                 if e.code in (400, 401, 403, 404):
                     break
                 time.sleep(5 * attempt)
+                continue
             except Exception as e:
                 print(f"[{model}] 시도 {attempt} 실패 — {type(e).__name__}: {e}", flush=True)
                 last_err = f"{model} → {type(e).__name__}: {e}"
                 time.sleep(5 * attempt)
-        if data:
+                continue
+
+            obj, raw = extract(data)
+            if obj is not None:
+                result, used = obj, model
+                break
+
+            # 응답이 maxOutputTokens에서 잘리면 JSON이 깨집니다. 같은 모델을 다시 부르지 않고 다음 모델로 넘어갑니다.
+            finish = (data.get("candidates") or [{}])[0].get("finishReason", "")
+            print(
+                f"[{model}] 응답 JSON이 잘렸거나 형식이 다릅니다(finishReason: {finish}, {len(raw)}자) — 다음 모델로 넘어갑니다.",
+                flush=True,
+            )
+            print("---- 응답 앞부분 ----\n" + raw[:800], file=sys.stderr, flush=True)
+            last_err = f"{model} → JSON 잘림/형식 오류 (finishReason: {finish})"
             break
-    if data:
+        if result:
+            break
+    if result:
         break
 
-if not data:
-    print(f"Gemini 호출이 모두 실패했습니다. 마지막 오류 — {last_err}", file=sys.stderr)
+if not result:
+    print(f"Gemini 호출·응답이 모두 실패했습니다. 마지막 오류 — {last_err}", file=sys.stderr)
     sys.exit(1)
 print(f"사용 모델: {used}")
-
-raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-if raw.startswith("```"):
-    raw = raw.split("\n", 1)[1] if "\n" in raw else raw
-    if raw.rstrip().endswith("```"):
-        raw = raw.rstrip()[:-3]
-try:
-    result = json.loads(raw)
-except json.JSONDecodeError:
-    print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500], file=sys.stderr)
-    sys.exit(1)
 
 
 def allowed(path):
