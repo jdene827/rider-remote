@@ -46,6 +46,10 @@ app/src/main/java/com/jdene/riderremote/
 ├── service/GestureRunner.kt        탭·스와이프 실행
 ├── service/AimOverlayService.kt    화면 위 조준점(시작/끝) 드래그
 └── ui/HomeScreen.kt                한글 홈 화면
+
+docs/ci.yml      GitHub Actions 워크플로 원본 (.github/workflows/ci.yml 로 복사해 둡니다)
+scripts/ci.sh    이벤트에 따라 AI 코딩 또는 빌드를 고르는 실행 스크립트
+scripts/ai_coder.py / publish.sh   Gemini 호출·파일 작성 / 브랜치·PR 생성
 ```
 
 ## 빌드
@@ -55,19 +59,20 @@ app/src/main/java/com/jdene/riderremote/
 
 ## AI 코드 작성 파이프라인
 
-워크플로 원본은 `docs/ci.yml` 한 파일입니다. (Pickle의 GitHub 연결에 Workflows 권한이 없어 워크플로 파일은 직접 푸시할 수 없습니다. 아래 1회 설정만 손으로 붙여넣으면 됩니다.)
+워크플로 원본은 `docs/ci.yml` 한 파일(35줄)입니다. Pickle의 GitHub 연결에 Workflows 권한이 없어 워크플로 파일은 직접 푸시할 수 없습니다. **1회만** 아래 순서로 붙여넣어 주세요.
 
-**최초 1회 설정**
+**최조 1회 설정**
 
-1. `docs/ci.yml` 내용을 GitHub 웹에서 `.github/workflows/ci.yml`로 붙여넣고 커밋 → https://github.com/jdene827/rider-remote/new/main?filename=.github/workflows/ci.yml
+1. `docs/ci.yml` 내용을 `.github/workflows/ci.yml`로 붙여넣고 커밋 → https://github.com/jdene827/rider-remote/new/main?filename=.github/workflows/ci.yml
+   (복사할 원문: https://github.com/jdene827/rider-remote/blob/main/docs/ci.yml)
 2. **Settings → Secrets and variables → Actions → New repository secret** → `GEMINI_API_KEY`
 3. **Settings → Actions → General → Workflow permissions** → **Read and write permissions** + **Allow GitHub Actions to create and approve pull requests** 체크
 
 **사용법**
 
-- 이슈에 `ai-code` 라벨을 달면 `scripts/ai_coder.py`가 Gemini를 불러 이슈 내용대로 코드를 고치고, `scripts/publish.sh`가 `ai/issue-N` 브랜치에 올려 PR을 만들며, PR에서 빌드가 돌아 Debug APK가 올라옵니다.
+- 이슈에 `ai-code` 라벨을 달면 `scripts/ci.sh` → `scripts/ai_coder.py`가 Gemini를 불러 코드를 고치고, `scripts/publish.sh`가 `ai/issue-N` 브랜치에 올려 PR을 만듭니다. PR에서 다시 빌드가 돌아 Debug APK가 올라옵니다.
 - 이슈에 `/ai`로 시작하는 코멘트를 달면 같은 작업을 다시 실행합니다.
-- Actions 탭에서 `Run workflow` → `issue_number`를 넣고 `build_only`를 끄면 수동 실행입니다.
+- Actions 탭 → `Run workflow` → `issue_number`를 넣고 `build_only`를 끄면 수동 AI 실행, 기본값(`build_only` 켜기)은 빌드만 합니다.
 
 ## 남은 일(다음 단계)
 

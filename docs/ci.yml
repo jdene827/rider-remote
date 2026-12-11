@@ -4,7 +4,6 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
   issues:
     types: [ opened, labeled ]
   issue_comment:
@@ -31,93 +30,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android-build:
-    name: Android Build
-    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.build_only)
+  run:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
-      - name: 소스 체크아웃
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: JDK 17 준비
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Gradle 캐시
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
 
-      - name: Debug APK 빌드
-        run: |
-          chmod +x ./gradlew
-          ./gradlew --no-daemon :app:assembleDebug --stacktrace
+      - name: 실행 (scripts/ci.sh)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODELS: "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
+          DISPATCH_ISSUE: ${{ inputs.issue_number }}
+          DISPATCH_BUILD_ONLY: ${{ inputs.build_only }}
+        run: bash scripts/ci.sh
 
       - name: Debug APK 업로드
+        if: always() && hashFiles('app/build/outputs/apk/debug/*.apk') != ''
         uses: actions/upload-artifact@v4
         with:
           name: rider-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn
           retention-days: 14
-
-  ai-code:
-    name: AI Coder (Gemini)
-    if: |
-      (github.event_name == 'issues' && contains(github.event.issue.labels.*.name, 'ai-code')) ||
-      (github.event_name == 'issue_comment' && !github.event.issue.pull_request && startsWith(github.event.comment.body, '/ai')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.issue_number != '' && !inputs.build_only)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: 체크아웃
-        uses: actions/checkout@v4
-
-      - name: Git 설정
-        run: |
-          git config user.name "gemini-ai-coder[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: 이슈 정보 준비
-        id: meta
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          EVENT_ISSUE_NUMBER: ${{ github.event.issue.number }}
-          INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
-          EVENT_ISSUE_TITLE: ${{ github.event.issue.title }}
-          EVENT_ISSUE_BODY: ${{ github.event.issue.body }}
-          EVENT_COMMENT_BODY: ${{ github.event.comment.body }}
-        run: |
-          set -euo pipefail
-          N="${EVENT_ISSUE_NUMBER:-${INPUT_ISSUE_NUMBER:-}}"
-          if [ -z "$N" ]; then
-            echo "이슈 번호를 찾을 수 없습니다." >&2
-            exit 1
-          fi
-          echo "issue_number=$N" >> "$GITHUB_OUTPUT"
-
-          if [ -n "${EVENT_ISSUE_TITLE:-}" ]; then
-            printf '%s' "$EVENT_ISSUE_TITLE"  > /tmp/issue_title.txt
-            printf '%s' "${EVENT_ISSUE_BODY:-}" > /tmp/issue_body.txt
-            printf '%s' "${EVENT_COMMENT_BODY:-}" > /tmp/comment_body.txt
-          else
-            gh api "repos/${GITHUB_REPOSITORY}/issues/${N}" > /tmp/issue.json
-            jq -r '.title // ""' /tmp/issue.json > /tmp/issue_title.txt
-            jq -r '.body // ""'  /tmp/issue.json > /tmp/issue_body.txt
-            : > /tmp/comment_body.txt
-          fi
-          echo "이슈 #$N 처리 준비 완료"
-
-      - name: Gemini 코드 수정
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODELS: "gemini-4-hydrogen,gemini-3.8-flash,gemini-3.5-flash-lite"
-          ISSUE_NUMBER: ${{ steps.meta.outputs.issue_number }}
-        run: python3 scripts/ai_coder.py
-
-      - name: PR 생성 · 빌드
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ISSUE_NUMBER: ${{ steps.meta.outputs.issue_number }}
-        run: bash scripts/publish.sh
