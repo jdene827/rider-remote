@@ -159,6 +159,8 @@ class RiderAccessibilityService : AccessibilityService() {
             instance = null
         }
         handler.removeCallbacksAndMessages(null)
+        // 서비스가 꺼질 때 화면에 남아 있는 시각화 창도 같이 정리합니다. (0.2.6)
+        ExecutionVisual.dismissAll()
         super.onDestroy()
     }
 

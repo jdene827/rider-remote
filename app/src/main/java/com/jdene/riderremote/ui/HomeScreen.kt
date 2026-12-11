@@ -754,8 +754,18 @@ private fun actionTitle(binding: MacroBinding): String {
 }
 
 private fun detailText(binding: MacroBinding): String = when (binding.actionType) {
-    ActionType.SWIPE ->
-        "좌표 (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
+    ActionType.SWIPE -> {
+        val coords =
+            "좌표 (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
+        val preset = DeliveryPreset.fromName(binding.preset)
+        val looksDiagonal = kotlin.math.abs(binding.end.x - binding.start.x) > 2f
+        if (preset?.isVerticalSheetSwipe == true && looksDiagonal) {
+            // 0.2.6: 0.2.5까지 저장된 대각선 스와이프를 바로 알 수 있게.
+            "$coords\n대각선으로 잡혀 있음 — 편집에서 '프리셋 기본 좌표로 되돌리기'를 누르면 세로 중앙선으로 맞춰집니다"
+        } else {
+            coords
+        }
+    }
     ActionType.TAP ->
         "좌표 (${binding.start.x.toInt()}, ${binding.start.y.toInt()})"
     ActionType.AUTO_TEXT -> {

@@ -1,8 +1,5 @@
 package com.jdene.riderremote.service
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -10,6 +7,9 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.graphics.RectF
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -21,22 +21,49 @@ import kotlin.math.sin
 
 /**
  * 매크로가 실행될 때 "어디를 눌렀는지 / 어디로 밀었는지 / 무슨 동작이었는지"를
- * 화면 위에 0.45초 동안 반짝 보여 주는 시각화 오버레이 (0.2.4).
+ * 화면 위에 **정확히 0.5초** 보여 주는 시각화 오버레이 (0.2.4 도입, 0.2.6 재작성).
  *
- * 안전 규칙
+ * 0.2.5까지의 문제
+ *  - 제거가 `ValueAnimator.onAnimationEnd` 콜백 한 곳에만 매달려 있었습니다.
+ *    시스템 애니메이터 배율이 0인 기기, 메인 루퍼가 잠깐 막힌 순간, 취소로 끝 콜백이
+ *    오지 않은 경우에는 그 콜백이 영영 오지 않아 투명 창이 화면에 그대로 남았습니다.
+ *  - `clear()`가 `currentView` 참조를 먼저 지운 뒤 `removeView`를 시도해서,
+ *    제거가 한 번 실패하면 그 창을 다시 지울 방법(참조)이 사라졌습니다.
+ *  - `removeView`는 창 제거를 다음 프레임으로 미루기 때문에, 창이 큰 반투명
+ *    오버레이라 화면에 마지막 그림이 남아 보이는 일도 있었습니다.
+ *
+ * 0.2.6의 규칙
+ *  - 애니메이터를 쓰지 않습니다. 메인 `Handler`로 진행도(progress)를 직접 계산합니다.
+ *  - 표시와 동시에 **500ms 뒤 무조건 제거**하는 타이머를 겁니다. 다른 조건은 없습니다.
+ *  - 띄운 창은 [Shown] 목록으로 계속 들고 있어, 제거가 한 번 실패해도 다음 기회에 다시 지웁니다.
+ *  - 새 시각화가 들어오면 이전 창과 예약된 콜백을 **먼저 전부** 지웁니다(고아 창 방지).
+ *  - 모든 추가·제거는 메인 스레드에서만 합니다.
+ *
+ * 안전 규칙 (0.2.4부터 유지)
  *  - `FLAG_NOT_TOUCHABLE` 창만 씁니다. 그래서 배달앱 터치·제스처를 가로채지 않습니다.
  *  - 홈 화면 스위치(`MacroStore.showExecutionVisual`)가 꺼져 있거나 오버레이 권한이 없으면 아무것도 띄우지 않습니다.
- *  - 창을 못 붙이는 기기·상황(다른 앱이 오버레이를 막은 경우 등)에서도 매크로 실행은 그대로 진행됩니다.
- *    (표시는 `runCatching`으로 감싸 실패해도 예외를 밖으로 던지지 않습니다)
+ *  - 창을 못 붙이는 기기·상황에서도 매크로 실행은 그대로 진행됩니다(예외를 밖으로 던지지 않습니다).
  *  - 이 앱은 소리를 내지 않습니다. 이 오버레이 뷰도 `isSoundEffectsEnabled = false`입니다.
  */
 object ExecutionVisual {
 
-    private const val DURATION_MS = 450L
+    /** 화면에 보이는 시간. 요청대로 0.5초(500ms) 고정입니다. */
+    const val DURATION_MS = 500L
 
-    private var windowManager: WindowManager? = null
-    private var currentView: View? = null
-    private var animator: ValueAnimator? = null
+    /** 진행도 갱신 간격(약 60fps) */
+    private const val FRAME_MS = 16L
+
+    private val handler = Handler(Looper.getMainLooper())
+
+    /** 지금 화면에 떠 있는 시각화 창들. 제거에 성공할 때까지 여기 남습니다. */
+    private val active = mutableListOf<Shown>()
+
+    /** 창 하나와 그 창의 예약 콜백. 제거가 실패해도 이 참조로 다시 지울 수 있습니다. */
+    private class Shown(val view: View, val windowManager: WindowManager) {
+        var startedAt: Long = 0L
+        var frame: Runnable? = null
+        var stop: Runnable? = null
+    }
 
     /** 탭·화면 버튼 자동: 눌린 자리에 민트색 리플 + 작은 라벨 */
     fun tap(context: Context, x: Float, y: Float, label: String?) {
@@ -53,61 +80,88 @@ object ExecutionVisual {
         show(context, Shape.Badge(text))
     }
 
-    private fun show(context: Context, shape: Shape) {
-        val appContext = context.applicationContext
-        if (!MacroStore(appContext).showExecutionVisual) return
-        if (!Settings.canDrawOverlays(appContext)) return
-
-        clear()
-        runCatching {
-            val wm = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-            val view = VisualView(appContext, shape)
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT
-            ).apply {
-                gravity = Gravity.TOP or Gravity.START
-                x = 0
-                y = 0
-            }
-            wm.addView(view, params)
-            windowManager = wm
-            currentView = view
-
-            animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = DURATION_MS
-                addUpdateListener { animation ->
-                    view.progress = animation.animatedValue as Float
-                    view.invalidate()
-                }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) {
-                        clear()
-                    }
-                })
-                start()
-            }
-        }.onFailure { clear() }
+    /** 접근성 서비스가 꺼지거나 앱이 끝날 때 남은 창을 지웁니다. */
+    fun dismissAll() {
+        onMain { clearAll() }
     }
 
-    private fun clear() {
-        // 애니메이션이 끝나며 부르는 경우 자기 자신을 다시 취소하지 않도록 참조를 먼저 비웁니다.
-        val running = animator
-        animator = null
-        runCatching { running?.cancel() }
-        val view = currentView
-        val wm = windowManager
-        currentView = null
-        windowManager = null
-        if (view != null && wm != null) {
-            runCatching { wm.removeView(view) }
+    private fun show(context: Context, shape: Shape) {
+        val appContext = context.applicationContext
+        onMain {
+            if (!MacroStore(appContext).showExecutionVisual) return@onMain
+            if (!Settings.canDrawOverlays(appContext)) return@onMain
+
+            // 새 시각화가 오면 이전 창은 즉시 정리합니다. (겹쳐 쌓여 남는 일 방지)
+            clearAll()
+            runCatching { attach(appContext, shape) }.onFailure { clearAll() }
         }
+    }
+
+    /** 메인 스레드에서 창을 붙이고, 진행도 갱신과 500ms 강제 제거를 예약합니다. */
+    private fun attach(context: Context, shape: Shape) {
+        val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val view = VisualView(context, shape)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
+        }
+
+        windowManager.addView(view, params)
+
+        val shown = Shown(view, windowManager)
+        shown.startedAt = SystemClock.uptimeMillis()
+        active += shown
+
+        shown.frame = object : Runnable {
+            override fun run() {
+                val elapsed = SystemClock.uptimeMillis() - shown.startedAt
+                view.progress = (elapsed / DURATION_MS.toFloat()).coerceIn(0f, 1f)
+                view.invalidate()
+                if (elapsed < DURATION_MS) {
+                    handler.postDelayed(this, FRAME_MS)
+                } else {
+                    remove(shown)
+                }
+            }
+        }
+        handler.post(shown.frame)
+
+        // 애니메이션 진행 상황과 무관하게 0.5초 뒤에는 반드시 사라지게 하는 안전 타이머.
+        val stop = Runnable { remove(shown) }
+        shown.stop = stop
+        handler.postDelayed(stop, DURATION_MS)
+    }
+
+    /** 창 하나를 지웁니다. 여러 번 불려도 한 번만 처리됩니다. */
+    private fun remove(shown: Shown) {
+        if (!active.remove(shown)) return
+        shown.frame?.let { handler.removeCallbacks(it) }
+        shown.stop?.let { handler.removeCallbacks(it) }
+        shown.frame = null
+        shown.stop = null
+        // removeView 는 제거를 다음 프레임으로 미룹니다. removeViewImmediate 로 창·서피스를 바로 없앱니다.
+        val immediate = runCatching { shown.windowManager.removeViewImmediate(shown.view) }
+        if (immediate.isFailure) {
+            runCatching { shown.windowManager.removeView(shown.view) }
+        }
+    }
+
+    private fun clearAll() {
+        active.toList().forEach { remove(it) }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else handler.post(block)
     }
 
     private sealed interface Shape {

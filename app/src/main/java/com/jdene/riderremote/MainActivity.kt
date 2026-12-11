@@ -223,9 +223,10 @@ class MainActivity : ComponentActivity() {
         remoteDeviceName.value = store.remoteDeviceName
         keyFilterMode.value = store.keyFilterMode
 
-        // 0.2.0까지 쓰던 스와이프 기본 좌표가 남아 있으면 이번에 한 번만 새 기본값으로 바꿉니다.
+        // 0.2.0까지 쓰던 스와이프 기본 좌표, 또는 0.2.5까지 대각선으로 꼬인 정보올리기·정보내리기
+        // 좌표가 남아 있으면 이번에 한 번만 수직 중앙선 기본값으로 바꿉니다.
         val (width, height) = DisplayGeometry.sizeOf(this)
-        store.migratePresetSwipeDefaults(width, height)
+        store.migrateSwipePresetDefaults(width, height)
 
         bindings.value = store.bindings()
         draftStart.value = store.draftStart

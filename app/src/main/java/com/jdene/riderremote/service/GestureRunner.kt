@@ -5,15 +5,22 @@ import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroBinding
+import com.jdene.riderremote.data.ScreenPoint
 
 /**
  * 저장된 좌표로 탭·스와이프하거나 화면 텍스트 버튼을 찾아 실행합니다.
  *
- * 0.2.4부터는 실행 직전에 [ExecutionVisual]로 "어디를 눌렀는지"를 화면에 잠깐 보여 줍니다.
+ * 0.2.4부터는 실행 직전에 [ExecutionVisual]로 "어디를 눌렀는지"를 화면에 잠깐(0.2.6부터 0.5초) 보여 줍니다.
  * 시각화는 투명한 `FLAG_NOT_TOUCHABLE` 창이라 이 실행 자체를 방해하지 않고,
  * 꺼져 있거나 권한이 없으면 조용히 건너뜁니다.
  * 이 앱은 소리를 내지 않습니다(소리 재생 코드 없음).
+ *
+ * 0.2.6: 스와이프는 좌표를 **한 번만 계산**해 시각화와 `dispatchGesture`에 같은 값을 넘깁니다.
+ * (시각화에 보이는 선과 실제로 미는 경로가 어긋나지 않게)
+ * 또 프리셋(정보올리기·정보내리기) 스와이프가 대각선으로 저장돼 있으면
+ * [DeliveryPreset.resolveSwipePoints]가 화면 수직 중앙선 좌표로 바로잡아 실행합니다.
  */
 object GestureRunner {
 
@@ -48,31 +55,30 @@ object GestureRunner {
             return tap(service, binding.start.x, binding.start.y)
         }
 
-        val duration = when (binding.actionType) {
-            ActionType.TAP, ActionType.AUTO_TEXT, ActionType.LAUNCH_APP, ActionType.BACK -> 60L
-            ActionType.SWIPE -> binding.durationMs.toLong().coerceAtLeast(120L)
-        }
-
         if (binding.actionType == ActionType.SWIPE) {
-            ExecutionVisual.swipe(
-                service,
-                binding.start.x,
-                binding.start.y,
-                binding.end.x,
-                binding.end.y,
-                visualLabel
-            )
-        } else {
-            ExecutionVisual.tap(service, binding.start.x, binding.start.y, visualLabel)
+            val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+            val (from, to) = DeliveryPreset.resolveSwipePoints(binding, screenWidth, screenHeight)
+            val duration = binding.durationMs.toLong().coerceAtLeast(120L)
+            // 시각화와 실제 제스처에 같은 좌표를 씁니다.
+            ExecutionVisual.swipe(service, from.x, from.y, to.x, to.y, visualLabel)
+            return swipe(service, from, to, duration)
         }
 
+        ExecutionVisual.tap(service, binding.start.x, binding.start.y, visualLabel)
+        return tap(service, binding.start.x, binding.start.y)
+    }
+
+    private fun swipe(
+        service: AccessibilityService,
+        from: ScreenPoint,
+        to: ScreenPoint,
+        durationMs: Long
+    ): Boolean {
         val path = Path().apply {
-            moveTo(binding.start.x, binding.start.y)
-            if (binding.actionType == ActionType.SWIPE) {
-                lineTo(binding.end.x, binding.end.y)
-            }
+            moveTo(from.x, from.y)
+            lineTo(to.x, to.y)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return service.dispatchGesture(gesture, null, null)
     }

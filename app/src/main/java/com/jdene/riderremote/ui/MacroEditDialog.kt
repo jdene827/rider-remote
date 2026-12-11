@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -63,6 +64,7 @@ import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
 import java.util.UUID
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import com.jdene.riderremote.ui.theme.RiderPalette
@@ -187,10 +189,13 @@ fun MacroEditDialog(
                 durationMs = 320f
                 val defaults = preset.defaultSwipePoints(screenWidth, screenHeight)
                 if (defaults != null) {
-                    if (coordsTouched) {
-                        alignToDirection(preset.swipeDirection)
-                    } else {
+                    if (preset.isVerticalSheetSwipe || !coordsTouched) {
+                        // 0.2.6: 정보올리기·정보내리기를 고르면 화면 수직 중앙선(84% ↔ 38%)으로 다시 맞춥니다.
+                        // 0.2.5까지는 X를 그대로 두고 Y만 바꿔서 대각선 스와이프가 만들어졌습니다.
                         applyPoints(defaults.first, defaults.second)
+                        coordsTouched = false
+                    } else {
+                        alignToDirection(preset.swipeDirection)
                     }
                 }
             }
@@ -205,6 +210,10 @@ fun MacroEditDialog(
     val pendingAim = AimBus.pending
     LaunchedEffect(pendingAim) {
         val capture = pendingAim ?: return@LaunchedEffect
+        // 0.2.6: 정보올리기·정보내리기는 세로로만 밀어야 하므로, 한 점만 새로 찍으면
+        // 다른 점의 X도 같은 세로선에 맞춥니다. (예전에는 X가 남아 대각선이 되었습니다)
+        val verticalPreset = DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })
+            ?.isVerticalSheetSwipe == true
         if (capture.slot != AimSlot.END) {
             capture.start?.let {
                 startX = clampX(it.x.roundToInt())
@@ -220,9 +229,17 @@ fun MacroEditDialog(
                 }
             }
         }
-        if (capture.slot == AimSlot.START && actionTypeName != ActionType.SWIPE.name) {
-            endX = startX
-            endY = startY
+        if (capture.slot == AimSlot.START) {
+            when {
+                verticalPreset -> endX = startX
+                actionTypeName != ActionType.SWIPE.name -> {
+                    endX = startX
+                    endY = startY
+                }
+            }
+        }
+        if (capture.slot == AimSlot.END && verticalPreset) {
+            startX = endX
         }
         coordsTouched = true
         AimBus.consume()
@@ -351,7 +368,7 @@ fun MacroEditDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionTitle("배달 동작 프리셋")
                     Text(
-                        text = "누르면 아래 설정이 한 번에 채워집니다. 좌표를 직접 맞춘 뒤에는 프리셋을 눌러도 좌표는 그대로 둡니다.",
+                        text = "누르면 아래 설정이 한 번에 채워집니다. 좌표를 직접 맞춘 뒤 프리셋을 누르면 그 좌표를 그대로 두지만, 정보올리기·정보내리기는 세로 중앙선(84% ↔ 38%)으로 다시 맞춥니다.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -377,7 +394,7 @@ fun MacroEditDialog(
                         Text(
                             text = when (preset.actionType) {
                                 ActionType.AUTO_TEXT -> "${preset.label} — 화면에서 '${preset.keywords.firstOrNull() ?: ""}' 글자를 찾아 누릅니다"
-                                ActionType.SWIPE -> "${preset.label} — 지도가 움직이지 않도록 하단 시트 안에서만 밀도록 잡았습니다. 좌표는 아래에서 직접 맞추세요"
+                                ActionType.SWIPE -> "${preset.label} — 화면 가운데 세로선에서 84% ↔ 38%로 밀도록 좌표가 자동으로 맞춰집니다. 지도가 화면 위를 차지해도 지도는 움직이지 않습니다"
                                 ActionType.TAP -> "${preset.label} — 좌표를 탭합니다"
                                 ActionType.LAUNCH_APP -> "${preset.label} — 저장한 앱을 켭니다"
                                 ActionType.BACK -> "${preset.label} — 어느 앱에서든 안드로이드 시스템 뒤로가기를 실행합니다. 좌표는 필요 없습니다"
@@ -828,12 +845,31 @@ fun MacroEditDialog(
                             Text("조준점 두 개로 시작·끝 한 번에 찍기")
                         }
                         if (presetDefaults != null) {
-                            TextButton(
+                            val defaultFrom = presetDefaults.first
+                            val defaultTo = presetDefaults.second
+                            val looksDiagonal = abs(endX - startX) > (screenWidth * 0.02f).roundToInt()
+                            if (looksDiagonal) {
+                                Text(
+                                    text = "지금 좌표는 대각선입니다 — X가 $startX → $endX 로 달라져서 세로로 밀지 않고 옆으로도 밀립니다. 아래 버튼으로 되돌리면 화면 가운데 세로선에 맞춰집니다.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                            Button(
                                 modifier = Modifier.fillMaxWidth(),
-                                onClick = { applyPoints(presetDefaults.first, presetDefaults.second) }
+                                onClick = {
+                                    applyPoints(defaultFrom, defaultTo)
+                                    coordsTouched = false
+                                }
                             ) {
                                 Text("프리셋 기본 좌표로 되돌리기")
                             }
+                            Text(
+                                text = "화면 가운데 세로선 · (${defaultFrom.x.roundToInt()}, ${defaultFrom.y.roundToInt()}) → " +
+                                    "(${defaultTo.x.roundToInt()}, ${defaultTo.y.roundToInt()}) · 화면 높이 84% ↔ 38%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
 
@@ -867,7 +903,7 @@ fun MacroEditDialog(
                     Text(
                         text = if (actionType == ActionType.SWIPE) {
                             "지금: 시작 $startText → 끝 $endText\n" +
-                                "지도를 잡으면 시작점을 정보 시트 손잡이(화면 아래 80~90%)까지 내리세요."
+                                "정보올리기는 아래(84%)에서 위(38%)로, 정보내리기는 그 반대로 미는 것이 기본입니다."
                         } else {
                             "지금: $startText"
                         },

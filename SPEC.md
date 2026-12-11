@@ -30,12 +30,14 @@
 
 - `MacroStore`: `showExecutionVisual: Boolean`(기본 `true`, 키 `show_execution_visual`), `enabled`, `remoteDeviceName`, 매크로 JSON… (기존과 같음)
 
-## 1-1. 매크로 실행 시각화 (`service/ExecutionVisual.kt`, 0.2.4)
+## 1-1. 매크로 실행 시각화 (`service/ExecutionVisual.kt`, 0.2.4 · 0.2.6 재작성)
 
 - 옵션: `MacroStore.showExecutionVisual` 기본 `true`. 홈 화면 **매크로 실행 시각화** 스위치로 켜고 끕니다(오버레이 권한이 없으면 꺼진 것처럼 보입니다).
 - `Settings.canDrawOverlays(context)`가 false거나 옵션이 꺼져 있으면 아무것도 띄우지 않고 바로 끝냅니다.
 - 표시 창: `TYPE_APPLICATION_OVERLAY`, `MATCH_PARENT`, `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`, `PixelFormat.TRANSLUCENT`. 실제 배달앱 터치·제스처 전달을 가로채지 않습니다.
-- `ValueAnimator` 450ms 동안 투명 뷰 하나에 그립니다. 끝나면 `removeView`로 바로 제거하고, 새 시각화가 오면 기존 것을 먼저 지웁니다.
+- **표시 시간은 0.5초(500ms) 고정입니다.** `ValueAnimator`를 쓰지 않고 메인 `Handler`로 `DURATION_MS = 500`까지의 진행도를 직접 계산하며 그리고, 표시와 동시에 `postDelayed(remove, 500)` 안전 타이머를 걸어 애니메이션·시스템 애니메이터 배율과 무관하게 반드시 제거합니다.
+- 제거는 `removeViewImmediate`. 제거가 실패하면 `active` 목록에 남아 다음에 다시 시도합니다. 새 시각화가 오면 이전 창과 콜백(`frame`·`stop`)을 모두 먼저 정리합니다.
+- 모든 추가·제거는 메인 스레드에서만 하고(`onMain`), 접근성 서비스 `onDestroy`에서는 `ExecutionVisual.dismissAll()`로 남은 창을 지웁니다.
 - 모양: `TAP`/`AUTO_TEXT`는 누른 좌표에 민트 리플 + 라벨(프리셋 이름 우선, 없으면 동작 이름), `SWIPE`는 시작→끝 선·화살촉·경로를 따라가는 점, `LAUNCH_APP`/`BACK`은 상단 중앙 알약 배지.
 - `AUTO_TEXT`는 `TextButtonClicker.click(service, keywords, onFound)`의 `onFound` 콜백으로 실제 클릭한 노드의 화면 중심을 받아 그 자리에 그립니다.
 - 창을 못 붙이는 기기·상태에서도 예외를 밖으로 던지지 않습니다(`runCatching`). 매크로 실행 결과에는 영향을 주지 않습니다.
@@ -137,7 +139,9 @@
   - 저장 시 `launchPackage`가 비었으면 저장을 막고 `실행할 앱을 먼저 골라 주세요.` 안내를 보여 줍니다.
 - `저장`은 `start`/`end`, `keywords`, `fallbackToCoordinate`, `launchPackage`/`launchLabel`(LAUNCH_APP일 때만)을 `MacroBinding`에 담아 넘깁니다.
 - **좌표 영역(모든 동작 공통)**: 조준점으로 찍기 버튼, X/Y 숫자 입력(`CoordinateField`), ±10 미세 조정(`NudgeButton`). 스와이프는 시작점·끝점을 따로 찍거나(`시작점만`/`끝점만`) 한 번에 둘 다 찍습니다(`조준점 두 개로 시작·끝 한 번에 찍기`).
-- **프리셋이 좌표를 덮어쓰지 않음**: 사용자가 좌표를 손댔거나(`coordsTouched`) 기존 매크로를 편집 중이면, 프리셋을 골라도 좌표는 유지하고 방향만 맞춥니다(`alignToDirection`). `프리셋 기본 좌표로 되돌리기` 버튼으로 언제든 기본값을 다시 넣을 수 있습니다.
+- **프리셋이 좌표를 덮어쓰지 않음**: 사용자가 좌표를 손댔거나(`coordsTouched`) 기존 매크로를 편집 중이면, 프리셋을 골라도 좌표는 유지하고 방향만 맞춥니다(`alignToDirection`). 단 **정보올리기·정보내리기(세로 시트 스와이프)** 는 예외로, 0.2.6부터 프리셋을 고르면 화면 수직 중앙선(X = 화면 폭/2, 높이 84% ↔ 38%)으로 X·Y를 다시 맞춥니다. `프리셋 기본 좌표로 되돌리기` 버튼(채움 버튼, 목표 좌표 표시)으로도 언제든 되돌릴 수 있습니다.
+- **대각선 경고**: 스와이프 좌표의 X가 2% 이상 다르면 편집 화면에 빨간 안내를 띄우고, 홈 매크로 카드에는 `대각선으로 잡혀 있음` 문구를 보여 줍니다.
+- **조준점 부분 찍기**: 세로 시트 스와이프 프리셋에서 시작점만(또는 끝점만) 찍으면 다른 점의 X도 같은 세로선으로 맞춥니다.
 - 편집 상태는 `rememberSaveable`로 저장해, 배달앱에 갔다 와 앱이 다시 만들어져도 입력값이 남습니다. `MainActivity`도 편집 중이던 매크로 id를 `onSaveInstanceState`에 남겨 다이얼로그를 되살립니다.
 
 ## 6-1. 배달 동작 프리셋 (`data/DeliveryPresets.kt`)
@@ -151,14 +155,17 @@
 | 거절 | `REJECT` | AUTO_TEXT `거절, 모두거절, 모두 거절` |
 | 배차받기 | `TAKE_ORDER` | AUTO_TEXT `배차받기, 배차 받기, 배차` |
 | 배달완료 (0.2.4) | `COMPLETE` | AUTO_TEXT `배달완료, 배달 완료, 전달완료, 전달 완료, 완료` |
-| 정보올리기 | `INFO_UP` | SWIPE 위로(y 86% → 36%) |
-| 정보내리기 | `INFO_DOWN` | SWIPE 아래로(y 36% → 86%) |
+| 정보올리기 (0.2.6) | `INFO_UP` | SWIPE 위로(세로 중앙선, y 84% → 38%) |
+| 정보내리기 (0.2.6) | `INFO_DOWN` | SWIPE 아래로(세로 중앙선, y 38% → 84%) |
 | 이전배달확인 | `PREV_DELIVERY` | AUTO_TEXT `이전배달, 이전 배달, 배달내역, 이전내역, 내역, 배달기록, 히스토리, history` |
 | 뒤로가기 | `BACK` | BACK(`GLOBAL_ACTION_BACK`) |
 
 - AUTO_TEXT 프리셋을 고르면 `keywordsText`가 그 키워드로 채워지고 `fallbackToCoordinate`가 켜집니다.
 - **키워드가 겹치지 않게 유지합니다.** `완료`는 0.2.4에서 `이전배달확인`에서 빼 `배달완료`만 씁니다(배달완료를 누를 때 이전 내역이 열리지 않도록).
 - 저장된 매크로의 `preset` 이름을 읽어 홈 카드에 `프리셋: 배달완료`처럼 보여 줍니다(`DeliveryPreset.labelOf`).
+- `DeliveryPreset.isVerticalSheetSwipe`(스와이프 + 방향이 있는 프리셋), `looksOffVerticalSwipe(binding, width)`(X가 다르거나 방향이 반대), `resolveSwipePoints(binding, width, height)`(실행에 쓸 좌표 — 어긋나 있으면 중앙선 기본값)를 제공합니다.
+- `MacroStore` 마이그레이션 `migrateSwipePresetDefaults`(저장 키 `swipe_default_version`, 현재 3): 0.2.0 기본값(72% ↔ 30%)과 0.2.5까지 대각선으로 꼬인 프리셋 스와이프를 한 번만 정리합니다. 사용자가 직접 맞춘 세로 스와이프는 건드리지 않습니다.
+- `GestureRunner`는 스와이프 좌표를 한 번만 계산해 시각화와 `dispatchGesture`에 같은 값을 넘깁니다.
 
 ## 7. 텍스트 버튼 자동 클릭 (`service/TextButtonClicker.kt`)
 
