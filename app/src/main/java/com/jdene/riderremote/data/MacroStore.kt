@@ -41,6 +41,50 @@ class MacroStore(context: Context) {
         get() = prefs.getBoolean(KEY_SHOW_EXECUTION_VISUAL, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_EXECUTION_VISUAL, value).apply()
 
+    /**
+     * 0.2.7: 시각화가 화면에 보이는 시간(ms). 기본 500ms, 범위 200~1500ms.
+     * 범위를 벗어난 값이 들어와도 저장할 때 잘라 냅니다.
+     */
+    var visualDurationMs: Int
+        get() = prefs.getInt(KEY_VISUAL_DURATION_MS, VisualStyle.DEFAULT_DURATION_MS)
+            .coerceIn(VisualStyle.MIN_DURATION_MS, VisualStyle.MAX_DURATION_MS)
+        set(value) = prefs.edit().putInt(
+            KEY_VISUAL_DURATION_MS,
+            value.coerceIn(VisualStyle.MIN_DURATION_MS, VisualStyle.MAX_DURATION_MS)
+        ).apply()
+
+    /** 0.2.7: 시각화 색(ARGB). 기본 민트 `#2AC1BC`. */
+    var visualColorArgb: Int
+        get() = prefs.getInt(KEY_VISUAL_COLOR_ARGB, VisualStyle.DEFAULT_COLOR_ARGB)
+        set(value) = prefs.edit().putInt(KEY_VISUAL_COLOR_ARGB, value).apply()
+
+    /** 0.2.7: 시각화 투명도(%). 기본 85%, 범위 20~100%. */
+    var visualAlphaPercent: Int
+        get() = prefs.getInt(KEY_VISUAL_ALPHA_PERCENT, VisualStyle.DEFAULT_ALPHA_PERCENT)
+            .coerceIn(VisualStyle.MIN_ALPHA_PERCENT, VisualStyle.MAX_ALPHA_PERCENT)
+        set(value) = prefs.edit().putInt(
+            KEY_VISUAL_ALPHA_PERCENT,
+            value.coerceIn(VisualStyle.MIN_ALPHA_PERCENT, VisualStyle.MAX_ALPHA_PERCENT)
+        ).apply()
+
+    /** 0.2.7: 지금 저장된 시각화 모양 세 가지를 한 번에 읽습니다. */
+    val visualStyle: VisualStyle
+        get() = VisualStyle(
+            durationMs = visualDurationMs,
+            colorArgb = visualColorArgb,
+            alphaPercent = visualAlphaPercent
+        )
+
+    /** 0.2.7: 다이얼로그에서 고른 모양을 한 번에 저장합니다. */
+    fun saveVisualStyle(style: VisualStyle) {
+        val safe = style.clamped
+        prefs.edit()
+            .putInt(KEY_VISUAL_DURATION_MS, safe.durationMs)
+            .putInt(KEY_VISUAL_COLOR_ARGB, safe.colorArgb)
+            .putInt(KEY_VISUAL_ALPHA_PERCENT, safe.alphaPercent)
+            .apply()
+    }
+
     /** 조준점으로 마지막에 찍은 시작 좌표 */
     var draftStart: ScreenPoint?
         get() = readPoint(KEY_DRAFT_START_X, KEY_DRAFT_START_Y)
@@ -175,6 +219,9 @@ class MacroStore(context: Context) {
         const val KEY_REMOTE_NAME = "remote_device_name"
         const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"
+        const val KEY_VISUAL_DURATION_MS = "visual_duration_ms"
+        const val KEY_VISUAL_COLOR_ARGB = "visual_color_argb"
+        const val KEY_VISUAL_ALPHA_PERCENT = "visual_alpha_percent"
         const val KEY_BINDINGS = "bindings"
         const val KEY_DRAFT_START_X = "draft_start_x"
         const val KEY_DRAFT_START_Y = "draft_start_y"
