@@ -35,14 +35,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.DeliveryApps
+import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
+import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
 import java.util.UUID
 
@@ -101,6 +105,40 @@ fun MacroEditDialog(
     }
     var fallbackToCoordinate by remember {
         mutableStateOf(initialBinding?.fallbackToCoordinate ?: true)
+    }
+    var presetName by remember { mutableStateOf(initialBinding?.preset) }
+
+    val context = LocalContext.current
+    val screenWidth = context.resources.displayMetrics.widthPixels.toFloat()
+    val screenHeight = context.resources.displayMetrics.heightPixels.toFloat()
+    val swipePointsFor: (SwipeDirection) -> Pair<ScreenPoint, ScreenPoint> = { direction ->
+        val centerX = screenWidth / 2f
+        val topY = screenHeight * 0.30f
+        val bottomY = screenHeight * 0.72f
+        when (direction) {
+            SwipeDirection.UP -> ScreenPoint(centerX, bottomY) to ScreenPoint(centerX, topY)
+            SwipeDirection.DOWN -> ScreenPoint(centerX, topY) to ScreenPoint(centerX, bottomY)
+        }
+    }
+    val applyPreset: (DeliveryPreset) -> Unit = { preset ->
+        presetName = preset.name
+        actionType = preset.actionType
+        when (preset.actionType) {
+            ActionType.AUTO_TEXT -> {
+                keywordsText = preset.keywords.joinToString(", ")
+                fallbackToCoordinate = true
+            }
+
+            ActionType.SWIPE -> {
+                keywordsText = ""
+                val (from, to) = swipePointsFor(preset.swipeDirection ?: SwipeDirection.UP)
+                startPoint = from
+                endPoint = to
+                durationMs = 300f
+            }
+
+            ActionType.TAP -> keywordsText = ""
+        }
     }
 
     var isLearning by remember { mutableStateOf(false) }
@@ -196,6 +234,51 @@ fun MacroEditDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                // 0. 배달 동작 프리셋
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "배달 동작 프리셋",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "누르면 아래 설정이 한 번에 채워집니다. 버튼·누름 방식·대상 앱은 이어서 골라 주세요.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DeliveryPreset.entries.forEach { preset ->
+                            FilterChip(
+                                selected = (presetName == preset.name),
+                                onClick = {
+                                    if (presetName == preset.name) {
+                                        presetName = null
+                                    } else {
+                                        applyPreset(preset)
+                                    }
+                                },
+                                label = { Text(preset.label) }
+                            )
+                        }
+                    }
+                    presetName?.let { name ->
+                        DeliveryPreset.fromName(name)?.let { preset ->
+                            Text(
+                                text = when (preset.actionType) {
+                                    ActionType.AUTO_TEXT -> "${preset.label} — 화면에서 '${preset.keywords.firstOrNull() ?: ""}' 글자를 찾아 누릅니다"
+                                    ActionType.SWIPE -> "${preset.label} — 화면을 ${if (preset.swipeDirection == SwipeDirection.UP) "위로" else "아래로"} 밀어 올립니다"
+                                    ActionType.TAP -> "${preset.label} — 좌표를 탭합니다"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+
                 // 1. 버튼 선택 + 자동 인식
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -301,6 +384,26 @@ fun MacroEditDialog(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        DeliveryApps.all.forEach { app ->
+                            FilterChip(
+                                selected = (targetPackage == app.packageName),
+                                onClick = {
+                                    if (targetPackage == app.packageName) {
+                                        targetPackage = null
+                                        targetLabel = null
+                                    } else {
+                                        targetPackage = app.packageName
+                                        targetLabel = app.label
+                                    }
+                                },
+                                label = { Text(app.label) }
+                            )
+                        }
+                    }
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -349,6 +452,7 @@ fun MacroEditDialog(
                             FilterChip(
                                 selected = (actionType == at),
                                 onClick = {
+                                    if (actionType != at) presetName = null
                                     actionType = at
                                     if (at == ActionType.SWIPE && durationMs < 120f) {
                                         durationMs = 300f
@@ -404,6 +508,13 @@ fun MacroEditDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        if (parsedKeywords.isEmpty()) {
+                            Text(
+                                text = "찾을 글자를 하나 이상 골라 주세요. 비어 있으면 좌표만 누를 수 없습니다.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -482,7 +593,8 @@ fun MacroEditDialog(
                         durationMs = if (actionType == ActionType.SWIPE) durationMs.toInt().coerceAtLeast(120) else 60,
                         enabled = initialBinding?.enabled ?: true,
                         keywords = if (actionType == ActionType.AUTO_TEXT) parsedKeywords else emptyList(),
-                        fallbackToCoordinate = if (actionType == ActionType.AUTO_TEXT) fallbackToCoordinate else true
+                        fallbackToCoordinate = if (actionType == ActionType.AUTO_TEXT) fallbackToCoordinate else true,
+                        preset = presetName
                     )
 
                     val duplicate = existingBindings.firstOrNull {

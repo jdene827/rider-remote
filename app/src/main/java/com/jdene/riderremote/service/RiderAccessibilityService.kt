@@ -73,7 +73,7 @@ class RiderAccessibilityService : AccessibilityService() {
 
         if (!isFromRemote(event)) return false
         if (!this::store.isInitialized || !store.enabled) return false
-        if (!store.hasBindingFor(event.keyCode)) return false
+        if (!store.hasBindingFor(event.keyCode, foregroundPackage())) return false
 
         val button = TriggerButton.of(event.keyCode)
 

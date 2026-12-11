@@ -78,7 +78,9 @@ data class MacroBinding(
     val durationMs: Int = 60,
     val enabled: Boolean = true,
     val keywords: List<String> = emptyList(),
-    val fallbackToCoordinate: Boolean = true
+    val fallbackToCoordinate: Boolean = true,
+    /** 배달 동작 프리셋(수락·거절·배차받기 등)으로 만든 매크로면 그 이름 */
+    val preset: String? = null
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -96,6 +98,7 @@ data class MacroBinding(
         put("enabled", enabled)
         put("keywords", JSONArray(keywords))
         put("fallbackToCoordinate", fallbackToCoordinate)
+        put("preset", preset ?: JSONObject.NULL)
     }
 
     companion object {
@@ -142,7 +145,9 @@ data class MacroBinding(
                 durationMs = json.optInt("durationMs", 60),
                 enabled = json.optBoolean("enabled", true),
                 keywords = keywords,
-                fallbackToCoordinate = json.optBoolean("fallbackToCoordinate", true)
+                fallbackToCoordinate = json.optBoolean("fallbackToCoordinate", true),
+                preset = json.optString("preset")
+                    .takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }

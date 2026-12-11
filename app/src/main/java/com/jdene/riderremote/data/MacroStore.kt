@@ -59,9 +59,16 @@ class MacroStore(context: Context) {
         saveBindings(bindings().filterNot { it.id == id })
     }
 
-    /** 해당 키코드로 켜져 있는 매크로가 하나 이상 있는지 확인합니다. */
-    fun hasBindingFor(keyCode: Int): Boolean =
-        bindings().any { it.enabled && it.button.keyCode == keyCode }
+    /**
+     * 해당 키코드로 지금 화면 앞의 앱(또는 모든 앱)에서 실행될 매크로가 있는지 확인합니다.
+     * 없으면 리모콘 키를 소비하지 않고 그대로 통과시킵니다.
+     */
+    fun hasBindingFor(keyCode: Int, foregroundPackage: String?): Boolean =
+        bindings().any {
+            it.enabled &&
+                it.button.keyCode == keyCode &&
+                (it.targetPackage == null || it.targetPackage == foregroundPackage)
+        }
 
     /**
      * 지금 눌린 키코드·누른 방식·화면 앞의 앱에 맞는 매크로를 찾습니다.

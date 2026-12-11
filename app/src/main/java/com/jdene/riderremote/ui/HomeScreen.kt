@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.DeliveryApps
+import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.ScreenPoint
 
@@ -182,7 +184,12 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
             } else {
-                bindings.forEach { binding ->
+                Text(
+                    text = "배달앱별로 묶어서 보여 줍니다. 배민커넥트·쿠팡이츠 매크로는 그 앱이 화면 앞에 있을 때만 동작합니다.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                bindings.sortedBy { DeliveryApps.orderOf(it.targetPackage) }.forEach { binding ->
                     MacroRow(
                         binding = binding,
                         onEdit = { onEditMacro(binding) },
@@ -194,6 +201,11 @@ fun HomeScreen(
 
             Text(
                 text = "배달앱 화면은 캡처가 막혀 있어, 화면을 찍는 대신 조준점을 직접 끌어다 놓는 방식입니다.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+            Text(
+                text = "매크로 추가 화면 위쪽 '배달 동작 프리셋'에서 수락·거절·배차받기·정보올리기·정보내리기·이전배달확인을 고르면 설정이 한 번에 채워집니다.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
@@ -259,12 +271,31 @@ private fun MacroRow(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${binding.button.label} · ${binding.pressType.label} → ${binding.actionType.label}" +
+                            if (binding.actionType == ActionType.SWIPE) " (${binding.durationMs}ms)" else "",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    val presetLabel = DeliveryPreset.labelOf(binding.preset)
+                    if (presetLabel != null) {
+                        Text(
+                            text = "프리셋: $presetLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 Text(
-                    text = "${binding.button.label} · ${binding.pressType.label} → ${binding.actionType.label}" +
-                        if (binding.actionType == ActionType.SWIPE) " (${binding.durationMs}ms)" else "",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                    text = binding.targetLabel ?: "모든 앱",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = when (binding.targetPackage) {
+                        DeliveryApps.BAEMIN.packageName -> Color(0xFF2AC1BC)
+                        DeliveryApps.COUPANG.packageName -> Color(0xFFE5322B)
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                 )
             }
             val detailText = when (binding.actionType) {
@@ -278,7 +309,7 @@ private fun MacroRow(
                 }
             }
             Text(
-                text = "대상: ${binding.targetLabel ?: "모든 앱"} · $detailText",
+                text = detailText,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
