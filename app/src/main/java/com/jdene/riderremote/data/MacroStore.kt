@@ -32,6 +32,25 @@ class MacroStore(context: Context) {
         get() = readPoint(KEY_DRAFT_END_X, KEY_DRAFT_END_Y)
         set(value) = writePoint(KEY_DRAFT_END_X, KEY_DRAFT_END_Y, value)
 
+    /**
+     * 조준점 저장 횟수와 마지막 저장이 찍은 범위.
+     *
+     * 배달앱 화면에 갔다 오는 사이 앱이 다시 만들어지면 편집 화면의 메모리 상태가 날아가므로,
+     * 저장된 찍기 결과를 잃지 않도록 번호를 남겨 두고 앱이 돌아올 때 편집 화면에 다시 채웁니다.
+     */
+    val aimSeq: Int
+        get() = prefs.getInt(KEY_AIM_SEQ, 0)
+
+    val aimSlotName: String
+        get() = prefs.getString(KEY_AIM_SLOT, AimSlot.BOTH.name) ?: AimSlot.BOTH.name
+
+    fun recordAimCapture(slot: AimSlot) {
+        prefs.edit()
+            .putInt(KEY_AIM_SEQ, aimSeq + 1)
+            .putString(KEY_AIM_SLOT, slot.name)
+            .apply()
+    }
+
     fun bindings(): List<MacroBinding> {
         val raw = prefs.getString(KEY_BINDINGS, null) ?: return emptyList()
         return runCatching {
@@ -57,6 +76,37 @@ class MacroStore(context: Context) {
 
     fun remove(id: String) {
         saveBindings(bindings().filterNot { it.id == id })
+    }
+
+    /**
+     * 0.2.0까지 쓰던 스와이프 기본 좌표(72% ↔ 30%)로 저장된 정보올리기·정보내리기 매크로를
+     * 0.2.1 기본값(하단 시트 손잡이 86% ↔ 36%)으로 한 번만 바꿉니다.
+     * 사용자가 직접 맞춰 둔 좌표는 건드리지 않습니다(옛 기본값과 같을 때만 바꿉니다).
+     *
+     * @return 실제로 바뀐 매크로가 있었는지
+     */
+    fun migratePresetSwipeDefaults(width: Float, height: Float): Boolean {
+        if (prefs.getInt(KEY_SWIPE_DEFAULT_VERSION, 1) >= SWIPE_DEFAULT_VERSION) return false
+
+        var changed = false
+        val updated = bindings().map { binding ->
+            val preset = DeliveryPreset.fromName(binding.preset)
+            if (preset == null || !DeliveryPreset.looksLikeLegacySwipe(binding, height)) {
+                binding
+            } else {
+                val defaults = preset.defaultSwipePoints(width, height)
+                if (defaults == null) {
+                    binding
+                } else {
+                    changed = true
+                    binding.copy(start = defaults.first, end = defaults.second)
+                }
+            }
+        }
+
+        if (changed) saveBindings(updated)
+        prefs.edit().putInt(KEY_SWIPE_DEFAULT_VERSION, SWIPE_DEFAULT_VERSION).apply()
+        return changed
     }
 
     /**
@@ -106,5 +156,11 @@ class MacroStore(context: Context) {
         const val KEY_DRAFT_START_Y = "draft_start_y"
         const val KEY_DRAFT_END_X = "draft_end_x"
         const val KEY_DRAFT_END_Y = "draft_end_y"
+        const val KEY_SWIPE_DEFAULT_VERSION = "swipe_default_version"
+        const val KEY_AIM_SEQ = "aim_seq"
+        const val KEY_AIM_SLOT = "aim_slot"
+
+        /** 2 = 하단 시트 손잡이 기준 기본 좌표 */
+        const val SWIPE_DEFAULT_VERSION = 2
     }
 }

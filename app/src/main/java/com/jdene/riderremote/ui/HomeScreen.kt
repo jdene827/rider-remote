@@ -200,12 +200,12 @@ fun HomeScreen(
             }
 
             Text(
-                text = "배달앱 화면은 캡처가 막혀 있어, 화면을 찍는 대신 조준점을 직접 끌어다 놓는 방식입니다.",
+                text = "조준점을 띄운 채 배달앱으로 넘어가 원을 끌어다 놓으면 그 자리에 탭·스와이프합니다. 원 위에 지금 좌표가 숫자로 보입니다.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )
             Text(
-                text = "매크로 추가 화면 위쪽 '배달 동작 프리셋'에서 수락·거절·배차받기·정보올리기·정보내리기·이전배달확인을 고르면 설정이 한 번에 채워집니다.",
+                text = "매크로 추가 화면 위쪽 '배달 동작 프리셋'에서 수락·거절·배차받기·정보올리기·정보내리기·이전배달확인을 고르면 설정이 한 번에 채워집니다. 좌표는 편집 화면에서 X/Y 숫자로 직접 넣거나, ±10 버튼으로 맞출 수 있습니다.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
             )

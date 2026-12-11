@@ -53,9 +53,12 @@
 
 ## 4. 조준점 오버레이 (`service/AimOverlayService.kt`)
 
-- `TYPE_APPLICATION_OVERLAY` 창 2개(시작·끝) + "저장하고 닫기" 칩.
-- 각 원은 72dp, 끌어다 놓으면 위치가 바뀌고 손을 떼는 순간 `MacroStore.draftStart`/`draftEnd`에 저장.
-- 오버레이가 떠 있는 동안 배달앱은 그대로 조작 가능해야 합니다(포커스 없는 창).
+- `TYPE_APPLICATION_OVERLAY` 창(시작·끝) + 안내 칩 + 버튼 줄(저장/저장 안 함).
+- `EXTRA_SLOT`(`AimSlot.START`/`END`/`BOTH`)로 이번에 찍을 범위를 정합니다. `START`면 시작 원만, `END`면 끝 원만 띄웁니다.
+- 각 원은 88dp, 끌어다 놓으면 위치가 바뀌고 손을 떼는 순간 그 좌표를 원 안에 숫자로 보여 줍니다.
+- 저장하면 `MacroStore.draftStart`/`draftEnd`에 남기고, `AimBus`로 열려 있는 편집 화면에 바로 넘깁니다. `MacroStore.recordAimCapture(slot)`로 저장 번호를 올려 두고, 앱이 다시 만들어졌으면 `MainActivity.replayAimCaptureIfNeeded()`가 돌아올 때 한 번 더 채워 줍니다.
+- 좌표는 화면 전체 크기(`DisplayGeometry.sizeOf`, `maximumWindowMetrics`) 기준입니다. 창 좌표와 화면 좌표가 어긋나는 기기는 붙인 뒤 `getLocationOnScreen`으로 차이를 보정합니다.
+- 오버레이가 떠 있는 동안 배달앱은 그대로 조작 가능해야 합니다(포커스 없는 창, 안내 칩은 터치 통과).
 - 닫으면 저장된 좌표가 홈 화면에 표시됩니다.
 
 ## 5. 홈 화면 (`MainActivity.kt`, `ui/HomeScreen.kt`)
@@ -74,7 +77,10 @@
 - **인식 결과 표시**: `인식됨: <버튼 이름> (KEYCODE_...)`, `기기: <deviceName> · 외부 리모콘` 또는 `기기: <deviceName> · 폰 내장 버튼`. 외부 기기가 아니면 "폰 본체 버튼은 리모콘으로 쓰이지 않습니다" 안내.
 - 다이얼로그가 닫히거나 저장될 때 `KeyLearn.stop()`.
 - **동작 종류에 `화면 버튼 자동`(AUTO_TEXT)** 선택지: 찾을 글자 칩 `수락`·`거절`·`모두 수락`·`모두 거절` + 직접 입력(쉼표 구분 여러 개). AUTO_TEXT일 때만 `못 찾으면 저장된 좌표를 누르기` 체크박스(기본 켜짐).
-- `저장`은 `startPoint`/`endPoint`, `keywords`, `fallbackToCoordinate`를 `MacroBinding`에 담아 넘깁니다.
+- `저장`은 `start`/`end`, `keywords`, `fallbackToCoordinate`를 `MacroBinding`에 담아 넘깁니다.
+- **좌표 영역(모든 동작 공통)**: 조준점으로 찍기 버튼, X/Y 숫자 입력(`CoordinateField`), ±10 미세 조정(`NudgeButton`). 스와이프는 시작점·끝점을 따로 찍거나(`시작점만`/`끝점만`) 한 번에 둘 다 찍습니다(`조준점 두 개로 시작·끝 한 번에 찍기`).
+- **프리셋이 좌표를 덮어쓰지 않음**: 사용자가 좌표를 손댔거나(`coordsTouched`) 기존 매크로를 편집 중이면, 프리셋을 골라도 좌표는 유지하고 방향만 맞춥니다(`alignToDirection`). `프리셋 기본 좌표로 되돌리기` 버튼으로 언제든 기본값을 다시 넣을 수 있습니다.
+- 편집 상태는 `rememberSaveable`로 저장해, 배달앱에 갔다 와 앱이 다시 만들어져도 입력값이 남습니다. `MainActivity`도 편집 중이던 매크로 id를 `onSaveInstanceState`에 남겨 다이얼로그를 되살립니다.
 
 ## 7. 텍스트 버튼 자동 클릭 (`service/TextButtonClicker.kt`)
 

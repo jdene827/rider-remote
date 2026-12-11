@@ -6,24 +6,64 @@ enum class SwipeDirection { UP, DOWN }
 /**
  * 배달 현장에서 손이 많이 가는 동작 6가지.
  * 매크로 편집 화면 위쪽 프리셋 칩을 누르면 동작 종류·찾는 글자·스와이프 방향이 한 번에 채워집니다.
+ *
+ * 스와이프 프리셋에는 기본 좌표도 함께 들어 있습니다.
+ * 배달앱은 지도가 화면 위쪽을 차지하고 있어서, 스와이프가 지도 위를 지나가면 지도가 같이 움직입니다.
+ * 그래서 시작점을 화면 아래쪽 정보 시트의 손잡이(y 86%)에 두고, 끝점만 위로 올려
+ * 시트 안에서만 손가락이 움직이게 잡았습니다. (화면 비율 값)
  */
 enum class DeliveryPreset(
     val label: String,
     val actionType: ActionType,
     val keywords: List<String> = emptyList(),
-    val swipeDirection: SwipeDirection? = null
+    val swipeDirection: SwipeDirection? = null,
+    val swipeFromY: Float = 0f,
+    val swipeToY: Float = 0f
 ) {
     ACCEPT("수락", ActionType.AUTO_TEXT, listOf("수락", "모두수락", "모두 수락", "배차수락")),
     REJECT("거절", ActionType.AUTO_TEXT, listOf("거절", "모두거절", "모두 거절")),
     TAKE_ORDER("배차받기", ActionType.AUTO_TEXT, listOf("배차받기", "배차 받기", "배차")),
-    INFO_UP("정보올리기", ActionType.SWIPE, swipeDirection = SwipeDirection.UP),
-    INFO_DOWN("정보내리기", ActionType.SWIPE, swipeDirection = SwipeDirection.DOWN),
+    INFO_UP(
+        "정보올리기",
+        ActionType.SWIPE,
+        swipeDirection = SwipeDirection.UP,
+        swipeFromY = 0.86f,
+        swipeToY = 0.36f
+    ),
+    INFO_DOWN(
+        "정보내리기",
+        ActionType.SWIPE,
+        swipeDirection = SwipeDirection.DOWN,
+        swipeFromY = 0.36f,
+        swipeToY = 0.86f
+    ),
     PREV_DELIVERY("이전배달확인", ActionType.AUTO_TEXT, listOf("이전배달", "이전 배달", "배달내역", "완료"));
+
+    /** 스와이프 프리셋의 기본 시작·끝 좌표. 스와이프가 아니면 null */
+    fun defaultSwipePoints(width: Float, height: Float): Pair<ScreenPoint, ScreenPoint>? {
+        if (actionType != ActionType.SWIPE) return null
+        val centerX = width / 2f
+        val fromY = if (swipeFromY > 0f) height * swipeFromY else height * 0.86f
+        val toY = if (swipeToY > 0f) height * swipeToY else height * 0.36f
+        return ScreenPoint(centerX, fromY) to ScreenPoint(centerX, toY)
+    }
 
     companion object {
         fun fromName(name: String?): DeliveryPreset? = entries.firstOrNull { it.name == name }
 
         fun labelOf(name: String?): String? = fromName(name)?.label
+
+        /** 0.2.0까지 쓰던 스와이프 기본값(72% ↔ 30%)인지. 0.2.1에서 새 기본값으로 바꿀 때 씁니다. */
+        fun looksLikeLegacySwipe(binding: MacroBinding, height: Float): Boolean {
+            val preset = fromName(binding.preset) ?: return false
+            if (preset.actionType != ActionType.SWIPE) return false
+            if (height <= 0f) return false
+            val startRatio = binding.start.y / height
+            val endRatio = binding.end.y / height
+            val matchesUp = kotlin.math.abs(startRatio - 0.72f) < 0.06f && kotlin.math.abs(endRatio - 0.30f) < 0.06f
+            val matchesDown = kotlin.math.abs(startRatio - 0.30f) < 0.06f && kotlin.math.abs(endRatio - 0.72f) < 0.06f
+            return matchesUp || matchesDown
+        }
     }
 }
 

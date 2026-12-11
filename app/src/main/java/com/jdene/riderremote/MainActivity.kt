@@ -15,6 +15,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.AimBus
+import com.jdene.riderremote.data.AimCapture
+import com.jdene.riderremote.data.AimSlot
+import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
@@ -46,9 +50,20 @@ class MainActivity : ComponentActivity() {
     private val showAddEditDialog = mutableStateOf(false)
     private val showRemoteDeviceDialog = mutableStateOf(false)
 
+    /** 앱이 기억하는 마지막 조준점 저장 횟수 (이미 편집 화면에 적용한 것인지 판단) */
+    private var consumedAimSeq = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = MacroStore(this)
+        consumedAimSeq = store.aimSeq
+
+        // 배달앱 화면에 가서 좌표를 찍고 돌아올 때 앱이 다시 만들어져도 편집 중이던 매크로를 되살립니다.
+        if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_SHOW_EDIT, false)) {
+            val editingId = savedInstanceState.getString(STATE_EDITING_ID)
+            editingMacro.value = editingId?.let { id -> store.bindings().firstOrNull { it.id == id } }
+            showAddEditDialog.value = true
+        }
 
         setContent {
             RiderTheme {
@@ -66,7 +81,7 @@ class MainActivity : ComponentActivity() {
                         draftEnd = draftEnd.value,
                         onOpenAccessibility = ::openAccessibilitySettings,
                         onOpenOverlayPermission = ::openOverlaySettings,
-                        onShowAim = ::startAimOverlay,
+                        onShowAim = { startAimOverlay(AimSlot.BOTH) },
                         onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
                         onAddNewMacro = {
                             editingMacro.value = null
@@ -99,9 +114,13 @@ class MainActivity : ComponentActivity() {
                             draftStart = draftStart.value,
                             draftEnd = draftEnd.value,
                             existingBindings = bindings.value,
+                            onPickAim = { start, end, slot ->
+                                startAimOverlay(slot = slot, seedStart = start, seedEnd = end)
+                            },
                             onDismiss = {
                                 KeyLearn.stop()
                                 showAddEditDialog.value = false
+                                editingMacro.value = null
                             },
                             onSave = ::handleSaveMacro
                         )
@@ -114,6 +133,31 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshState()
+        replayAimCaptureIfNeeded()
+    }
+
+    /**
+     * 조준점을 찍고 돌아왔는데 앱이 다시 만들어져 편집 화면이 옛 좌표를 들고 있으면,
+     * 기억해 둔 찍기 결과를 다시 채워 줍니다.
+     */
+    private fun replayAimCaptureIfNeeded() {
+        if (store.aimSeq <= consumedAimSeq) return
+        consumedAimSeq = store.aimSeq
+        if (!showAddEditDialog.value) return
+        val slot = runCatching { AimSlot.valueOf(store.aimSlotName) }.getOrDefault(AimSlot.BOTH)
+        AimBus.publish(
+            AimCapture(
+                slot = slot,
+                start = if (slot != AimSlot.END) store.draftStart else null,
+                end = if (slot != AimSlot.START) store.draftEnd else null
+            )
+        )
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_SHOW_EDIT, showAddEditDialog.value)
+        outState.putString(STATE_EDITING_ID, editingMacro.value?.id)
     }
 
     override fun onDestroy() {
@@ -150,6 +194,11 @@ class MainActivity : ComponentActivity() {
         overlayAllowed.value = Settings.canDrawOverlays(this)
         remoteEnabled.value = store.enabled
         remoteDeviceName.value = store.remoteDeviceName
+
+        // 0.2.0까지 쓰던 스와이프 기본 좌표가 남아 있으면 이번에 한 번만 새 기본값으로 바꿉니다.
+        val (width, height) = DisplayGeometry.sizeOf(this)
+        store.migratePresetSwipeDefaults(width, height)
+
         bindings.value = store.bindings()
         draftStart.value = store.draftStart
         draftEnd.value = store.draftEnd
@@ -167,13 +216,33 @@ class MainActivity : ComponentActivity() {
         startActivity(intent)
     }
 
-    private fun startAimOverlay() {
+    /**
+     * 조준점 오버레이를 띄웁니다.
+     *
+     * 편집 화면에서 부를 때는 지금 칸에 있는 좌표를 씨앗으로 넘겨, 조준점이 그 위치에서 시작하게 합니다.
+     * (씨앗이 없으면 [MacroStore]에 저장된 마지막 좌표를 씁니다)
+     */
+    private fun startAimOverlay(
+        slot: AimSlot,
+        seedStart: ScreenPoint? = null,
+        seedEnd: ScreenPoint? = null
+    ) {
         if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "화면 위 오버레이 권한을 먼저 켜 주세요", Toast.LENGTH_SHORT).show()
             openOverlaySettings()
             return
         }
+        if (seedStart != null) store.draftStart = seedStart
+        if (seedEnd != null) store.draftEnd = seedEnd
+
         val intent = Intent(this, AimOverlayService::class.java)
+            .putExtra(AimOverlayService.EXTRA_SLOT, slot.name)
         startService(intent)
+        Toast.makeText(
+            this,
+            "배달앱 화면으로 넘어가 조준점을 끌어다 놓고 '저장'을 누르세요",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun quickAddMacro() {
@@ -230,8 +299,7 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
-    private fun testMacro(binding: MacroBinding) {
-        if (!isAccessibilityServiceEnabled()) {
+    private fun testMacro(binding: MacroBinding) {        if (!isAccessibilityServiceEnabled()) {
             Toast.makeText(this, "접근성 서비스를 먼저 켜 주세요", Toast.LENGTH_SHORT).show()
             return
         }
@@ -252,6 +320,11 @@ class MainActivity : ComponentActivity() {
         store.remove(id)
         refreshState()
         Toast.makeText(this, "매크로를 삭제했습니다", Toast.LENGTH_SHORT).show()
+    }
+
+    private companion object {
+        const val STATE_SHOW_EDIT = "show_edit_dialog"
+        const val STATE_EDITING_ID = "editing_macro_id"
     }
 
     /** 접근성 서비스가 켜져 있는지 확인 */
