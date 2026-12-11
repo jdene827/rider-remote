@@ -19,7 +19,7 @@
   - `TriggerButton.of(keyCode: Int)`: 프리셋이면 그 프리셋, 아니면 `KeyEvent.keyCodeToString(keyCode)`(예: `KEYCODE_BUTTON_1`)를 라벨로 한 새 인스턴스.
   - `fromKeyCode(keyCode): TriggerButton?`, `labelFor(keyCode): String`, `keyCodeName(keyCode): String`, `fromLegacyName(name): TriggerButton?`(예전 저장값 `MEDIA_PLAY`·`MEDIA_NEXT`·`MEDIA_PREVIOUS`·`VOLUME_UP`·`VOLUME_DOWN` 변환) 제공.
 - `PressType`: 한 번, 두 번, 길게.
-- `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`.
+- `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`, `BACK("뒤로가기")`.
 - `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 네 개를 추가.
   - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개(`"수락,배차수락"`).
   - `fallbackToCoordinate: Boolean = true` — 글자를 못 찾았을 때 저장 좌표를 탭할지.
@@ -55,6 +55,7 @@
   - `launchPackage`가 비었거나, 런처 인텐트가 null(미설치·실행 화면 없음)이거나, `startActivity`가 예외를 던지면 **크래시 없이** `Toast`로 안내하고 `false` 반환. 리모콘 키 처리 경로라 예외를 밖으로 던지지 않는다.
   - 리모콘 키·`지금 실행` 시험 버튼 모두 `RiderAccessibilityService` → `GestureRunner.run` → `AppLauncher` 한 길로 실행된다.
   - `AndroidManifest.xml`의 `<queries>`에 `LAUNCHER` 인텐트 + 실행 앱 5개 패키지를 직접 적어 둡니다. Android 11+ 앱 조회 제한 때문에 `getLaunchIntentForPackage`가 null이 되지 않게 하려는 것이고, `QUERY_ALL_PACKAGES`나 새 권한은 추가하지 않습니다.
+- `BACK`: 제스처가 아니라 `service.performGlobalAction(GLOBAL_ACTION_BACK)`. 좌표를 쓰지 않고 어느 앱에서든 그 앱의 '뒤로'와 같게 동작합니다.
 - 좌표는 화면 픽셀 기준. 회전이 바뀌면 좌표가 어긋날 수 있다는 점을 UI에 안내.
 
 ## 4. 조준점 오버레이 (`service/AimOverlayService.kt`)
@@ -92,6 +93,26 @@
 - **좌표 영역(모든 동작 공통)**: 조준점으로 찍기 버튼, X/Y 숫자 입력(`CoordinateField`), ±10 미세 조정(`NudgeButton`). 스와이프는 시작점·끝점을 따로 찍거나(`시작점만`/`끝점만`) 한 번에 둘 다 찍습니다(`조준점 두 개로 시작·끝 한 번에 찍기`).
 - **프리셋이 좌표를 덮어쓰지 않음**: 사용자가 좌표를 손댔거나(`coordsTouched`) 기존 매크로를 편집 중이면, 프리셋을 골라도 좌표는 유지하고 방향만 맞춥니다(`alignToDirection`). `프리셋 기본 좌표로 되돌리기` 버튼으로 언제든 기본값을 다시 넣을 수 있습니다.
 - 편집 상태는 `rememberSaveable`로 저장해, 배달앱에 갔다 와 앱이 다시 만들어져도 입력값이 남습니다. `MainActivity`도 편집 중이던 매크로 id를 `onSaveInstanceState`에 남겨 다이얼로그를 되살립니다.
+
+## 6-1. 배달 동작 프리셋 (`data/DeliveryPresets.kt`)
+
+- `DeliveryPreset` enum: `label`, `actionType`, `keywords`, `swipeDirection`, `swipeFromY`/`swipeToY`(스와이프 기본 좌표, 화면 비율). 편집 화면 맨 위 칩이 이 목록을 그대로 그립니다.
+- 목록(enum 선언 순서 = 칩 순서):
+
+| 프리셋 | enum | 동작·찾는 글자 |
+|---|---|---|
+| 수락 | `ACCEPT` | AUTO_TEXT `수락, 모두수락, 모두 수락, 배차수락` |
+| 거절 | `REJECT` | AUTO_TEXT `거절, 모두거절, 모두 거절` |
+| 배차받기 | `TAKE_ORDER` | AUTO_TEXT `배차받기, 배차 받기, 배차` |
+| 배달완료 (0.2.4) | `COMPLETE` | AUTO_TEXT `배달완료, 배달 완료, 전달완료, 전달 완료, 완료` |
+| 정보올리기 | `INFO_UP` | SWIPE 위로(y 86% → 36%) |
+| 정보내리기 | `INFO_DOWN` | SWIPE 아래로(y 36% → 86%) |
+| 이전배달확인 | `PREV_DELIVERY` | AUTO_TEXT `이전배달, 이전 배달, 배달내역, 이전내역, 내역, 배달기록, 히스토리, history` |
+| 뒤로가기 | `BACK` | BACK(`GLOBAL_ACTION_BACK`) |
+
+- AUTO_TEXT 프리셋을 고르면 `keywordsText`가 그 키워드로 채워지고 `fallbackToCoordinate`가 켜집니다.
+- **키워드가 겹치지 않게 유지합니다.** `완료`는 0.2.4에서 `이전배달확인`에서 빼 `배달완료`만 씁니다(배달완료를 누를 때 이전 내역이 열리지 않도록).
+- 저장된 매크로의 `preset` 이름을 읽어 홈 카드에 `프리셋: 배달완료`처럼 보여 줍니다(`DeliveryPreset.labelOf`).
 
 ## 7. 텍스트 버튼 자동 클릭 (`service/TextButtonClicker.kt`)
 
