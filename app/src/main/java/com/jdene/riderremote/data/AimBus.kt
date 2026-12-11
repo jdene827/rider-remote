@@ -25,7 +25,7 @@ data class AimCapture(
 object AimBus {
 
     /** 편집 화면이 아직 받아 가지 않은 조준점 결과 */
-    var pending: AimCapture? by mutableStateOf(null)
+    var pending: AimCapture? by mutableStateOf<AimCapture?>(null)
         private set
 
     fun publish(capture: AimCapture) {
