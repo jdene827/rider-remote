@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overlay_marker_start">Start</string>
+    <string name="overlay_marker_end">End</string>
+    <string name="overlay_hint_start">Drag the start marker onto the control handle</string>
+    <string name="overlay_hint_end">Drag the end marker to position</string>
+    <string name="overlay_hint_both">Drag start to handle, end to top</string>
+    <string name="overlay_save_start">Save Start &amp; Close</string>
+    <string name="overlay_save_end">Save End &amp; Close</string>
+    <string name="overlay_save_both">Save Start/End &amp; Close</string>
+    <string name="overlay_dismiss">Discard</string>
+    <string name="overlay_saved_both_format">Saved — Start (%1$d, %2$d) · End (%3$d, %4$d)</string>
+    <string name="overlay_saved_start_format">Saved — Start (%1$d, %2$d)</string>
+    <string name="overlay_saved_end_format">Saved — End (%1$d, %2$d)</string>
+    <string name="overlay_saved_none">No coordinates to save</string>
+</resources>
