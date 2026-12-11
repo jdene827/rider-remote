@@ -19,6 +19,7 @@ import android.widget.Toast
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
+import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.ScreenPoint
@@ -89,8 +90,9 @@ class AimOverlayService : Service() {
 
         val savedStart = store.draftStart
         val savedEnd = store.draftEnd
-        val defaultStart = ScreenPoint(screenWidth / 2f, screenHeight * 0.86f)
-        val defaultEnd = ScreenPoint(screenWidth / 2f, screenHeight * 0.36f)
+        // 0.2.6: 조준점도 프리셋과 같은 세로 중앙선(84% ↔ 38%)에서 시작합니다.
+        val defaultStart = ScreenPoint(screenWidth / 2f, screenHeight * DeliveryPreset.SHEET_HANDLE_Y)
+        val defaultEnd = ScreenPoint(screenWidth / 2f, screenHeight * DeliveryPreset.SHEET_TOP_Y)
 
         if (slot != AimSlot.END) {
             val initial = savedStart ?: defaultStart

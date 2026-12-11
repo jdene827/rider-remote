@@ -23,6 +23,17 @@ class MacroStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_REMOTE_NAME, value).apply()
 
     /**
+     * 0.2.5: 리모콘 키를 어디까지 받을지.
+     *
+     * 0.2.4까지는 외부 입력 장치(isExternal)로 확인된 키만 받아서, 갤럭시에서 리모콘 신호가
+     * 기기 정보 없이(가상·미디어 키로) 들어오면 매크로가 안 먹었습니다. 기본값은 그런 키까지
+     * 받는 [KeyFilterMode.INCLUDE_VIRTUAL]입니다.
+     */
+    var keyFilterMode: KeyFilterMode
+        get() = KeyFilterMode.fromStorage(prefs.getString(KEY_KEY_FILTER_MODE, null))
+        set(value) = prefs.edit().putString(KEY_KEY_FILTER_MODE, value.storageValue).apply()
+
+    /**
      * 0.2.4: 매크로가 실행될 때 눌리는 위치·스와이프 경로를 화면에 잠깐 보여 줄지.
      * 기본값은 켜짐이고, 홈 화면 설정 타일에서 끌 수 있습니다.
      */
@@ -87,29 +98,32 @@ class MacroStore(context: Context) {
     }
 
     /**
-     * 0.2.0까지 쓰던 스와이프 기본 좌표(72% ↔ 30%)로 저장된 정보올리기·정보내리기 매크로를
-     * 0.2.1 기본값(하단 시트 손잡이 86% ↔ 36%)으로 한 번만 바꿉니다.
-     * 사용자가 직접 맞춰 둔 좌표는 건드리지 않습니다(옛 기본값과 같을 때만 바꿉니다).
+     * 정보올리기·정보내리기 프리셋 매크로의 저장 좌표를 한 번만 정리합니다.
+     *
+     *  - 0.2.0까지의 기본값(72% ↔ 30%)으로 저장된 것 → 새 기본값으로
+     *  - 0.2.1~0.2.5에서 X가 어긋나 **대각선**이 되었거나 방향이 반대로 꼬인 것 → 화면 수직 중앙선 기본값으로
+     *    (0.2.5는 저장 좌표가 있으면 프리셋을 골라도 X를 그대로 둬서, 시작 1275,269 → 끝 720,1560 같은
+     *     대각선 스와이프가 만들어졌습니다)
+     *
+     * 사용자가 직접 맞춘 **세로** 스와이프(예: 시트가 낮은 기기에서 80% → 45%)는 건드리지 않습니다.
      *
      * @return 실제로 바뀐 매크로가 있었는지
      */
-    fun migratePresetSwipeDefaults(width: Float, height: Float): Boolean {
+    fun migrateSwipePresetDefaults(width: Float, height: Float): Boolean {
         if (prefs.getInt(KEY_SWIPE_DEFAULT_VERSION, 1) >= SWIPE_DEFAULT_VERSION) return false
 
         var changed = false
         val updated = bindings().map { binding ->
             val preset = DeliveryPreset.fromName(binding.preset)
-            if (preset == null || !DeliveryPreset.looksLikeLegacySwipe(binding, height)) {
-                binding
-            } else {
-                val defaults = preset.defaultSwipePoints(width, height)
-                if (defaults == null) {
-                    binding
-                } else {
-                    changed = true
-                    binding.copy(start = defaults.first, end = defaults.second)
-                }
-            }
+            if (preset == null || preset.actionType != ActionType.SWIPE) return@map binding
+
+            val legacy = DeliveryPreset.looksLikeLegacySwipe(binding, height)
+            val offVertical = DeliveryPreset.looksOffVerticalSwipe(binding, width)
+            if (!legacy && !offVertical) return@map binding
+
+            val defaults = preset.defaultSwipePoints(width, height) ?: return@map binding
+            changed = true
+            binding.copy(start = defaults.first, end = defaults.second)
         }
 
         if (changed) saveBindings(updated)
@@ -159,6 +173,7 @@ class MacroStore(context: Context) {
         const val PREFS_NAME = "rider_remote"
         const val KEY_ENABLED = "enabled"
         const val KEY_REMOTE_NAME = "remote_device_name"
+        const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"
         const val KEY_BINDINGS = "bindings"
         const val KEY_DRAFT_START_X = "draft_start_x"
@@ -169,7 +184,11 @@ class MacroStore(context: Context) {
         const val KEY_AIM_SEQ = "aim_seq"
         const val KEY_AIM_SLOT = "aim_slot"
 
-        /** 2 = 하단 시트 손잡이 기준 기본 좌표 */
-        const val SWIPE_DEFAULT_VERSION = 2
+        /**
+         * 1 = 0.2.0 기본값(72% ↔ 30%)
+         * 2 = 0.2.1 기본값(86% ↔ 36%)
+         * 3 = 0.2.6 기본값(수직 중앙선 84% ↔ 38%) + 대각선으로 꼬인 좌표 정리
+         */
+        const val SWIPE_DEFAULT_VERSION = 3
     }
 }

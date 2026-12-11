@@ -45,6 +45,11 @@ fun RemoteDeviceDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    text = "목록에 리모콘이 안 보이면 '모든 리모콘'을 고르세요. 0.2.5부터는 가상·미디어 키로 들어오는 리모콘 신호도 받습니다.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
