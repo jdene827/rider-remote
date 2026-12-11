@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.graphics.RectF
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -39,6 +40,14 @@ import kotlin.math.sin
  *  - 띄운 창은 [active] 목록으로 계속 들고 있어, 제거가 한 번 실패해도 다음 기회에 다시 지웁니다.
  *  - 새 시각화가 들어오면 이전 창과 예약된 콜백을 **먼저 전부** 지웁니다(고아 창 방지).
  *  - 모든 추가·제거는 메인 스레드에서만 합니다.
+ *
+ * 0.2.8의 규칙 — 터치 위치와 정확히 맞추기
+ *  - 오버레이 창의 (0,0)은 화면의 (0,0)이 아닐 수 있습니다. 기기(상태바 인셋·컷아웃)에 따라
+ *    창이 화면 위쪽에서 그만큼 내려가 붙고, 그러면 뷰 좌표로 그린 원이 `dispatchGesture`의
+ *    화면 좌표보다 그 높이만큼 아래에 그려집니다(0.2.7 실기기 제보: "시각화 터치위치랑 안맞아").
+ *  - 창은 컷아웃 영역까지 펼치고(`layoutInDisplayCutoutMode`), 그려질 때마다
+ *    `getLocationOnScreen`으로 실제 화면 원점을 읽어 `canvas.translate`로 그 차이를 되돌립니다.
+ *    그래서 원·선·배지가 모두 `dispatchGesture`가 쓰는 화면 좌표와 1px도 어긋나지 않습니다.
  *
  * 0.2.7의 규칙 — 모양 커스텀
  *  - 표시 시간·색·투명도를 [MacroStore]에서 읽어 옵니다(`visual_duration_ms`,
@@ -146,6 +155,16 @@ object ExecutionVisual {
             gravity = Gravity.TOP or Gravity.START
             x = 0
             y = 0
+            // 0.2.8: 상태바·컷아웃 영역까지 창을 펼칩니다. 이걸 지정하지 않으면 기본값이
+            // 컷아웃을 피해 창을 아래로 내려, 시각화가 실제 터치보다 그만큼 아래에 그려집니다.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+            }
         }
 
         windowManager.addView(view, params)
@@ -222,6 +241,11 @@ object ExecutionVisual {
 
         private val density = resources.displayMetrics.density
 
+        /** 이 뷰의 실제 화면 원점(px). 0.2.8부터 그리기 전에 이 값만큼 되돌립니다. */
+        private val screenOrigin = IntArray(2)
+        private var originX = 0f
+        private var originY = 0f
+
         /** 사용자가 고른 색과 투명도 (0.2.7) */
         private val accent: Int = visualStyle.colorArgb
         private val accentSoft: Int = lighten(visualStyle.colorArgb, 0.45f)
@@ -268,11 +292,24 @@ object ExecutionVisual {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val p = progress.coerceIn(0f, 1f)
+
+            // 0.2.8 — 화면 원점 보정.
+            // 오버레이 창은 기기에 따라 화면 (0,0)이 아니라 상태바·컷아웃 높이만큼 아래에서
+            // 시작합니다. 저장 좌표·`dispatchGesture`는 화면 전체 좌표를 쓰므로, 창 원점과의
+            // 차이를 지금 읽어 그만큼 되돌려 그려야 원·선·배지가 실제 터치 지점에 정확히 옵니다.
+            // (그리는 동안 창 위치는 바뀌지 않고, 읽기는 가볍습니다.)
+            getLocationOnScreen(screenOrigin)
+            originX = screenOrigin[0].toFloat()
+            originY = screenOrigin[1].toFloat()
+
+            canvas.save()
+            canvas.translate(-originX, -originY)
             when (val current = shape) {
                 is Shape.Tap -> drawTap(canvas, current, p)
                 is Shape.Swipe -> drawSwipe(canvas, current, p)
                 is Shape.Badge -> drawBadge(canvas, current, p)
             }
+            canvas.restore()
         }
 
         private fun drawTap(canvas: Canvas, tap: Shape.Tap, p: Float) {
@@ -353,8 +390,10 @@ object ExecutionVisual {
             val textWidth = textPaint.measureText(text)
             val pillWidth = textWidth + dp(36f)
             val pillHeight = dp(42f)
-            val left = (width - pillWidth) / 2f
-            val top = dp(54f)
+            // 0.2.8: 화면 기준(창 원점을 더한) 위쪽 가운데. 창이 아래에서 시작해도 화면 밖으로 나가지 않습니다.
+            val centerX = originX + width / 2f
+            val left = centerX - pillWidth / 2f
+            val top = originY + dp(54f)
             val rect = RectF(left, top, left + pillWidth, top + pillHeight)
 
             pillPaint.color = PILL_BACKGROUND
@@ -366,7 +405,7 @@ object ExecutionVisual {
 
             textPaint.alpha = alphaOf(255f * fade)
             val baseline = top + pillHeight / 2f - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(text, width / 2f, baseline, textPaint)
+            canvas.drawText(text, centerX, baseline, textPaint)
         }
 
         private fun drawLabelPill(canvas: Canvas, label: String, centerX: Float, centerY: Float, fade: Float) {
@@ -375,10 +414,13 @@ object ExecutionVisual {
             val padV = dp(5f)
             val halfW = textWidth / 2f + padH
             val halfH = textPaint.textSize / 2f + padV
+            // 0.2.8: 좌우 클램프도 화면 기준(창 원점 + 뷰 폭)으로 계산합니다.
+            val screenLeft = originX + dp(2f)
+            val screenRight = originX + width - dp(2f)
             val rect = RectF(
-                (centerX - halfW).coerceAtLeast(dp(2f)),
+                (centerX - halfW).coerceAtLeast(screenLeft),
                 centerY - halfH,
-                (centerX + halfW).coerceAtMost(width - dp(2f)),
+                (centerX + halfW).coerceAtMost(screenRight),
                 centerY + halfH
             )
 

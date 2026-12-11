@@ -34,6 +34,11 @@ import com.jdene.riderremote.data.ScreenPoint
  *  - "저장하고 닫기" : 좌표를 저장하고 오버레이를 닫습니다.
  *
  * 원 위에 지금 좌표(픽셀)를 같이 보여 줘서, 숫자로 직접 입력하는 값과 눈으로 맞출 수 있습니다.
+ *
+ * 0.2.8: 좌표는 언제나 **화면 전체 좌표**입니다. 오버레이 창이 화면 (0,0)이 아니라
+ * 상태바·컷아웃 높이만큼 아래에서 시작하는 기기가 있어, 창 위치(`params.x/y`)에
+ * `getLocationOnScreen`으로 읽은 창 원점 차이를 더해 저장합니다(드래그를 끝내는 순간 다시 읽음).
+ * 조준점 원의 중심도 뷰 정중앙이라, 원 중심 = 저장되는 좌표입니다.
  */
 class AimOverlayService : Service() {
 
@@ -159,9 +164,14 @@ class AimOverlayService : Service() {
                 }
 
                 MotionEvent.ACTION_UP -> {
+                    // 0.2.8: 손을 뗀 순간 창의 실제 화면 위치를 다시 읽습니다.
+                    // 창이 상태바·컷아웃 경계를 넘나들며 보정값이 달라지는 기기에서도
+                    // 시각화·저장 좌표가 화면 좌표와 정확히 같아집니다.
+                    val location = IntArray(2)
+                    marker.getLocationOnScreen(location)
                     val point = ScreenPoint(
-                        params.x + offsetX + markerSize / 2f,
-                        params.y + offsetY + markerSize / 2f
+                        location[0] + markerSize / 2f,
+                        location[1] + markerSize / 2f
                     )
                     marker.position = point
                     marker.setCoords(point.x.toInt(), point.y.toInt())
@@ -343,10 +353,10 @@ class AimOverlayService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val centerX = width / 2f
-            val top = 34f
-            val bottom = height - 26f
-            val centerY = (top + bottom) / 2f
-            val radius = (bottom - top) / 2f - 2f
+            val centerY = height / 2f
+            // 0.2.8: 원 중심을 뷰 정중앙에 둡니다. 그려지는 원의 중심 = 저장되는 좌표.
+            // 위에는 이름, 아래에는 좌표를 그릴 자리를 비워 둡니다.
+            val radius = height / 2f - 30f
 
             canvas.drawCircle(centerX, centerY, radius, ringPaint)
             canvas.drawLine(centerX - radius, centerY, centerX - 14f, centerY, ringPaint)
