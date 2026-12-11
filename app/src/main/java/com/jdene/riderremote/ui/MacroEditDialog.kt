@@ -253,8 +253,8 @@ fun MacroEditDialog(
         AppPickerDialog(
             onDismiss = { showAppPicker = false },
             onSelectApp = { pkg, label ->
-                targetPackage = pkg
-                targetLabel = label
+                targetPackage = pkg.orEmpty()
+                targetLabel = label.orEmpty()
                 showAppPicker = false
             }
         )
