@@ -60,7 +60,7 @@ fun keyFilterSummaryRes(mode: KeyFilterMode): Int = when (mode) {
 }
 
 fun visualSummary(context: Context, style: VisualStyle): String {
-    val durationText = context.getString(R.string.visual_duration_value, VisualStyle.durationNumber(style.clampedDurationMs))
+    val durationText = context.getString(R.string.visual_duration_value, style.clampedDurationMs / 1000f)
     return context.getString(R.string.visual_summary, durationText, style.clampedAlphaPercent)
 }
 
