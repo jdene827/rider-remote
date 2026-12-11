@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.RiderRemote" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#101114</item>
-        <item name="android:navigationBarColor">#101114</item>
-        <item name="android:windowBackground">#101114</item>
+        <item name="android:statusBarColor">#11161E</item>
+        <item name="android:navigationBarColor">#11161E</item>
+        <item name="android:windowBackground">#11161E</item>
+        <!-- 0.2.4: 이 앱은 소리를 내지 않습니다. 버튼 클릭 효과음까지 앱 테마에서 끕니다. -->
+        <item name="android:soundEffectsEnabled">false</item>
     </style>
 </resources>

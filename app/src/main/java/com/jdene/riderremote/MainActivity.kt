@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     private val accessibilityEnabled = mutableStateOf(false)
     private val overlayAllowed = mutableStateOf(false)
     private val remoteEnabled = mutableStateOf(true)
+    private val showExecutionVisual = mutableStateOf(true)
     private val remoteDeviceName = mutableStateOf("")
     private val bindings = mutableStateOf<List<MacroBinding>>(emptyList())
     private val draftStart = mutableStateOf<ScreenPoint?>(null)
@@ -75,6 +76,7 @@ class MainActivity : ComponentActivity() {
                         accessibilityEnabled = accessibilityEnabled.value,
                         overlayAllowed = overlayAllowed.value,
                         remoteEnabled = remoteEnabled.value,
+                        showExecutionVisual = showExecutionVisual.value,
                         remoteDeviceName = remoteDeviceName.value,
                         bindings = bindings.value,
                         draftStart = draftStart.value,
@@ -97,6 +99,10 @@ class MainActivity : ComponentActivity() {
                         onToggleRemote = { enabled ->
                             remoteEnabled.value = enabled
                             store.enabled = enabled
+                        },
+                        onToggleExecutionVisual = { enabled ->
+                            showExecutionVisual.value = enabled
+                            store.showExecutionVisual = enabled
                         }
                     )
 
@@ -193,6 +199,7 @@ class MainActivity : ComponentActivity() {
         accessibilityEnabled.value = isAccessibilityServiceEnabled()
         overlayAllowed.value = Settings.canDrawOverlays(this)
         remoteEnabled.value = store.enabled
+        showExecutionVisual.value = store.showExecutionVisual
         remoteDeviceName.value = store.remoteDeviceName
 
         // 0.2.0까지 쓰던 스와이프 기본 좌표가 남아 있으면 이번에 한 번만 새 기본값으로 바꿉니다.

@@ -201,6 +201,8 @@ class AimOverlayService : Service() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            // 0.2.4: 이 앱은 소리를 내지 않습니다. 뷰의 시스템 클릭음도 끕니다.
+            isSoundEffectsEnabled = false
         }
 
         panel.addView(TextView(this).apply {
@@ -208,6 +210,7 @@ class AimOverlayService : Service() {
             setTextColor(Color.WHITE)
             textSize = 13f
             setPadding(36, 16, 36, 16)
+            isSoundEffectsEnabled = false
             background = GradientDrawable().apply {
                 cornerRadius = 40f
                 setColor(Color.parseColor("#CC1A1C1F"))
@@ -217,6 +220,7 @@ class AimOverlayService : Service() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            isSoundEffectsEnabled = false
         }
         row.addView(chipButton(saveLabel) { saveAndClose() })
         row.addView(
@@ -246,6 +250,8 @@ class AimOverlayService : Service() {
         setTextColor(Color.WHITE)
         textSize = 15f
         setPadding(48, 26, 48, 26)
+        // 좌표 저장 버튼도 클릭음을 내지 않습니다(앱 전체 무음).
+        isSoundEffectsEnabled = false
         background = GradientDrawable().apply {
             cornerRadius = 60f
             setColor(Color.parseColor("#E61A1C1F"))
@@ -295,6 +301,11 @@ class AimOverlayService : Service() {
 
         var position: ScreenPoint = ScreenPoint(0f, 0f)
         private var coords: String = ""
+
+        init {
+            // 조준점 오버레이도 클릭음을 내지 않습니다.
+            isSoundEffectsEnabled = false
+        }
 
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE

@@ -28,6 +28,38 @@
 - JSON 저장 키: `keyCode`(Int), `buttonLabel`(String), `keywords`(JSONArray), `fallbackToCoordinate`(Boolean), `launchPackage`, `launchLabel`(없으면 `null`). **예전 JSON(`"button": "MEDIA_PLAY"`만 있음)과 0.2.1 JSON(`launch*` 키 없음)도 그대로 읽혀야 합니다.**
 - 매크로가 같은지 판정할 때는 `button.keyCode`로 비교합니다(라벨 문자열 비교 금지).
 
+- `MacroStore`: `showExecutionVisual: Boolean`(기본 `true`, 키 `show_execution_visual`), `enabled`, `remoteDeviceName`, 매크로 JSON… (기존과 같음)
+
+## 1-1. 매크로 실행 시각화 (`service/ExecutionVisual.kt`, 0.2.4)
+
+- 옵션: `MacroStore.showExecutionVisual` 기본 `true`. 홈 화면 **매크로 실행 시각화** 스위치로 켜고 끕니다(오버레이 권한이 없으면 꺼진 것처럼 보입니다).
+- `Settings.canDrawOverlays(context)`가 false거나 옵션이 꺼져 있으면 아무것도 띄우지 않고 바로 끝냅니다.
+- 표시 창: `TYPE_APPLICATION_OVERLAY`, `MATCH_PARENT`, `FLAG_NOT_TOUCHABLE | FLAG_NOT_FOCUSABLE | FLAG_LAYOUT_IN_SCREEN | FLAG_LAYOUT_NO_LIMITS`, `PixelFormat.TRANSLUCENT`. 실제 배달앱 터치·제스처 전달을 가로채지 않습니다.
+- `ValueAnimator` 450ms 동안 투명 뷰 하나에 그립니다. 끝나면 `removeView`로 바로 제거하고, 새 시각화가 오면 기존 것을 먼저 지웁니다.
+- 모양: `TAP`/`AUTO_TEXT`는 누른 좌표에 민트 리플 + 라벨(프리셋 이름 우선, 없으면 동작 이름), `SWIPE`는 시작→끝 선·화살촉·경로를 따라가는 점, `LAUNCH_APP`/`BACK`은 상단 중앙 알약 배지.
+- `AUTO_TEXT`는 `TextButtonClicker.click(service, keywords, onFound)`의 `onFound` 콜백으로 실제 클릭한 노드의 화면 중심을 받아 그 자리에 그립니다.
+- 창을 못 붙이는 기기·상태에서도 예외를 밖으로 던지지 않습니다(`runCatching`). 매크로 실행 결과에는 영향을 주지 않습니다.
+
+## 1-2. 소리·진동 없음 (0.2.4)
+
+- 소리를 내는 코드를 두지 않습니다: `ToneGenerator`, `SoundPool`, `MediaPlayer`, `RingtoneManager`, `AudioManager.playSoundEffect` 사용 금지.
+- `Vibrator`/`VibrationEffect` 사용 금지(진동 피드백 없음).
+- 앱 테마 `Theme.RiderRemote`에 `android:soundEffectsEnabled=false`. 오버레이에서 만드는 `View`·`TextView`도 `isSoundEffectsEnabled = false`로 두어 시스템 클릭음이 나지 않게 합니다.
+- 새 소리·진동 기능을 추가하지 않습니다.
+
+## 1-3. 디자인 기준 (0.2.4)
+
+- `ui/theme/Theme.kt`의 `RiderPalette`: 다크 배경 `#11161E`, 카드 `#1A222E`, 테두리 `#273244`, 포인트 민트 `#2AC1BC` · 시안 `#38BDF8`. 라이트 모드는 같은 색 계열의 밝은 값.
+- 홈 헤더: `배달 리모콘` + `v<versionName>` 알약, 그 아래 `접근성/오버레이/시각화` 상태 칩. 권한이 모두 켜져 있으면 상태 카드를 한 줄로 접고, 꺼진 권한이 있을 때만 경고 배너를 띄웁니다.
+- 매크로 카드: 대상 앱 색 배지(배민 `#2AC1BC`, 쿠팡 `#E5322B`, 전체 `#6366F1`), 트리거 알약, 동작 제목, 구분선 아래 아이콘 액션. 데이터·동작은 0.2.3과 같습니다.
+
+## 1-4. 디버그 서명 고정 (0.2.4)
+
+- `app/debug.keystore`(JKS · alias `androiddebugkey` · storepass/keypass `android` · RSA 2048 · 10000일)를 **저장소에 커밋해 둡니다.** 절대 교체·삭제하지 않습니다.
+- `app/build.gradle.kts`의 `signingConfigs.getByName("debug")`가 이 파일을 가리킵니다. 이 설정을 바꾸지 않습니다.
+- 이유: CI 러너가 매번 새 `~/.android/debug.keystore`를 만들면 인증서가 달라져 폰에서 업데이트 설치가 거부됩니다. 고정 키로 서명해야 다음 버전부터 덮어쓰기 업데이트가 됩니다.
+- 0.2.3까지의 APK는 매번 다른 키로 서명되었으므로, 0.2.4는 한 번만 지우고 새로 설치해야 합니다.
+
 ## 2. 리모콘 키 처리 (`service/RiderAccessibilityService.kt`)
 
 - `onKeyEvent`에서 `event.device`가 **외부 장치**일 때만 처리합니다(`Build.VERSION_CODES.Q` 이상은 `device.isExternal`, 그 아래는 `device.id != 0`).
