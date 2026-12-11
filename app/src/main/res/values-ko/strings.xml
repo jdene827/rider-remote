@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">블루투스 리모콘 스위치</string>
+    <string name="accessibility_service_label">블루투스 리모콘 스위치 · 리모콘 키 감지</string>
+    <string name="accessibility_description">외부 블루투스 리모콘의 버튼(재생/이전/다음/볼륨)을 눌렀을 때 저장된 화면 동작(탭·스와이프·화면 글자 누르기·앱 열기)을 실행하는 접근성 보조 도구입니다. 폰 본체 버튼은 건드리지 않습니다.</string>
+
+    <!-- Common -->
+    <string name="common_confirm">확인</string>
+    <string name="common_cancel">취소</string>
+    <string name="common_save">저장</string>
+    <string name="common_delete">삭제</string>
+    <string name="common_close">닫기</string>
+    <string name="common_back">뒤로</string>
+    <string name="common_none">없음</string>
+    <string name="common_edit">편집</string>
+    <string name="common_test">테스트</string>
+    <string name="common_quick_add">빠른 추가</string>
+    <string name="common_change">변경</string>
+    <string name="common_on">ON</string>
+    <string name="common_off">OFF</string>
+    <string name="common_settings">설정</string>
+    <string name="common_clear">지우기</string>
+    <string name="common_all_apps">모든 앱</string>
+
+    <!-- Home -->
+    <string name="home_title">블루투스 리모콘 스위치</string>
+    <string name="home_status_accessibility">접근성</string>
+    <string name="home_status_overlay">오버레이</string>
+    <string name="home_status_visual">시각화</string>
+    <string name="home_permissions_warning_title">권한을 켜야 매크로가 동작합니다</string>
+    <string name="home_permissions_accessibility_title">접근성 서비스</string>
+    <string name="home_permissions_accessibility_desc">리모콘 키 감지 · 탭·스와이프 실행</string>
+    <string name="home_permissions_overlay_title">화면 위 오버레이</string>
+    <string name="home_permissions_overlay_desc">조준점 · 실행 시각화에 필요</string>
+    <string name="home_permissions_turn_on">켜기</string>
+    <string name="home_permissions_all_on">권한 모두 켜짐</string>
+    
+    <string name="home_tile_remote_enabled_title">리모콘 매크로 사용</string>
+    <string name="home_tile_remote_enabled_desc">꺼 두면 리모콘 버튼이 원래대로 동작합니다.</string>
+    <string name="home_tile_visual_enabled_title">매크로 실행 시각화</string>
+    <string name="home_tile_visual_enabled_desc_allowed">매크로가 실행될 때 눌리는 위치·스와이프 경로를 화면에 잠깐 표시합니다.</string>
+    <string name="home_tile_visual_enabled_desc_denied">화면 위 오버레이 권한을 켜면 표시됩니다.</string>
+    <string name="home_visual_style_label">시각화 모양</string>
+    <string name="home_visual_style_customize">꾸미기</string>
+    
+    <string name="home_tile_device_title">리모콘 기기 지정</string>
+    <string name="home_tile_device_all">모든 리모콘 (외부 기기 전체)</string>
+    <string name="home_tile_device_select">기기 선택</string>
+    
+    <string name="home_tile_filter_title">리모콘 키 인식 범위</string>
+    <string name="home_tile_filter_change">변경</string>
+
+    <string name="home_aim_button">조준점 띄우기</string>
+    <string name="home_add_macro_button">매크로 추가</string>
+    
+    <string name="home_draft_title">마지막 좌표</string>
+    <string name="home_draft_empty">아직 없습니다 — 조준점을 띄워 버튼 위에 끌어다 놓으세요</string>
+    <string name="home_draft_start">시작 %1$d, %2$d</string>
+    <string name="home_draft_end">  ·  끝 %1$d, %2$d</string>
+
+    <string name="home_macro_list_title">매크로</string>
+    <string name="home_macro_count">%1$d개</string>
+    <string name="home_macro_empty_title">등록된 매크로가 없습니다</string>
+    <string name="home_macro_empty_desc">좌표를 찍고 매크로를 추가하면 리모콘 버튼 하나로 바로 동작합니다.</string>
+    <string name="home_macro_guide_apps">앱별로 묶어서 보여 줍니다. 특정 앱 매크로는 그 앱이 화면 앞에 있을 때만 동작합니다.</string>
+    <string name="home_macro_guide_aim">조준점을 띄운 채 화면으로 넘어가 원을 끌어다 놓으면 그 자리에 탭·스와이프합니다.</string>
+    <string name="home_macro_guide_presets">확인·취소·선택·위로 밀기·아래로 밀기·뒤로가기를 고르면 설정이 한 번에 채워집니다. 뒤로가기는 좌표 없이 시스템 뒤로가기를 실행합니다.</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_card_title">최근 키 입력 (리모콘 진단)</string>
+    <string name="diag_empty">아직 받은 키가 없습니다. 리모콘을 한 번 눌러 보세요.
+이 줄이 그대로면 접근성 서비스가 리모콘 키를 받지 못하는 상태입니다.</string>
+    <string name="diag_key_format">%1$s · %2$s · %3$s</string>
+    <string name="diag_device_external">외부 기기</string>
+    <string name="diag_device_virtual">가상 기기</string>
+    <string name="diag_device_unknown">외부 확인 안 됨</string>
+    <string name="diag_device_none">기기 이름 없음</string>
+    
+    <!-- Key Filter -->
+    <string name="keyfilter_dialog_title">리모콘 키 인식 범위</string>
+    <string name="keyfilter_dialog_desc">리모콘 신호가 '외부 기기'로 확인되지 않아 매크로가 안 먹는 경우가 있어, 기본값은 가상·미디어 키까지 받습니다.</string>
+    <string name="keyfilter_external_only_label">외부 기기만</string>
+    <string name="keyfilter_external_only_summary">0.2.4까지의 방식입니다. 안드로이드가 '외부 입력 장치'로 확인한 키만 받습니다.</string>
+    <string name="keyfilter_include_virtual_label">가상·미디어 포함 (기본)</string>
+    <string name="keyfilter_include_virtual_summary">외부 장치로 확인되지 않아도, 기기 정보가 없거나 가상·미디어 키로 들어오는 리모콘 신호를 받습니다. 폰 본체 버튼은 그대로 통과시킵니다.</string>
+    <string name="keyfilter_all_devices_label">폰 본체 버튼까지 전부</string>
+    <string name="keyfilter_all_devices_summary">모든 키를 받습니다. 리모콘 신호가 어느 기기로 들어오는지 확인할 때만 쓰세요.</string>
+
+    <!-- Remote Device Dialog -->
+    <string name="remote_dialog_title">리모콘 기기 선택</string>
+    <string name="remote_dialog_desc_1">선택한 리모콘의 키만 매크로로 동작하며, 스마트폰 본체 버튼은 원래대로 동작합니다.</string>
+    <string name="remote_dialog_desc_2">목록에 리모콘이 안 보이면 '모든 리모콘'을 고르세요. 가상·미디어 키로 들어오는 리모콘 신호도 받습니다.</string>
+    <string name="remote_dialog_all">모든 리모콘 (외부 기기 전체)</string>
+    <string name="remote_dialog_empty">현재 연결된 외부 입력 장치가 없습니다.
+리모콘을 블루투스로 연결한 뒤 다시 열어 주세요.</string>
+
+    <!-- Visual Style Dialog -->
+    <string name="visual_dialog_title">시각화 꾸미기</string>
+    <string name="visual_dialog_desc">매크로가 실행될 때 화면에 잠깐 보이는 표시의 시간·색·투명도입니다.</string>
+    <string name="visual_duration_label">표시 시간</string>
+    <string name="visual_color_label">색상</string>
+    <string name="visual_alpha_label">투명도</string>
+    <string name="visual_test_button">화면에서 테스트</string>
+    <string name="visual_test_desc">화면 가운데에 방금 고른 모양으로 한 번 표시합니다.</string>
+    <string name="visual_test_no_overlay">오버레이 권한이 없어 화면 테스트를 할 수 없습니다.</string>
+    <string name="visual_summary">%1$s · 투명도 %2$d%%</string>
+    <string name="visual_color_mint">민트</string>
+    <string name="visual_color_sky">하늘</string>
+    <string name="visual_color_lime">연두</string>
+    <string name="visual_color_yellow">노랑</string>
+    <string name="visual_color_orange">주황</string>
+    <string name="visual_color_red">빨강</string>
+    <string name="visual_color_white">흰색</string>
+    <string name="visual_alpha_light">20% (옅게)</string>
+    <string name="visual_alpha_dark">100% (진하게)</string>
+    <string name="visual_preview">미리보기</string>
+
+    <!-- Macro Edit Dialog -->
+    <string name="macro_add_title">매크로 추가</string>
+    <string name="macro_edit_title">매크로 편집</string>
+    <string name="macro_section_presets">동작 프리셋</string>
+    <string name="macro_preset_desc">누르면 아래 설정이 한 번에 채워집니다. 좌표를 직접 맞춘 뒤 프리셋을 누르면 그 좌표를 그대로 두지만, 위로 밀기·아래로 밀기는 세로 중앙선(84% ↔ 38%)으로 다시 맞춥니다.</string>
+    <string name="macro_section_button">리모콘 버튼</string>
+    <string name="macro_learn_button">버튼 눌러서 자동 인식</string>
+    <string name="macro_learn_cancel">자동 인식 취소</string>
+    <string name="macro_learn_hint">리모콘 버튼을 한 번 눌러주세요...</string>
+    <string name="macro_learned_result">인식됨: %1$s (%2$s)</string>
+    <string name="macro_learned_device">기기: %1$s · %2$s</string>
+    <string name="macro_learned_warning">외부 기기로 확인되지 않은 키입니다. '리모콘 키 인식 범위'가 '가상·미디어 포함'(기본)이면 매크로가 그대로 동작합니다.</string>
+    <string name="macro_section_press">누름 방식</string>
+    <string name="macro_section_target">대상 앱</string>
+    <string name="macro_target_any">모든 앱 (제한 없음)</string>
+    <string name="macro_target_any_desc">어떤 앱이 화면에 떠 있어도 실행됩니다.</string>
+    <string name="macro_section_action">동작 종류</string>
+    <string name="macro_swipe_duration">스와이프 시간: %1$dms</string>
+    <string name="macro_autotext_keywords">찾을 버튼 글자</string>
+    <string name="macro_autotext_input">직접 입력 (쉼표로 구분)</string>
+    <string name="macro_autotext_empty_warning">찾을 글자를 하나 이상 골라 주세요. 비어 있으면 좌표만 누를 수 없습니다.</string>
+    <string name="macro_autotext_fallback">못 찾으면 저장된 좌표를 누르기</string>
+    <string name="macro_autotext_icon_hint">글자가 없는 아이콘 버튼이면 아래 '조준점으로 위치 찍기'로 아이콘 위치를 한 번 찍어 두세요. 찾는 글자를 못 찾았을 때 그 자리를 누릅니다.</string>
+    <string name="macro_launch_desc">리모콘 버튼을 누르면 이 앱이 바로 열립니다. 좌표는 쓰지 않습니다.</string>
+    <string name="macro_launch_empty">앱을 고르지 않음</string>
+    <string name="macro_launch_empty_desc">설치된 앱에서 직접 고를 수 있습니다</string>
+    <string name="macro_launch_picker_button">앱 직접 고르기</string>
+    <string name="macro_launch_error">실행할 앱을 먼저 골라 주세요.</string>
+    <string name="macro_back_desc">안드로이드 시스템 뒤로가기를 실행합니다. 좌표 설정이 필요 없습니다.</string>
+    <string name="macro_back_detail">어떤 앱에서든 그 앱의 '뒤로'와 똑같이 동작합니다. 안내·팝업 닫기나 직전 화면으로 돌아가기에 쓰세요.</string>
+    <string name="macro_section_coords">실행 좌표</string>
+    <string name="macro_screen_res">화면 %1$d×%2$d 픽셀 기준</string>
+    <string name="macro_coord_tap">탭할 지점</string>
+    <string name="macro_coord_fallback">못 찾았을 때 누를 지점</string>
+    <string name="macro_coord_start">시작점 (손잡이·아래쪽)</string>
+    <string name="macro_coord_end">끝점 (위쪽)</string>
+    <string name="macro_aim_point_button">조준점으로 위치 찍기</string>
+    <string name="macro_aim_start_button">시작점만 찍기</string>
+    <string name="macro_aim_end_button">끝점만 찍기</string>
+    <string name="macro_aim_both_button">조준점 두 개로 시작·끝 한 번에 찍기</string>
+    <string name="macro_diagonal_warning">지금 좌표는 대각선입니다 — X가 %1$d → %2$d 로 달라져서 세로로 밀지 않고 옆으로도 밀립니다. 아래 버튼으로 되돌리면 화면 가운데 세로선에 맞춰집니다.</string>
+    <string name="macro_skewed_warning">지금 좌표는 오른쪽밀기에 맞지 않습니다 — 같은 높이에서 왼쪽 → 오른쪽으로 밀어야 슬라이드가 풀립니다. 아래 버튼으로 되돌리면 프리셋 기본값에 맞춰집니다.</string>
+    <string name="macro_preset_reset_button">프리셋 기본 좌표로 되돌리기</string>
+    <string name="macro_preset_reset_vertical">화면 가운데 세로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 높이 84% ↔ 38%</string>
+    <string name="macro_preset_reset_horizontal">같은 높이 가로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 너비 18% → 86%, 높이 88%</string>
+    <string name="macro_load_recent_button">최근 찍은 좌표 불러오기 (%1$d, %2$d)</string>
+    <string name="macro_coord_status_swipe">지금: 시작 %1$s → End %2$s
+위로 밀기는 아래(84%)에서 위(38%)로 미는 것이 기본입니다.</string>
+    <string name="macro_coord_status_tap">지금: %1$s</string>
+
+    <!-- Overwrite Confirm -->
+    <string name="macro_overwrite_title">기존 매크로를 바꿀까요?</string>
+    <string name="macro_overwrite_message">동일한 버튼(%1$s · %2$s · %3$s)으로 등록된 매크로가 이미 있습니다.
+기존 매크로를 덮어쓰시겠습니까?</string>
+    <string name="macro_overwrite_button">덮어쓰기</string>
+
+    <!-- App Picker -->
+    <string name="app_picker_title">대상 앱 선택</string>
+    <string name="app_picker_search">앱 이름 검색</string>
+    <string name="app_picker_all">모든 앱 (제한 없음)</string>
+    <string name="app_picker_all_desc">어떤 앱이 화면에 떠 있어도 실행됩니다.</string>
+    <string name="app_picker_frequent">자주 쓰는 내비게이션 앱</string>
+    <string name="app_picker_all_section">전체 앱</string>
+
+    <!-- Presets -->
+    <string name="preset_confirm">확인</string>
+    <string name="preset_cancel">취소</string>
+    <string name="preset_select">선택</string>
+    <string name="preset_swipe_up">위로 밀기</string>
+    <string name="preset_swipe_down">아래로 밀기</string>
+    <string name="preset_swipe_right">오른쪽 밀기</string>
+    <string name="preset_back">뒤로가기</string>
+    <string name="preset_launch">앱 열기</string>
+
+    <!-- Action Types -->
+    <string name="action_tap">탭</string>
+    <string name="action_swipe">스와이프</string>
+    <string name="action_autotext">화면 버튼 자동</string>
+    <string name="action_launch">앱 켜기</string>
+    <string name="action_back">뒤로가기</string>
+
+    <!-- Press Types -->
+    <string name="press_single">한 번</string>
+    <string name="press_double">두 번</string>
+    <string name="press_triple">세 번</string>
+    <string name="press_long">길게</string>
+
+    <!-- Trigger Buttons -->
+    <string name="trigger_play">재생/일시정지</string>
+    <string name="trigger_next">다음</string>
+    <string name="trigger_prev">이전</string>
+    <string name="trigger_vol_up">볼륨 업</string>
+    <string name="trigger_vol_down">볼륨 다운</string>
+
+    <!-- Launch Apps -->
+    <string name="app_quick_tmap">티맵</string>
+    <string name="app_quick_kakao">카카오내비</string>
+    <string name="app_quick_naver">네이버 지도</string>
+</resources>
