@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import android.widget.Toast
+import com.jdene.riderremote.R
 
 /**
  * '앱 켜기'(LAUNCH_APP) 매크로를 실행합니다.
@@ -25,7 +26,7 @@ object AppLauncher {
     fun launch(context: Context, bindingPackage: String?, launchLabel: String?): Boolean {
         val packageName = bindingPackage?.takeIf { it.isNotBlank() }
         if (packageName == null) {
-            return fail(context, "실행할 앱이 지정되어 있지 않습니다. 매크로를 편집해 주세요")
+            return fail(context, context.getString(R.string.toast_launch_no_target))
         }
 
         val displayName = launchLabel?.takeIf { it.isNotBlank() } ?: packageName
@@ -38,7 +39,7 @@ object AppLauncher {
 
         if (launchIntent == null) {
             Log.w(TAG, "런처 인텐트 없음(미설치이거나 실행 화면이 없음): $packageName")
-            return fail(context, "$displayName 앱을 찾을 수 없습니다. 설치되어 있는지 확인해 주세요")
+            return fail(context, context.getString(R.string.toast_app_not_found, displayName))
         }
 
         launchIntent.addFlags(
@@ -50,7 +51,7 @@ object AppLauncher {
             true
         } catch (e: Exception) {
             Log.w(TAG, "앱 실행 실패: $packageName", e)
-            fail(context, "$displayName 앱을 실행하지 못했습니다")
+            fail(context, context.getString(R.string.toast_launch_failed, displayName))
         }
     }
 

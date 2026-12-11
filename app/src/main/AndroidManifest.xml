@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- 배민커넥트·쿠팡이츠 화면 위에 조준점을 띄우기 위한 권한 -->
+    <!-- 외부 블루투스 리모콘/스위치로 화면 조작을 돕기 위해 조준점과 실행 시각화를 띄우는 권한 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
@@ -19,10 +19,7 @@
 
     <!-- Android 11+ 설치된 런처 앱 목록 조회를 위한 queries 선언 -->
     <queries>
-        <!-- '앱 켜기' 매크로가 띄우는 앱들. 없어도 LAUNCHER 조회로 찾을 수 있지만,
-             패키지 이름을 직접 적어 두면 조회가 확실합니다. -->
-        <package android:name="com.woowahan.bros" />
-        <package android:name="com.coupang.mobile.eats.courier" />
+        <!-- '앱 켜기' 매크로 빠른 선택용 내비·지도 앱. LAUNCHER 조회와 함께 패키지 이름을 적어 둡니다. -->
         <package android:name="com.skt.tmap.ku" />
         <package android:name="com.locnall.KimGiSa" />
         <package android:name="com.nhn.android.nmap" />
@@ -53,8 +50,8 @@
         </activity>
 
         <!--
-          리모콘 전용 키 필터링 서비스.
-          - event.device?.isExternal == true 인 입력만 처리하고, 폰 본체 버튼은 그대로 통과시킵니다.
+          외부 블루투스 리모콘/스위치로 화면 조작을 돕는 접근성 보조 서비스.
+          - 리모콘에서 들어온 키만 처리하고, 스마트폰 본체 버튼은 그대로 통과시킵니다.
           - flagRequestFilterKeyEvents + canRequestFilterKeyEvents 로 onKeyEvent 를 받습니다.
         -->
         <service
