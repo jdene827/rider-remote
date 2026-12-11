@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Gemini AI Coder — 이슈 내용대로 코드를 고쳐 파일로 저장합니다.
+
+워크플로(ci.yml)의 'Gemini 코드 수정' 단계에서 실행됩니다.
+입력:
+  - /tmp/issue_title.txt, /tmp/issue_body.txt, /tmp/comment_body.txt (워크플로가 작성)
+  - GEMINI_API_KEY, GEMINI_MODELS, ISSUE_NUMBER 환경변수
+출력:
+  - 변경된 파일들 (작업 폴더에 직접 기록)
+  - /tmp/ai_summary.txt (PR 본문에 쓸 요약)
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+if not api_key:
+    print("GEMINI_API_KEY가 비어 있습니다. 저장소 Settings → Secrets and variables → Actions 에 등록해 주세요.", file=sys.stderr)
+    sys.exit(1)
+
+
+def read(path):
+    if not os.path.exists(path):
+        return ""
+    with open(path, "r", encoding="utf-8") as f:
+        return f.read().strip()
+
+
+issue_number = os.environ.get("ISSUE_NUMBER", "")
+title = read("/tmp/issue_title.txt")
+body = read("/tmp/issue_body.txt")
+comment = read("/tmp/comment_body.txt")
+spec = read("SPEC.md")
+readme = read("README.md")
+
+files = subprocess.check_output(
+    ["git", "ls-files", "app/src", "app/build.gradle.kts"], text=True
+).splitlines()
+file_list = "\n".join(files[:250])
+
+sample_files = {}
+for path in files[:20]:
+    if path.endswith((".kt", ".kts", ".xml")) and os.path.getsize(path) < 40000:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            sample_files[path] = f.read()
+
+prompt = f"""You are an Android coding assistant working on repository jdene827/rider-remote.
+The app is a personal delivery-rider Bluetooth remote macro app (Korean UI). Its build must stay green.
+
+Read SPEC.md first and obey its rules:
+- Do NOT add any new Android permission, dependency, or library.
+- Do NOT touch `.github/`, `gradle.properties`, `gradle/**`, `settings.gradle.kts`, root `build.gradle.kts`, keystore files, `scripts/`.
+- Only edit files under `app/`, plus `README.md`, `SPEC.md`, `docs/`.
+- Keep the existing file structure and the MacroStore JSON backward compatible.
+- All user-facing text in Korean.
+
+=== SPEC.md ===
+{spec}
+
+=== README.md ===
+{readme}
+
+=== Issue #{issue_number}: {title} ===
+{body}
+
+Extra command from a comment:
+{comment}
+
+Repository files:
+{file_list}
+
+Sample file contents (current versions):
+{json.dumps(sample_files, ensure_ascii=False)}
+
+Return ONLY valid JSON in this exact schema:
+{{
+  "summary": "short Korean summary of changes",
+  "files": [
+    {{"path": "app/src/main/java/...", "content": "full updated file content"}}
+  ]
+}}
+Return complete file contents for every file you change. Keep the code compilable with Kotlin 2.0.21 + Compose Material3 (BOM 2024.12.01)."""
+
+models = [m.strip() for m in os.environ.get("GEMINI_MODELS", "").split(",") if m.strip()]
+
+
+def call(model):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    payload = json.dumps({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.2,
+            "maxOutputTokens": 65536,
+        },
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+    )
+    with urllib.request.urlopen(req, timeout=240) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+data, used, last_err = None, None, "알 수 없는 오류"
+for model in models:
+    for attempt in range(1, 4):
+        try:
+            data, used = call(model), model
+            break
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")
+            print(f"[{model}] 시도 {attempt} 실패 — HTTP {e.code}: {detail[:400]}", flush=True)
+            last_err = f"{model} → HTTP {e.code}: {detail[:300]}"
+            if e.code in (400, 401, 403, 404):
+                break
+            time.sleep(5 * attempt)
+        except Exception as e:
+            print(f"[{model}] 시도 {attempt} 실패 — {type(e).__name__}: {e}", flush=True)
+            last_err = f"{model} → {type(e).__name__}: {e}"
+            time.sleep(5 * attempt)
+    if data:
+        break
+
+if not data:
+    print(f"Gemini 호출이 모두 실패했습니다. 마지막 오류 — {last_err}", file=sys.stderr)
+    sys.exit(1)
+print(f"사용 모델: {used}")
+
+raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+if raw.startswith("```"):
+    raw = raw.split("\n", 1)[1] if "\n" in raw else raw
+    if raw.rstrip().endswith("```"):
+        raw = raw.rstrip()[:-3]
+try:
+    result = json.loads(raw)
+except json.JSONDecodeError:
+    print("Gemini 응답을 JSON으로 읽지 못했습니다:\n" + raw[:1500], file=sys.stderr)
+    sys.exit(1)
+
+
+def allowed(path):
+    if not path or ".." in path:
+        return False
+    blocked = (".github/", "keystore", "gradle.properties", "local.properties", "gradle/", "scripts/")
+    if any(b in path for b in blocked):
+        return False
+    return path.startswith("app/") or path in ("README.md", "SPEC.md") or path.startswith("docs/")
+
+
+changed = 0
+for item in result.get("files", []):
+    path = str(item.get("path", "")).lstrip("/")
+    if not allowed(path):
+        print(f"건너뜀: {path}")
+        continue
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(item.get("content", ""))
+    print(f"수정: {path}")
+    changed += 1
+
+with open("/tmp/ai_summary.txt", "w", encoding="utf-8") as f:
+    f.write(result.get("summary") or "AI 수정 완료")
+
+if changed == 0:
+    print("변경된 파일이 없습니다.", file=sys.stderr)
+    sys.exit(1)

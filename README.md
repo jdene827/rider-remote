@@ -13,7 +13,7 @@
 
 ## 폰에 설치하기
 
-1. GitHub **Actions → `Android 빌드`** 실행 결과의 `rider-debug-apk` 아티팩트를 내려받습니다.
+1. GitHub **Actions → `CI (빌드 · AI Coder)` → Android Build** 실행 결과의 `rider-debug-apk` 아티팩트를 내려받습니다.
 2. 폰에서 APK를 열어 설치합니다(출처를 알 수 없는 앱 설치 허용 필요).
 3. 앱을 열고 **① 접근성 서비스 → ② 화면 위 오버레이 → ③ 리모콘 매크로 사용** 순서로 켭니다.
 
@@ -55,12 +55,19 @@ app/src/main/java/com/jdene/riderremote/
 
 ## AI 코드 작성 파이프라인
 
-`.github/workflows/ai-coder.yml` — 이슈에 `ai-code` 라벨을 달면 Gemini가 이슈 내용대로 코드를 고쳐 `ai/issue-N` 브랜치에 올리고 PR을 만들며, 이어서 `android-build.yml`이 Debug APK 빌드까지 확인합니다.
-필요한 저장소 설정:
+워크플로 원본은 `docs/ci.yml` 한 파일입니다. (Pickle의 GitHub 연결에 Workflows 권한이 없어 워크플로 파일은 직접 푸시할 수 없습니다. 아래 1회 설정만 손으로 붙여넣으면 됩니다.)
 
-- **Settings → Secrets and variables → Actions → New repository secret**: `GEMINI_API_KEY`
-- **Settings → Actions → General → Workflow permissions → Read and write permissions**
-- 같은 화면의 **Allow GitHub Actions to create and approve pull requests** 체크
+**최초 1회 설정**
+
+1. `docs/ci.yml` 내용을 GitHub 웹에서 `.github/workflows/ci.yml`로 붙여넣고 커밋 → https://github.com/jdene827/rider-remote/new/main?filename=.github/workflows/ci.yml
+2. **Settings → Secrets and variables → Actions → New repository secret** → `GEMINI_API_KEY`
+3. **Settings → Actions → General → Workflow permissions** → **Read and write permissions** + **Allow GitHub Actions to create and approve pull requests** 체크
+
+**사용법**
+
+- 이슈에 `ai-code` 라벨을 달면 `scripts/ai_coder.py`가 Gemini를 불러 이슈 내용대로 코드를 고치고, `scripts/publish.sh`가 `ai/issue-N` 브랜치에 올려 PR을 만들며, PR에서 빌드가 돌아 Debug APK가 올라옵니다.
+- 이슈에 `/ai`로 시작하는 코멘트를 달면 같은 작업을 다시 실행합니다.
+- Actions 탭에서 `Run workflow` → `issue_number`를 넣고 `build_only`를 끄면 수동 실행입니다.
 
 ## 남은 일(다음 단계)
 
