@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.TriggerButton
@@ -20,6 +21,11 @@ import com.jdene.riderremote.data.TriggerButton
  *  - 화면 앞에 있는 앱(배민커넥트 · 쿠팡이츠 등)에 따라 다른 매크로를 실행합니다.
  */
 class RiderAccessibilityService : AccessibilityService() {
+
+    companion object {
+        var instance: RiderAccessibilityService? = null
+            private set
+    }
 
     private lateinit var store: MacroStore
     private val handler = Handler(Looper.getMainLooper())
@@ -49,6 +55,7 @@ class RiderAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         store = MacroStore(this)
     }
 
@@ -93,8 +100,18 @@ class RiderAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        if (instance == this) {
+            instance = null
+        }
         handler.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+
+    /**
+     * 저장된 매크로를 접근성 제스처로 실행합니다.
+     */
+    fun executeBinding(binding: MacroBinding): Boolean {
+        return GestureRunner.run(this, binding)
     }
 
     /**
