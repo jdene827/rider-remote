@@ -95,7 +95,6 @@ fun AppPickerDialog(
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
-                                SlideToEdge = true
                                 )
                                 Text(
                                     text = "어떤 앱이 화면에 떠 있어도 실행됩니다.",

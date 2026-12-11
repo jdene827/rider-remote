@@ -110,9 +110,9 @@ fun RemoteDeviceDialog(
 private fun getExternalInputDevices(context: Context): List<String> {
     val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
     val deviceIds = inputManager?.inputDeviceIds ?: return emptyList()
-    return deviceIds.mapNotNull { id ->
+    return deviceIds.map { id ->
         inputManager.getInputDevice(id)
-    }.filter { device ->
+    }.filterNotNull().filter { device ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             device.isExternal
         } else {

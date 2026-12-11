@@ -22,11 +22,6 @@ import com.jdene.riderremote.data.TriggerButton
  */
 class RiderAccessibilityService : AccessibilityService() {
 
-    companion object {
-        var instance: RiderAccessibilityService? = null
-            private set
-    }
-
     private lateinit var store: MacroStore
     private val handler = Handler(Looper.getMainLooper())
 
@@ -154,8 +149,12 @@ class RiderAccessibilityService : AccessibilityService() {
         handler.removeCallbacks(resolveTask)
     }
 
-    private companion object {
-        const val DOUBLE_TAP_WAIT_MS = 280L
-        const val LONG_PRESS_MS = 550L
+    companion object {
+        /** '지금 실행' 시험 버튼이 접근성 서비스를 직접 부르기 위한 참조 */
+        var instance: RiderAccessibilityService? = null
+            private set
+
+        private const val DOUBLE_TAP_WAIT_MS = 280L
+        private const val LONG_PRESS_MS = 550L
     }
 }
