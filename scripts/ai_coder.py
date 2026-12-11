@@ -111,9 +111,15 @@ def call(model):
         return json.loads(resp.read().decode("utf-8"))
 
 
+def response_text(data):
+    """응답의 모든 part를 이어 붙입니다(긴 응답은 part가 여러 개로 나뉘고, thought part는 제외)."""
+    parts = (data.get("candidates") or [{}])[0].get("content", {}).get("parts") or []
+    return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+
+
 def extract(data):
     """응답에서 JSON을 꺼냅니다. 잘렸거나 형식이 깨졌으면 (None, 원문)을 돌려줍니다."""
-    raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    raw = response_text(data)
     if raw.startswith("```"):
         raw = raw.split("\n", 1)[1] if "\n" in raw else raw
         if raw.rstrip().endswith("```"):
@@ -157,8 +163,9 @@ for round_no in range(2):
 
             # 응답이 maxOutputTokens에서 잘리면 JSON이 깨집니다. 같은 모델을 다시 부르지 않고 다음 모델로 넘어갑니다.
             finish = (data.get("candidates") or [{}])[0].get("finishReason", "")
+            nparts = len(((data.get("candidates") or [{}])[0].get("content", {}) or {}).get("parts") or [])
             print(
-                f"[{model}] 응답 JSON이 잘렸거나 형식이 다릅니다(finishReason: {finish}, {len(raw)}자) — 다음 모델로 넘어갑니다.",
+                f"[{model}] 응답 JSON이 잘렸거나 형식이 다릅니다(finishReason: {finish}, {len(raw)}자, part {nparts}개) — 다음 모델로 넘어갑니다.",
                 flush=True,
             )
             print("---- 응답 앞부분 ----\n" + raw[:800], file=sys.stderr, flush=True)
