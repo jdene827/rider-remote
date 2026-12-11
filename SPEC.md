@@ -163,10 +163,10 @@
 | 배차받기 | `TAKE_ORDER` | AUTO_TEXT `배차받기, 배차 받기, 배차` |
 | 도착 (0.2.7) | `ARRIVE` | AUTO_TEXT `도착, 매장도착, 매장 도착, 픽업도착, 도착완료, 도착 완료` |
 | 픽업완료 (0.2.7) | `PICKUP` | AUTO_TEXT `픽업완료, 픽업 완료, 픽업, 음식수령, 수령완료` |
-| 오른쪽밀기 (0.2.7) | `SLIDE_RIGHT` | SWIPE 오른쪽(같은 높이 y 88%, x 18% → 86%, 350ms) |
 | 배달완료 (0.2.4) | `COMPLETE` | AUTO_TEXT `배달완료, 배달 완료, 전달완료, 전달 완료, 완료` |
 | 정보올리기 (0.2.6) | `INFO_UP` | SWIPE 위로(세로 중앙선, y 84% → 38%) |
 | 정보내리기 (0.2.6) | `INFO_DOWN` | SWIPE 아래로(세로 중앙선, y 38% → 84%) |
+| 오른쪽밀기 (0.2.7) | `SLIDE_RIGHT` | SWIPE 오른쪽(같은 높이 y 88%, x 18% → 86%, 350ms) |
 | 이전배달확인 | `PREV_DELIVERY` | AUTO_TEXT `이전배달, 이전 배달, 배달내역, 이전내역, 내역, 배달기록, 히스토리, history` |
 | 뒤로가기 | `BACK` | BACK(`GLOBAL_ACTION_BACK`) |
 
