@@ -19,11 +19,13 @@
   - `TriggerButton.of(keyCode: Int)`: 프리셋이면 그 프리셋, 아니면 `KeyEvent.keyCodeToString(keyCode)`(예: `KEYCODE_BUTTON_1`)를 라벨로 한 새 인스턴스.
   - `fromKeyCode(keyCode): TriggerButton?`, `labelFor(keyCode): String`, `keyCodeName(keyCode): String`, `fromLegacyName(name): TriggerButton?`(예전 저장값 `MEDIA_PLAY`·`MEDIA_NEXT`·`MEDIA_PREVIOUS`·`VOLUME_UP`·`VOLUME_DOWN` 변환) 제공.
 - `PressType`: 한 번, 두 번, 길게.
-- `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`.
-- `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 두 개를 추가.
+- `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`.
+- `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 네 개를 추가.
   - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개(`"수락,배차수락"`).
   - `fallbackToCoordinate: Boolean = true` — 글자를 못 찾았을 때 저장 좌표를 탭할지.
-- JSON 저장 키: `keyCode`(Int), `buttonLabel`(String), `keywords`(JSONArray), `fallbackToCoordinate`(Boolean). **예전 JSON(`"button": "MEDIA_PLAY"`만 있음)도 그대로 읽혀야 합니다.**
+  - `launchPackage: String? = null`, `launchLabel: String? = null` — LAUNCH_APP에서 실행할 앱. 둘 다 기본값이 있어 0.2.1 저장본과 호환됩니다.
+  - `launchDisplayName`(계산 프로퍼티): 라벨 → 패키지 → `"앱 미지정"` 순서로 보여 줄 이름을 만든다.
+- JSON 저장 키: `keyCode`(Int), `buttonLabel`(String), `keywords`(JSONArray), `fallbackToCoordinate`(Boolean), `launchPackage`, `launchLabel`(없으면 `null`). **예전 JSON(`"button": "MEDIA_PLAY"`만 있음)과 0.2.1 JSON(`launch*` 키 없음)도 그대로 읽혀야 합니다.**
 - 매크로가 같은지 판정할 때는 `button.keyCode`로 비교합니다(라벨 문자열 비교 금지).
 
 ## 2. 리모콘 키 처리 (`service/RiderAccessibilityService.kt`)
@@ -44,11 +46,15 @@
 - 실행할 매크로 선택: `store.find(keyCode, pressType, foregroundPackage)` — 앱을 지정한 매크로가 우선, 없으면 "모든 앱" 매크로.
 - 포그라운드 앱: `rootInActiveWindow?.packageName`. null이면 "모든 앱" 매크로만 사용.
 
-## 3. 동작 실행 (`service/GestureRunner.kt`, `service/TextButtonClicker.kt`)
+## 3. 동작 실행 (`service/GestureRunner.kt`, `service/TextButtonClicker.kt`, `service/AppLauncher.kt`)
 
 - `TAP`: `dispatchGesture`로 60ms 탭.
 - `SWIPE`: `dispatchGesture`로 설정 길이(최소 120ms) 스와이프.
 - `AUTO_TEXT`: `TextButtonClicker.click(service, keywords)` → 성공하면 끝. 실패하고 `fallbackToCoordinate`가 true면 `start` 좌표를 탭. false면 실패 반환.
+- `LAUNCH_APP`: 제스처가 아니라 `AppLauncher.launch(context, launchPackage, launchLabel)`. `packageManager.getLaunchIntentForPackage(packageName)`에 `FLAG_ACTIVITY_NEW_TASK or FLAG_ACTIVITY_RESET_TASK_IF_NEEDED`를 붙여 `startActivity`.
+  - `launchPackage`가 비었거나, 런처 인텐트가 null(미설치·실행 화면 없음)이거나, `startActivity`가 예외를 던지면 **크래시 없이** `Toast`로 안내하고 `false` 반환. 리모콘 키 처리 경로라 예외를 밖으로 던지지 않는다.
+  - 리모콘 키·`지금 실행` 시험 버튼 모두 `RiderAccessibilityService` → `GestureRunner.run` → `AppLauncher` 한 길로 실행된다.
+  - `AndroidManifest.xml`의 `<queries>`에 `LAUNCHER` 인텐트 + 실행 앱 5개 패키지를 직접 적어 둡니다. Android 11+ 앱 조회 제한 때문에 `getLaunchIntentForPackage`가 null이 되지 않게 하려는 것이고, `QUERY_ALL_PACKAGES`나 새 권한은 추가하지 않습니다.
 - 좌표는 화면 픽셀 기준. 회전이 바뀌면 좌표가 어긋날 수 있다는 점을 UI에 안내.
 
 ## 4. 조준점 오버레이 (`service/AimOverlayService.kt`)
@@ -67,7 +73,7 @@
 - 리모콘 매크로 전체 On/Off 스위치.
 - 조준점 띄우기 버튼(오버레이 권한 없으면 권한 화면으로).
 - 마지막 좌표 표시 + 좌표로 매크로 추가.
-- 매크로 목록(버튼·누름방식·동작·대상 앱·좌표)과 삭제. `AUTO_TEXT` 매크로는 좌표 대신 `찾는 글자: 수락, 배차수락`처럼 보여 줍니다.
+- 매크로 목록(버튼·누름방식·동작·대상 앱·좌표)과 삭제. `AUTO_TEXT` 매크로는 좌표 대신 `찾는 글자: 수락, 배차수락`처럼, `LAUNCH_APP` 매크로는 제목에 `앱 켜기 → 배민커넥트`처럼 실행할 앱 이름을 보여 줍니다(`상세: 실행할 앱: 배민커넥트 (com.woowahan.bros)`).
 - 앱이 다시 앞으로 올 때(onResume) 권한·목록을 새로 읽습니다.
 
 ## 6. 매크로 편집 화면 (`ui/MacroEditDialog.kt`)
@@ -77,7 +83,12 @@
 - **인식 결과 표시**: `인식됨: <버튼 이름> (KEYCODE_...)`, `기기: <deviceName> · 외부 리모콘` 또는 `기기: <deviceName> · 폰 내장 버튼`. 외부 기기가 아니면 "폰 본체 버튼은 리모콘으로 쓰이지 않습니다" 안내.
 - 다이얼로그가 닫히거나 저장될 때 `KeyLearn.stop()`.
 - **동작 종류에 `화면 버튼 자동`(AUTO_TEXT)** 선택지: 찾을 글자 칩 `수락`·`거절`·`모두 수락`·`모두 거절` + 직접 입력(쉼표 구분 여러 개). AUTO_TEXT일 때만 `못 찾으면 저장된 좌표를 누르기` 체크박스(기본 켜짐).
-- `저장`은 `start`/`end`, `keywords`, `fallbackToCoordinate`를 `MacroBinding`에 담아 넘깁니다.
+- **동작 종류에 `앱 켜기`(LAUNCH_APP)** 선택지: 좌표 구역을 숨기고 **실행할 앱** 선택을 보여 줍니다.
+  - 빠른 칩 `LaunchApps.quick`: `배민커넥트`(`com.woowahan.bros`), `쿠팡이츠`(`com.coupang.mobile.eats.courier`), `티맵`(`com.skt.tmap.ku`), `카카오내비`(`com.locnall.KimGiSa`), `네이버 지도`(`com.nhn.android.nmap`).
+  - `앱 직접 고르기` / `앱 고르기` 버튼은 기존 `AppPickerDialog`를 그대로 씁니다(그 목록의 `모든 앱`은 무시).
+  - `대상 앱`(어느 앱에서 눌렀을 때 동작할지)은 `앱 켜기`에서도 그대로입니다.
+  - 저장 시 `launchPackage`가 비었으면 저장을 막고 `실행할 앱을 먼저 골라 주세요.` 안내를 보여 줍니다.
+- `저장`은 `start`/`end`, `keywords`, `fallbackToCoordinate`, `launchPackage`/`launchLabel`(LAUNCH_APP일 때만)을 `MacroBinding`에 담아 넘깁니다.
 - **좌표 영역(모든 동작 공통)**: 조준점으로 찍기 버튼, X/Y 숫자 입력(`CoordinateField`), ±10 미세 조정(`NudgeButton`). 스와이프는 시작점·끝점을 따로 찍거나(`시작점만`/`끝점만`) 한 번에 둘 다 찍습니다(`조준점 두 개로 시작·끝 한 번에 찍기`).
 - **프리셋이 좌표를 덮어쓰지 않음**: 사용자가 좌표를 손댔거나(`coordsTouched`) 기존 매크로를 편집 중이면, 프리셋을 골라도 좌표는 유지하고 방향만 맞춥니다(`alignToDirection`). `프리셋 기본 좌표로 되돌리기` 버튼으로 언제든 기본값을 다시 넣을 수 있습니다.
 - 편집 상태는 `rememberSaveable`로 저장해, 배달앱에 갔다 와 앱이 다시 만들어져도 입력값이 남습니다. `MainActivity`도 편집 중이던 매크로 id를 `onSaveInstanceState`에 남겨 다이얼로그를 되살립니다.

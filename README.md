@@ -25,7 +25,18 @@
 4. **저장하고 닫기** → 앱으로 돌아와 **매크로 추가** 또는 **이 좌표로 빠른 추가**.
 5. 배달앱 화면에서 리모콘의 **재생/일시정지** 버튼을 누르면 저장한 좌표가 탭(또는 스와이프)됩니다.
 
-## 새 기능 (0.2.1)
+## 새 기능 (0.2.2)
+
+### 앱 실행 매크로 (`앱 켜기`)
+리모콘 버튼 하나로 배민커넥트·쿠팡이츠·티맵·카카오내비·네이버 지도를 바로 띄웁니다.
+- 매크로 편집의 **동작 종류**에서 **앱 켜기**를 고르면, 좌표 대신 **실행할 앱** 선택이 나옵니다.
+- 빠른 칩: `배민커넥트`(`com.woowahan.bros`) · `쿠팡이츠`(`com.coupang.mobile.eats.courier`) · `티맵`(`com.skt.tmap.ku`) · `카카오내비`(`com.locnall.KimGiSa`) · `네이버 지도`(`com.nhn.android.nmap`). 목록에 없는 앱은 **앱 직접 고르기**로 설치된 앱에서 고릅니다.
+- **대상 앱**은 그대로 쓰입니다. 그래서 "모든 앱에서 재생 버튼 두 번 → 배민커넥트 켜기", "쿠팡이츠에서 어떤 버튼 → 티맵 켜기" 둘 다 됩니다.
+- 실행할 앱을 고르지 않으면 저장되지 않고 안내 문구가 나옵니다.
+- 실행은 `PackageManager.getLaunchIntentForPackage` + `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_RESET_TASK_IF_NEEDED`로 띄웁니다(이미 떠 있으면 그 화면으로 복귀). 앱이 지워졌으면 앱이 죽지 않고 토스트로 알립니다.
+- 홈 화면 카드에는 `재생/일시정지 · 한 번 → 앱 켜기 → 배민커넥트`처럼 실행할 앱 이름이 바로 보입니다.
+
+## 이전 기능 (0.2.1)
 
 ### 1. 좌표를 어디서든 직접 지정
 매크로 편집 화면의 **실행 좌표** 칸에서 세 가지 방법을 모두 쓸 수 있습니다.
@@ -81,8 +92,10 @@ app/src/main/java/com/jdene/riderremote/
 ├── MainActivity.kt                 화면 + 권한 상태 확인
 ├── data/MacroModels.kt             버튼·누름방식·좌표·매크로 모델
 ├── data/MacroStore.kt              매크로 저장/조회(SharedPreferences + JSON)
+├── data/LaunchApps.kt              '앱 켜기' 빠른 칩 앱 목록(배민·쿠팡이츠·티맵·카카오내비·네이버지도)
 ├── service/RiderAccessibilityService.kt   외부 리모콘 키만 골라 매크로 실행
-├── service/GestureRunner.kt        탭·스와이프 실행
+├── service/GestureRunner.kt        탭·스와이프 실행 (+ '앱 켜기'는 AppLauncher로)
+├── service/AppLauncher.kt          '앱 켜기' 매크로가 저장된 앱을 실행
 ├── service/AimOverlayService.kt    화면 위 조준점(시작/끝) 드래그
 ├── ui/
 │   ├── HomeScreen.kt               한글 홈 화면

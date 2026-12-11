@@ -48,6 +48,7 @@ import com.jdene.riderremote.data.DeliveryApps
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.KeyLearn
+import com.jdene.riderremote.data.LaunchApps
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.PressType
@@ -120,6 +121,11 @@ fun MacroEditDialog(
     }
     var presetName by rememberSaveable { mutableStateOf(initialBinding?.preset.orEmpty()) }
 
+    /** '앱 켜기'에서 실행할 앱 */
+    var launchPackage by rememberSaveable { mutableStateOf(initialBinding?.launchPackage.orEmpty()) }
+    var launchLabel by rememberSaveable { mutableStateOf(initialBinding?.launchLabel.orEmpty()) }
+    var launchError by rememberSaveable { mutableStateOf(false) }
+
     /** 사용자가 좌표를 직접 손댔는지. 프리셋을 골라도 이 값이 true면 좌표를 덮어쓰지 않습니다. */
     var coordsTouched by rememberSaveable {
         mutableStateOf(initialBinding != null || draftStart != null)
@@ -181,6 +187,7 @@ fun MacroEditDialog(
             }
 
             ActionType.TAP -> keywordsText = ""
+            ActionType.LAUNCH_APP -> keywordsText = ""
         }
     }
 
@@ -246,6 +253,7 @@ fun MacroEditDialog(
     }
 
     var showAppPicker by remember { mutableStateOf(false) }
+    var showLaunchAppPicker by remember { mutableStateOf(false) }
     var showOverwriteConfirm by remember { mutableStateOf(false) }
     var pendingBinding by remember { mutableStateOf<MacroBinding?>(null) }
 
@@ -256,6 +264,21 @@ fun MacroEditDialog(
                 targetPackage = pkg.orEmpty()
                 targetLabel = label.orEmpty()
                 showAppPicker = false
+            }
+        )
+    }
+
+    if (showLaunchAppPicker) {
+        // '실행할 앱' 고르기는 기존 앱 목록 화면을 그대로 씁니다. ("모든 앱"은 고를 수 없게 무시합니다)
+        AppPickerDialog(
+            onDismiss = { showLaunchAppPicker = false },
+            onSelectApp = { pkg, label ->
+                if (!pkg.isNullOrBlank()) {
+                    launchPackage = pkg
+                    launchLabel = label.orEmpty()
+                    launchError = false
+                }
+                showLaunchAppPicker = false
             }
         )
     }
@@ -345,6 +368,7 @@ fun MacroEditDialog(
                                 ActionType.AUTO_TEXT -> "${preset.label} — 화면에서 '${preset.keywords.firstOrNull() ?: ""}' 글자를 찾아 누릅니다"
                                 ActionType.SWIPE -> "${preset.label} — 지도가 움직이지 않도록 하단 시트 안에서만 밀도록 잡았습니다. 좌표는 아래에서 직접 맞추세요"
                                 ActionType.TAP -> "${preset.label} — 좌표를 탭합니다"
+                                ActionType.LAUNCH_APP -> "${preset.label} — 저장한 앱을 켭니다"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
@@ -510,7 +534,7 @@ fun MacroEditDialog(
                     }
                 }
 
-                // 4. 동작 (탭 / 스와이프 / 화면 버튼 자동)
+                // 4. 동작 (탭 / 스와이프 / 화면 버튼 자동 / 앱 켜기)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = "동작 종류",
@@ -608,9 +632,82 @@ fun MacroEditDialog(
                             )
                         }
                     }
+                    if (actionType == ActionType.LAUNCH_APP) {
+                        Text(
+                            text = "실행할 앱",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "리모콘 버튼을 누르면 이 앱이 바로 열립니다. 좌표는 쓰지 않습니다.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LaunchApps.quick.forEach { app ->
+                                FilterChip(
+                                    selected = (launchPackage == app.packageName),
+                                    onClick = {
+                                        if (launchPackage == app.packageName) {
+                                            launchPackage = ""
+                                            launchLabel = ""
+                                        } else {
+                                            launchPackage = app.packageName
+                                            launchLabel = app.label
+                                            launchError = false
+                                        }
+                                    },
+                                    label = { Text(app.label) }
+                                )
+                            }
+                        }
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showLaunchAppPicker = true },
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = launchLabel.ifBlank { "앱을 고르지 않음" },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = launchPackage.ifBlank { "설치된 앱에서 직접 고를 수 있습니다" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                OutlinedButton(onClick = { showLaunchAppPicker = true }) {
+                                    Text("앱 직접 고르기")
+                                }
+                            }
+                        }
+                        if (launchError && launchPackage.isBlank()) {
+                            Text(
+                                text = "실행할 앱을 먼저 골라 주세요.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
 
                 // 5. 좌표 — 조준점 · 숫자 직접 입력 · ±10 미세 조정
+                // '앱 켜기'는 좌표를 쓰지 않으므로 아래 구역을 숨깁니다.
+                if (actionType != ActionType.LAUNCH_APP) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = if (actionType == ActionType.SWIPE) "스와이프 좌표" else "실행 좌표",
@@ -765,12 +862,19 @@ fun MacroEditDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = {
+                onClick = save@{
                     val isSwipe = actionType == ActionType.SWIPE
+                    val isLaunch = actionType == ActionType.LAUNCH_APP
+                    // '앱 켜기'는 실행할 앱이 없으면 저장하지 않습니다.
+                    if (isLaunch && launchPackage.isBlank()) {
+                        launchError = true
+                        return@save
+                    }
                     val bindingToSave = MacroBinding(
                         id = initialBinding?.id ?: UUID.randomUUID().toString(),
                         button = button,
@@ -784,7 +888,9 @@ fun MacroEditDialog(
                         enabled = initialBinding?.enabled ?: true,
                         keywords = if (actionType == ActionType.AUTO_TEXT) parsedKeywords else emptyList(),
                         fallbackToCoordinate = if (actionType == ActionType.AUTO_TEXT) fallbackToCoordinate else true,
-                        preset = presetName.takeIf { it.isNotBlank() }
+                        preset = presetName.takeIf { it.isNotBlank() },
+                        launchPackage = if (isLaunch) launchPackage.takeIf { it.isNotBlank() } else null,
+                        launchLabel = if (isLaunch) launchLabel.takeIf { it.isNotBlank() } else null
                     )
 
                     val duplicate = existingBindings.firstOrNull {

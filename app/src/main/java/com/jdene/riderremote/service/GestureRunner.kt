@@ -10,6 +10,11 @@ import com.jdene.riderremote.data.MacroBinding
 object GestureRunner {
 
     fun run(service: AccessibilityService, binding: MacroBinding): Boolean {
+        // '앱 켜기'는 제스처가 아니라 다른 앱을 띄우는 동작이라 여기서 바로 끝냅니다.
+        if (binding.actionType == ActionType.LAUNCH_APP) {
+            return AppLauncher.launch(service, binding.launchPackage, binding.launchLabel)
+        }
+
         if (binding.actionType == ActionType.AUTO_TEXT) {
             if (TextButtonClicker.click(service, binding.keywords)) {
                 return true
@@ -21,7 +26,7 @@ object GestureRunner {
         }
 
         val duration = when (binding.actionType) {
-            ActionType.TAP, ActionType.AUTO_TEXT -> 60L
+            ActionType.TAP, ActionType.AUTO_TEXT, ActionType.LAUNCH_APP -> 60L
             ActionType.SWIPE -> binding.durationMs.toLong().coerceAtLeast(120L)
         }
         val path = Path().apply {

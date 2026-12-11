@@ -274,7 +274,12 @@ private fun MacroRow(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "${binding.button.label} · ${binding.pressType.label} → ${binding.actionType.label}" +
-                            if (binding.actionType == ActionType.SWIPE) " (${binding.durationMs}ms)" else "",
+                            when (binding.actionType) {
+                                ActionType.SWIPE -> " (${binding.durationMs}ms)"
+                                // '앱 켜기'는 어떤 앱을 띄우는지가 카드에서 바로 보여야 합니다.
+                                ActionType.LAUNCH_APP -> " → ${binding.launchDisplayName}"
+                                else -> ""
+                            },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -306,6 +311,10 @@ private fun MacroRow(
                 ActionType.AUTO_TEXT -> {
                     val keywordText = if (binding.keywords.isEmpty()) "없음" else binding.keywords.joinToString(", ")
                     "찾는 글자: $keywordText"
+                }
+                ActionType.LAUNCH_APP -> {
+                    val pkg = binding.launchPackage?.takeIf { it.isNotBlank() } ?: "패키지 미지정"
+                    "실행할 앱: ${binding.launchDisplayName} ($pkg)"
                 }
             }
             Text(
