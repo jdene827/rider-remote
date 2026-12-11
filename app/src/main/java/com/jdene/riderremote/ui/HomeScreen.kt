@@ -1,0 +1,210 @@
+package com.jdene.riderremote.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.data.MacroBinding
+import com.jdene.riderremote.data.ScreenPoint
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    accessibilityEnabled: Boolean,
+    overlayAllowed: Boolean,
+    remoteEnabled: Boolean,
+    bindings: List<MacroBinding>,
+    draftStart: ScreenPoint?,
+    draftEnd: ScreenPoint?,
+    onOpenAccessibility: () -> Unit,
+    onOpenOverlayPermission: () -> Unit,
+    onShowAim: () -> Unit,
+    onQuickAdd: () -> Unit,
+    onDelete: (String) -> Unit,
+    onToggleRemote: (Boolean) -> Unit
+) {
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("배달 리모콘") }) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "블루투스 리모콘 버튼으로 배달앱 화면을 탭·스와이프합니다.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+
+            StatusCard(
+                title = "1. 접근성 서비스",
+                ok = accessibilityEnabled,
+                description = "리모콘 키를 감지하고 탭·스와이프를 실행하려면 필요합니다. 폰 본체 버튼은 건드리지 않습니다.",
+                actionLabel = if (accessibilityEnabled) "설정 열기" else "권한 켜기",
+                onAction = onOpenAccessibility
+            )
+
+            StatusCard(
+                title = "2. 화면 위 오버레이",
+                ok = overlayAllowed,
+                description = "배민커넥트·쿠팡이츠 화면 위에 조준점을 띄우려면 필요합니다.",
+                actionLabel = if (overlayAllowed) "권한 확인" else "권한 주기",
+                onAction = onOpenOverlayPermission
+            )
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "3. 리모콘 매크로 사용",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = "꺼 두면 리모콘 버튼이 원래대로 동작합니다.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(checked = remoteEnabled, onCheckedChange = onToggleRemote)
+                }
+            }
+
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = overlayAllowed,
+                onClick = onShowAim
+            ) {
+                Text("조준점 띄우기")
+            }
+
+            Text(
+                text = if (draftStart == null) {
+                    "아직 찍은 좌표가 없습니다. 조준점을 띄워 버튼 위에 끌어다 놓으세요."
+                } else {
+                    "마지막 좌표 — 시작 (${draftStart.x.toInt()}, ${draftStart.y.toInt()})" +
+                        (draftEnd?.let { " · 끝 (${it.x.toInt()}, ${it.y.toInt()})" } ?: "")
+                },
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            OutlinedButton(
+                modifier = Modifier.fillMaxWidth(),
+                enabled = draftStart != null,
+                onClick = onQuickAdd
+            ) {
+                Text("이 좌표로 매크로 추가 (재생/한 번)")
+            }
+
+            Text(
+                text = "매크로 ${bindings.size}개",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            if (bindings.isEmpty()) {
+                Text(
+                    text = "등록된 매크로가 없습니다. 좌표를 찍고 위 버튼으로 추가하면 바로 동작합니다.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                bindings.forEach { binding ->
+                    MacroRow(binding = binding, onDelete = onDelete)
+                }
+            }
+
+            Text(
+                text = "배달앱 화면은 캡처가 막혀 있어, 화면을 찍는 대신 조준점을 직접 끌어다 놓는 방식입니다.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(
+    title: String,
+    ok: Boolean,
+    description: String,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (ok) "켜짐" else "꺼짐",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (ok) Color(0xFF66BB6A) else MaterialTheme.colorScheme.error
+                )
+            }
+            Text(text = description, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = onAction) { Text(actionLabel) }
+        }
+    }
+}
+
+@Composable
+private fun MacroRow(binding: MacroBinding, onDelete: (String) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${binding.button.label} · ${binding.pressType.label} → ${binding.actionType.label}",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = "대상: ${binding.targetLabel ?: "모든 앱"} · 시작 " +
+                        "(${binding.start.x.toInt()}, ${binding.start.y.toInt()})",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            TextButton(onClick = { onDelete(binding.id) }) { Text("삭제") }
+        }
+    }
+}

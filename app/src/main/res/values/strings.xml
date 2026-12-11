@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">배달 리모콘</string>
+    <string name="accessibility_service_label">배달 리모콘 · 리모콘 키 감지</string>
+    <string name="accessibility_description">블루투스 리모콘의 버튼(재생/이전/다음/볼륨)을 눌렀을 때 저장된 매크로(탭·스와이프)를 실행합니다. 스마트폰 본체 버튼은 건드리지 않습니다.</string>
+</resources>

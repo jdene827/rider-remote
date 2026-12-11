@@ -1,0 +1,70 @@
+# 배달 리모콘 (Rider Remote)
+
+제이든 님 전용 안드로이드 앱입니다. **블루투스 리모콘 버튼 하나로 배민커넥트·쿠팡이츠 화면을 탭·스와이프**합니다.
+플레이스토어 배포용이 아니라 **폰에 APK로 직접 설치해 쓰는 개인용 앱**입니다.
+
+## 왜 따로 만드나
+
+지금 쓰는 키매퍼는 ① 리모콘과 폰 본체 버튼이 섞여서 폰 볼륨까지 매크로가 먹고, ② 배달앱 화면은 캡처가 막혀 좌표를 감으로 찍어야 하고, ③ 앱별로 다른 동작을 만들기가 번거롭습니다. 이 앱은 그 세 가지를 처음부터 해결하는 구조입니다.
+
+1. **리모콘 전용 필터링** — 외부 입력 장치(`InputDevice.isExternal == true`)의 키만 가로채고, 폰 본체 볼륨·측면 버튼은 손대지 않고 그대로 통과시킵니다.
+2. **화면 위 조준점** — 캡처 대신 반투명 원을 배달앱 화면 위에 띄워 끌어다 놓는 방식으로 좌표를 저장합니다.
+3. **앱별 자동 분기 + 한글 UI** — 화면 앞에 있는 앱(배민커넥트/쿠팡이츠/전체)에 따라 같은 버튼도 다른 매크로를 실행합니다.
+
+## 폰에 설치하기
+
+1. GitHub **Actions → `Android 빌드`** 실행 결과의 `rider-debug-apk` 아티팩트를 내려받습니다.
+2. 폰에서 APK를 열어 설치합니다(출처를 알 수 없는 앱 설치 허용 필요).
+3. 앱을 열고 **① 접근성 서비스 → ② 화면 위 오버레이 → ③ 리모콘 매크로 사용** 순서로 켭니다.
+
+## 사용 순서
+
+1. 리모콘을 폰에 블루투스로 연결합니다.
+2. 배민커넥트(또는 쿠팡이츠)를 엽니다.
+3. 앱에서 **조준점 띄우기** → 파란 원(시작)을 누를 버튼 위로, 주황 원(끝)을 스와이프 도착점으로 끌어다 놓습니다. 탭이면 두 원을 같은 자리에 둡니다.
+4. **저장하고 닫기** → 앱으로 돌아와 **이 좌표로 매크로 추가**.
+5. 배달앱 화면에서 리모콘의 **재생/일시정지** 버튼을 한 번 누르면 저장한 좌표가 탭(또는 스와이프)됩니다.
+
+## 권한 3개와 이유
+
+| 권한 | 쓰는 곳 | 없으면 |
+|---|---|---|
+| 접근성(AccessibilityService) | 리모콘 키 감지(`onKeyEvent`) + 탭·스와이프 실행(`dispatchGesture`) | 매크로가 동작하지 않음 |
+| 다른 앱 위에 표시(SYSTEM_ALERT_WINDOW) | 조준점 오버레이 | 좌표를 찍을 수 없음 |
+| 블루투스 연결(BLUETOOTH_CONNECT) | 리모콘 기기 이름 확인 | 리모콘 이름으로 구분할 수 없음 |
+
+앱은 인터넷 권한을 쓰지 않습니다. 좌표·매크로 설정은 폰 안(`SharedPreferences`)에만 저장됩니다.
+
+## 프로젝트 구조
+
+```
+app/src/main/java/com/jdene/riderremote/
+├── MainActivity.kt                 화면 + 권한 상태 확인
+├── data/MacroModels.kt             버튼·누름방식·좌표·매크로 모델
+├── data/MacroStore.kt              매크로 저장/조회(SharedPreferences + JSON)
+├── service/RiderAccessibilityService.kt   외부 리모콘 키만 골라 매크로 실행
+├── service/GestureRunner.kt        탭·스와이프 실행
+├── service/AimOverlayService.kt    화면 위 조준점(시작/끝) 드래그
+└── ui/HomeScreen.kt                한글 홈 화면
+```
+
+## 빌드
+
+- **Android Studio**: 이 폴더를 열고 `Run` (JDK 17, AGP 8.9.2 / Gradle 8.11.1).
+- **GitHub Actions**: `main`에 push하거나 Actions 탭에서 `Android 빌드`를 수동 실행하면 Debug APK가 아티팩트로 올라옵니다.
+
+## AI 코드 작성 파이프라인
+
+`.github/workflows/ai-coder.yml` — 이슈에 `ai-code` 라벨을 달면 Gemini가 이슈 내용대로 코드를 고쳐 `ai/issue-N` 브랜치에 올리고 PR을 만들며, 이어서 `android-build.yml`이 Debug APK 빌드까지 확인합니다.
+필요한 저장소 설정:
+
+- **Settings → Secrets and variables → Actions → New repository secret**: `GEMINI_API_KEY`
+- **Settings → Actions → General → Workflow permissions → Read and write permissions**
+- 같은 화면의 **Allow GitHub Actions to create and approve pull requests** 체크
+
+## 남은 일(다음 단계)
+
+- 매크로 편집 화면(버튼·싱글/더블/롱·대상 앱 고르기)
+- 대상 앱 목록에서 배민커넥트·쿠팡이츠 선택(설치된 앱 패키지 읽기)
+- 리모콘 기기 이름 선택 UI
+- 스와이프 속도(길게 누르기) 조절
