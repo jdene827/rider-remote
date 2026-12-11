@@ -108,22 +108,28 @@ def call(model):
 
 
 data, used, last_err = None, None, "알 수 없는 오류"
-for model in models:
-    for attempt in range(1, 4):
-        try:
-            data, used = call(model), model
-            break
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")
-            print(f"[{model}] 시도 {attempt} 실패 — HTTP {e.code}: {detail[:400]}", flush=True)
-            last_err = f"{model} → HTTP {e.code}: {detail[:300]}"
-            if e.code in (400, 401, 403, 404):
+for round_no in range(2):
+    if round_no > 0:
+        print("모든 모델이 혼잡했습니다. 20초 뒤 한 번 더 시도합니다.", flush=True)
+        time.sleep(20)
+    for model in models:
+        for attempt in range(1, 4):
+            try:
+                data, used = call(model), model
                 break
-            time.sleep(5 * attempt)
-        except Exception as e:
-            print(f"[{model}] 시도 {attempt} 실패 — {type(e).__name__}: {e}", flush=True)
-            last_err = f"{model} → {type(e).__name__}: {e}"
-            time.sleep(5 * attempt)
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode("utf-8", "replace")
+                print(f"[{model}] 시도 {attempt} 실패 — HTTP {e.code}: {detail[:400]}", flush=True)
+                last_err = f"{model} → HTTP {e.code}: {detail[:300]}"
+                if e.code in (400, 401, 403, 404):
+                    break
+                time.sleep(5 * attempt)
+            except Exception as e:
+                print(f"[{model}] 시도 {attempt} 실패 — {type(e).__name__}: {e}", flush=True)
+                last_err = f"{model} → {type(e).__name__}: {e}"
+                time.sleep(5 * attempt)
+        if data:
+            break
     if data:
         break
 

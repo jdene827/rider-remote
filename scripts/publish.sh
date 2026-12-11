@@ -3,6 +3,10 @@
 set -euo pipefail
 
 N="${ISSUE_NUMBER:?ISSUE_NUMBER 가 필요합니다}"
+
+# 러너에 git 사용자 정보가 없어 커밋이 실패하지 않도록 여기서 설정합니다.
+git config user.name "gemini-ai-coder[bot]"
+git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 TITLE=$(head -c 120 /tmp/issue_title.txt)
 SUMMARY=$(cat /tmp/ai_summary.txt)
 BRANCH="ai/issue-${N}"
