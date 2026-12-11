@@ -1,5 +1,6 @@
 package com.jdene.riderremote.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,12 +47,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import android.text.format.DateFormat
 import com.jdene.riderremote.BuildConfig
+import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
-import com.jdene.riderremote.data.DeliveryApps
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.LastKeyReport
@@ -102,7 +104,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "배달 리모콘",
+                            text = stringResource(R.string.home_title),
                             fontWeight = FontWeight.Bold
                         )
                         VersionPill()
@@ -126,9 +128,9 @@ fun HomeScreen(
         ) {
             // 상단 상태 요약 칩 — 권한 상태를 한눈에
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatusPill(label = "접근성", on = accessibilityEnabled)
-                StatusPill(label = "오버레이", on = overlayAllowed)
-                StatusPill(label = "시각화", on = showExecutionVisual && overlayAllowed)
+                StatusPill(label = stringResource(R.string.home_status_accessibility), on = accessibilityEnabled)
+                StatusPill(label = stringResource(R.string.home_status_overlay), on = overlayAllowed)
+                StatusPill(label = stringResource(R.string.home_status_visual), on = showExecutionVisual && overlayAllowed)
             }
 
             if (!accessibilityEnabled || !overlayAllowed) {
@@ -150,19 +152,21 @@ fun HomeScreen(
             ) {
                 Column {
                     SwitchTile(
-                        title = "리모콘 매크로 사용",
-                        description = "꺼 두면 리모콘 버튼이 원래대로 동작합니다.",
+                        title = stringResource(R.string.home_tile_remote_enabled_title),
+                        description = stringResource(R.string.home_tile_remote_enabled_desc),
                         checked = remoteEnabled,
                         onCheckedChange = onToggleRemote
                     )
                     TileDivider()
                     SwitchTile(
-                        title = "매크로 실행 시각화",
-                        description = if (overlayAllowed) {
-                            "매크로가 실행될 때 눌리는 위치·스와이프 경로를 화면에 잠깐 표시합니다."
-                        } else {
-                            "화면 위 오버레이 권한을 켜면 표시됩니다."
-                        },
+                        title = stringResource(R.string.home_tile_visual_enabled_title),
+                        description = stringResource(
+                            if (overlayAllowed) {
+                                R.string.home_tile_visual_enabled_desc_allowed
+                            } else {
+                                R.string.home_tile_visual_enabled_desc_denied
+                            }
+                        ),
                         checked = showExecutionVisual && overlayAllowed,
                         enabled = overlayAllowed,
                         onCheckedChange = onToggleExecutionVisual
@@ -183,18 +187,18 @@ fun HomeScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "시각화 모양",
+                                text = stringResource(R.string.home_visual_style_label),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = visualStyle.summary,
+                                text = visualSummary(visualStyle),
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         OutlinedButton(onClick = onOpenVisualStyle, shape = ButtonShape) {
-                            Text("꾸미기")
+                            Text(stringResource(R.string.home_visual_style_customize))
                         }
                     }
                     TileDivider()
@@ -206,14 +210,14 @@ fun HomeScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "리모콘 기기 지정",
+                                text = stringResource(R.string.home_tile_device_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = if (remoteDeviceName.isBlank()) {
-                                    "모든 리모콘 (외부 기기 전체)"
+                                    stringResource(R.string.home_tile_device_all)
                                 } else {
                                     remoteDeviceName
                                 },
@@ -225,7 +229,7 @@ fun HomeScreen(
                             onClick = onOpenRemoteDevicePicker,
                             shape = ButtonShape
                         ) {
-                            Text("기기 선택")
+                            Text(stringResource(R.string.home_tile_device_select))
                         }
                     }
                     TileDivider()
@@ -237,13 +241,13 @@ fun HomeScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "리모콘 키 인식 범위",
+                                text = stringResource(R.string.home_tile_filter_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = keyFilterMode.label,
+                                text = keyFilterLabel(keyFilterMode),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -252,7 +256,7 @@ fun HomeScreen(
                             onClick = onOpenKeyFilterPicker,
                             shape = ButtonShape
                         ) {
-                            Text("변경")
+                            Text(stringResource(R.string.home_tile_filter_change))
                         }
                     }
                 }
@@ -266,7 +270,7 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                androidx.compose.material3.Button(
+                Button(
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp),
@@ -276,7 +280,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("조준점 띄우기", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.home_aim_button), fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
@@ -289,7 +293,7 @@ fun HomeScreen(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("매크로 추가", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.home_add_macro_button), fontWeight = FontWeight.SemiBold)
                 }
             }
 
@@ -307,16 +311,27 @@ fun HomeScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "마지막 좌표",
+                            text = stringResource(R.string.home_draft_title),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = if (draftStart == null) {
-                                "아직 없습니다 — 조준점을 띄워 버튼 위에 끌어다 놓으세요"
+                                stringResource(R.string.home_draft_empty)
                             } else {
-                                "시작 ${draftStart.x.toInt()}, ${draftStart.y.toInt()}" +
-                                    (draftEnd?.let { "  ·  끝 ${it.x.toInt()}, ${it.y.toInt()}" } ?: "")
+                                val startText = stringResource(
+                                    R.string.home_draft_start,
+                                    draftStart.x.toInt(),
+                                    draftStart.y.toInt()
+                                )
+                                val endText = draftEnd?.let {
+                                    "  " + stringResource(
+                                        R.string.home_draft_end,
+                                        it.x.toInt(),
+                                        it.y.toInt()
+                                    ).trimStart()
+                                } ?: ""
+                                startText + endText
                             },
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = if (draftStart == null) FontWeight.Normal else FontWeight.SemiBold
@@ -324,7 +339,7 @@ fun HomeScreen(
                     }
                     if (draftStart != null) {
                         TextButton(onClick = onQuickAdd) {
-                            Text("빠른 추가", fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.common_quick_add), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -335,13 +350,13 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "매크로",
+                    text = stringResource(R.string.home_macro_list_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "${bindings.size}개",
+                    text = stringResource(R.string.home_macro_count, bindings.size),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -361,12 +376,12 @@ fun HomeScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "등록된 매크로가 없습니다",
+                            text = stringResource(R.string.home_macro_empty_title),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "좌표를 찍고 매크로를 추가하면 리모콘 버튼 하나로 바로 동작합니다.",
+                            text = stringResource(R.string.home_macro_empty_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -374,11 +389,11 @@ fun HomeScreen(
                 }
             } else {
                 Text(
-                    text = "배달앱별로 묶어서 보여 줍니다. 배민커넥트·쿠팡이츠 매크로는 그 앱이 화면 앞에 있을 때만 동작합니다.",
+                    text = stringResource(R.string.home_macro_guide_apps),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                bindings.sortedBy { DeliveryApps.orderOf(it.targetPackage) }.forEach { binding ->
+                bindings.sortedBy { it.targetLabel ?: "" }.forEach { binding ->
                     MacroCard(
                         binding = binding,
                         onEdit = { onEditMacro(binding) },
@@ -393,12 +408,12 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
             Text(
-                text = "조준점을 띄운 채 배달앱으로 넘어가 원을 끌어다 놓으면 그 자리에 탭·스와이프합니다.",
+                text = stringResource(R.string.home_macro_guide_aim),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = "프리셋에서 수락·거절·배차받기·배달완료·정보올리기·정보내리기·이전배달확인·뒤로가기를 고르면 설정이 한 번에 채워집니다. '뒤로가기'는 좌표 없이 시스템 뒤로가기를 실행합니다.",
+                text = stringResource(R.string.home_macro_guide_presets),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -426,6 +441,7 @@ private fun VersionPill() {
 @Composable
 private fun StatusPill(label: String, on: Boolean) {
     val color = if (on) RiderPalette.Mint else MaterialTheme.colorScheme.onSurfaceVariant
+    val stateText = stringResource(if (on) R.string.common_on else R.string.common_off)
     Row(
         modifier = Modifier
             .background(color.copy(alpha = if (on) 0.14f else 0.08f), PillShape)
@@ -440,7 +456,7 @@ private fun StatusPill(label: String, on: Boolean) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = "$label ${if (on) "ON" else "OFF"}",
+            text = "$label $stateText",
             style = MaterialTheme.typography.labelSmall,
             color = color,
             fontWeight = FontWeight.SemiBold
@@ -463,27 +479,31 @@ private fun LastKeyCard(lastKey: LastKeyReport?, onClear: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "최근 키 입력 (리모콘 진단)",
+                    text = stringResource(R.string.diag_card_title),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 if (lastKey != null) {
                     TextButton(onClick = onClear) {
-                        Text("지우기", style = MaterialTheme.typography.labelMedium)
+                        Text(stringResource(R.string.common_clear), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
             if (lastKey == null) {
                 Text(
-                    text = "아직 받은 키가 없습니다. 리모콘을 한 번 눌러 보세요.\n" +
-                        "이 줄이 그대로면 접근성 서비스가 리모콘 키를 받지 못하는 상태입니다.",
+                    text = "${stringResource(R.string.diag_empty)}\n${stringResource(R.string.home_diag_empty_hint)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Text(
-                    text = "${lastKey.keyName} · ${deviceText(lastKey)} · ${timeText(lastKey.atMillis)}",
+                    text = stringResource(
+                        R.string.diag_key_format,
+                        lastKey.keyName,
+                        deviceText(lastKey),
+                        timeText(lastKey.atMillis)
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -498,12 +518,13 @@ private fun LastKeyCard(lastKey: LastKeyReport?, onClear: () -> Unit) {
     }
 }
 
+@Composable
 private fun deviceText(report: LastKeyReport): String {
-    val name = report.deviceName?.takeIf { it.isNotBlank() } ?: "기기 이름 없음"
+    val name = report.deviceName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.diag_device_none)
     val kind = when {
-        report.external -> "외부 기기"
-        report.virtualDevice -> "가상 기기"
-        else -> "외부 확인 안 됨"
+        report.external -> stringResource(R.string.diag_device_external)
+        report.virtualDevice -> stringResource(R.string.diag_device_virtual)
+        else -> stringResource(R.string.diag_device_unknown)
     }
     return "$name · $kind"
 }
@@ -539,7 +560,7 @@ private fun PermissionBanner(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "권한을 켜야 매크로가 동작합니다",
+                    text = stringResource(R.string.home_permissions_warning_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -547,17 +568,17 @@ private fun PermissionBanner(
 
             if (!accessibilityEnabled) {
                 PermissionLine(
-                    title = "접근성 서비스",
-                    description = "리모콘 키 감지 · 탭·스와이프 실행",
-                    actionLabel = "켜기",
+                    title = stringResource(R.string.home_permissions_accessibility_title),
+                    description = stringResource(R.string.home_permissions_accessibility_desc),
+                    actionLabel = stringResource(R.string.home_permissions_turn_on),
                     onAction = onOpenAccessibility
                 )
             }
             if (!overlayAllowed) {
                 PermissionLine(
-                    title = "화면 위 오버레이",
-                    description = "조준점 · 실행 시각화에 필요",
-                    actionLabel = "켜기",
+                    title = stringResource(R.string.home_permissions_overlay_title),
+                    description = stringResource(R.string.home_permissions_overlay_desc),
+                    actionLabel = stringResource(R.string.home_permissions_turn_on),
                     onAction = onOpenOverlayPermission
                 )
             }
@@ -616,13 +637,13 @@ private fun CompactPermissionRow(onOpenSettings: () -> Unit) {
         )
         Spacer(Modifier.width(8.dp))
         Text(
-            text = "권한 모두 켜짐",
+            text = stringResource(R.string.home_permissions_all_on),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f)
         )
         TextButton(onClick = onOpenSettings) {
-            Text("설정", style = MaterialTheme.typography.labelMedium)
+            Text(stringResource(R.string.common_settings), style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -679,7 +700,10 @@ private fun MacroCard(
     onDelete: () -> Unit
 ) {
     val accent = RiderPalette.accentFor(binding.targetPackage)
-    val presetLabel = DeliveryPreset.labelOf(binding.preset)
+    val preset = DeliveryPreset.fromName(binding.preset)
+    val presetText = presetLabel(preset).takeIf { it.isNotEmpty() }
+    val buttonText = triggerLabel(binding.button)
+    val pressText = pressLabel(binding.pressType)
 
     Card(
         modifier = Modifier
@@ -695,14 +719,18 @@ private fun MacroCard(
                 .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)
         ) {
             Row {
-                AppBadge(packageName = binding.targetPackage, accent = accent)
+                AppBadge(
+                    targetPackage = binding.targetPackage,
+                    targetLabel = binding.targetLabel,
+                    accent = accent
+                )
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PillTag("${binding.button.label} · ${binding.pressType.label}")
+                        PillTag("$buttonText · $pressText")
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = binding.targetLabel ?: "모든 앱",
+                            text = binding.targetLabel ?: stringResource(R.string.common_all_apps),
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
                             fontWeight = FontWeight.SemiBold
@@ -710,14 +738,14 @@ private fun MacroCard(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = actionTitle(binding),
+                        text = actionTitle(binding, presetText),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    if (presetLabel != null) {
+                    if (presetText != null) {
                         Text(
-                            text = "프리셋 · $presetLabel",
+                            text = stringResource(R.string.home_preset_tag, presetText),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -745,7 +773,7 @@ private fun MacroCard(
                         modifier = Modifier.size(17.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("지금 실행", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.home_macro_run_now), style = MaterialTheme.typography.labelMedium)
                 }
                 TextButton(onClick = onEdit) {
                     Icon(
@@ -754,7 +782,7 @@ private fun MacroCard(
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text("편집", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.common_edit), style = MaterialTheme.typography.labelMedium)
                 }
                 TextButton(onClick = onDelete) {
                     Icon(
@@ -765,7 +793,7 @@ private fun MacroCard(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        "삭제",
+                        stringResource(R.string.common_delete),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -775,49 +803,72 @@ private fun MacroCard(
     }
 }
 
-private fun actionTitle(binding: MacroBinding): String {
-    val presetLabel = DeliveryPreset.labelOf(binding.preset)
-    return when (binding.actionType) {
-        ActionType.TAP -> "→ 탭"
-        ActionType.SWIPE -> "→ 스와이프 (${binding.durationMs}ms)"
-        ActionType.AUTO_TEXT -> "→ ${presetLabel ?: "화면 버튼 자동"}"
-        ActionType.LAUNCH_APP -> "→ 앱 켜기 · ${binding.launchDisplayName}"
-        ActionType.BACK -> "→ 뒤로가기"
-    }
+@Composable
+private fun actionTitle(binding: MacroBinding, presetText: String?): String = when (binding.actionType) {
+    ActionType.TAP -> stringResource(R.string.home_action_title_tap)
+    ActionType.SWIPE -> stringResource(R.string.home_action_title_swipe, binding.durationMs)
+    ActionType.AUTO_TEXT -> stringResource(
+        R.string.home_action_title_auto_text,
+        presetText ?: actionLabel(ActionType.AUTO_TEXT)
+    )
+    ActionType.LAUNCH_APP -> stringResource(R.string.home_action_title_launch, launchName(binding))
+    ActionType.BACK -> stringResource(R.string.home_action_title_back)
 }
 
+@Composable
+private fun launchName(binding: MacroBinding): String =
+    binding.launchLabel?.takeIf { it.isNotBlank() }
+        ?: binding.launchPackage?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.home_launch_unset)
+
+@Composable
 private fun detailText(binding: MacroBinding): String = when (binding.actionType) {
     ActionType.SWIPE -> {
-        val coords =
-            "좌표 (${binding.start.x.toInt()}, ${binding.start.y.toInt()}) → (${binding.end.x.toInt()}, ${binding.end.y.toInt()})"
+        val coords = stringResource(
+            R.string.home_detail_swipe_coords,
+            binding.start.x.toInt(),
+            binding.start.y.toInt(),
+            binding.end.x.toInt(),
+            binding.end.y.toInt()
+        )
         val preset = DeliveryPreset.fromName(binding.preset)
         val looksDiagonal = kotlin.math.abs(binding.end.x - binding.start.x) > 2f
         if (preset?.isVerticalSheetSwipe == true && looksDiagonal) {
             // 0.2.6: 0.2.5까지 저장된 대각선 스와이프를 바로 알 수 있게.
-            "$coords\n대각선으로 잡혀 있음 — 편집에서 '프리셋 기본 좌표로 되돌리기'를 누르면 세로 중앙선으로 맞춰집니다"
+            "$coords\n${stringResource(R.string.home_detail_swipe_diagonal_hint)}"
         } else {
             coords
         }
     }
-    ActionType.TAP ->
-        "좌표 (${binding.start.x.toInt()}, ${binding.start.y.toInt()})"
+    ActionType.TAP -> stringResource(
+        R.string.home_detail_tap_coords,
+        binding.start.x.toInt(),
+        binding.start.y.toInt()
+    )
     ActionType.AUTO_TEXT -> {
-        val keywordText = if (binding.keywords.isEmpty()) "없음" else binding.keywords.joinToString(", ")
-        "찾는 글자 · $keywordText"
+        val keywordText = if (binding.keywords.isEmpty()) {
+            stringResource(R.string.common_none)
+        } else {
+            binding.keywords.joinToString(", ")
+        }
+        stringResource(R.string.home_detail_auto_text, keywordText)
     }
     ActionType.LAUNCH_APP -> {
-        val pkg = binding.launchPackage?.takeIf { it.isNotBlank() } ?: "패키지 미지정"
-        "실행할 앱 · ${binding.launchDisplayName} ($pkg)"
+        val pkg = binding.launchPackage?.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.home_launch_pkg_unset)
+        stringResource(R.string.home_detail_launch_app, launchName(binding), pkg)
     }
-    ActionType.BACK -> "안드로이드 시스템 뒤로가기 · 좌표 없이 동작합니다"
+    ActionType.BACK -> stringResource(R.string.home_detail_back)
 }
 
 @Composable
-private fun AppBadge(packageName: String?, accent: Color) {
-    val letter = when (packageName) {
-        DeliveryApps.BAEMIN.packageName -> "배"
-        DeliveryApps.COUPANG.packageName -> "쿠"
-        else -> "전"
+private fun AppBadge(targetPackage: String?, targetLabel: String?, accent: Color) {
+    val letter = when {
+        targetPackage == null -> stringResource(R.string.home_badge_all)
+        !targetLabel.isNullOrBlank() -> targetLabel.trim().take(1).uppercase()
+        else -> targetPackage.substringAfterLast('.').take(1).uppercase().ifEmpty {
+            stringResource(R.string.home_badge_all)
+        }
     }
     Box(
         modifier = Modifier
