@@ -148,7 +148,9 @@ fun MacroEditDialog(
     var endY by rememberSaveable { mutableStateOf(initialEnd.y.roundToInt()) }
 
     var durationMs by rememberSaveable {
-        mutableStateOf((initialBinding?.durationMs ?: if (initialIsSwipe) 320 else 60).toFloat())
+        mutableStateOf(
+            (initialBinding?.durationMs ?: if (initialIsSwipe) 320 else 60).toFloat().coerceIn(120f, 800f)
+        )
     }
     var keywordsText by rememberSaveable {
         mutableStateOf(initialBinding?.keywords?.joinToString(", ").orEmpty())
@@ -634,7 +636,7 @@ fun MacroEditDialog(
 
                         Text(
                             text = if (actionType == ActionType.SWIPE) {
-                                stringResource(R.string.macro_coord_status_swipe, startText, endText)
+                                safeString(R.string.macro_coord_status_swipe, startText, endText)
                             } else {
                                 stringResource(R.string.macro_coord_status_tap, startText)
                             },
@@ -1059,13 +1061,13 @@ fun MacroEditDialog(
                                         }
                                         Text(
                                             text = if (horizontalSlide) {
-                                                stringResource(
+                                                safeString(
                                                     R.string.macro_preset_reset_horizontal,
                                                     defaultFrom.x.roundToInt(), defaultFrom.y.roundToInt(),
                                                     defaultTo.x.roundToInt(), defaultTo.y.roundToInt()
                                                 )
                                             } else {
-                                                stringResource(
+                                                safeString(
                                                     R.string.macro_preset_reset_vertical,
                                                     defaultFrom.x.roundToInt(), defaultFrom.y.roundToInt(),
                                                     defaultTo.x.roundToInt(), defaultTo.y.roundToInt()
