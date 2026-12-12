@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_picker_multi_title">Select apps</string>
+    <string name="app_picker_confirm">Done (%1$d)</string>
+    <string name="app_picker_empty">No app selected (all apps)</string>
+    <string name="macro_target_multi_hint">You can pick more than one app.</string>
+    <string name="macro_target_summary_more">%1$s +%2$d</string>
+    <string name="macro_section_details">Advanced settings</string>
+    <string name="macro_details_expand">Show advanced settings</string>
+    <string name="macro_details_collapse">Hide advanced settings</string>
+    <string name="group_auto_toggle_title">Auto ON/OFF by app</string>
+    <string name="group_auto_toggle_desc">Turns this group on when one of its apps is in front, off when another app is.</string>
+    <string name="group_apps_button">%1$d apps</string>
+    <string name="group_apps_none">No apps set (manual)</string>
+    <string name="group_apps_none_desc">Pick apps to use auto ON/OFF.</string>
+    <string name="group_apps_pick_title">Apps for this group</string>
+    <string name="group_auto_pill">Auto</string>
+</resources>

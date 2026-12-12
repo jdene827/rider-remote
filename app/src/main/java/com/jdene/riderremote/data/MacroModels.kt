@@ -86,12 +86,33 @@ data class MacroBinding(
     val preset: String? = null,
     val launchPackage: String? = null,
     val launchLabel: String? = null,
-    val groupId: String = MacroGroup.DEFAULT_ID
+    val groupId: String = MacroGroup.DEFAULT_ID,
+    val extraTargetPackages: List<String> = emptyList(),
+    val extraTargetLabels: List<String> = emptyList()
 ) {
     val launchDisplayName: String
         get() = launchLabel?.takeIf { it.isNotBlank() }
             ?: launchPackage?.takeIf { it.isNotBlank() }
             ?: "No app selected"
+
+    val allTargetPackages: List<String>
+        get() = buildList {
+            targetPackage?.trim()?.takeIf { it.isNotEmpty() && it != "null" }?.let { add(it) }
+            extraTargetPackages.forEach { pkg ->
+                val cleaned = pkg.trim()
+                if (cleaned.isNotEmpty() && cleaned != "null") add(cleaned)
+            }
+        }.distinct()
+
+    val isAllApps: Boolean
+        get() = allTargetPackages.isEmpty()
+
+    fun matchesForeground(pkg: String?): Boolean {
+        val targets = allTargetPackages
+        if (targets.isEmpty()) return true
+        val current = pkg?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return current in targets
+    }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -113,6 +134,12 @@ data class MacroBinding(
         put("launchPackage", launchPackage ?: JSONObject.NULL)
         put("launchLabel", launchLabel ?: JSONObject.NULL)
         put("groupId", groupId)
+        if (extraTargetPackages.isNotEmpty()) {
+            put("extraTargetPackages", JSONArray(extraTargetPackages))
+        }
+        if (extraTargetLabels.isNotEmpty()) {
+            put("extraTargetLabels", JSONArray(extraTargetLabels))
+        }
     }
 
     companion object {
@@ -136,6 +163,17 @@ data class MacroBinding(
             } else {
                 emptyList()
             }
+
+            val rawExtraPackages = readStringList(json.optJSONArray("extraTargetPackages"))
+            val rawExtraLabels = readStringList(json.optJSONArray("extraTargetLabels"))
+            val hasExtraLabels = json.has("extraTargetLabels") && !json.isNull("extraTargetLabels")
+            val pairedCount = if (hasExtraLabels) {
+                minOf(rawExtraPackages.size, rawExtraLabels.size)
+            } else {
+                rawExtraPackages.size
+            }
+            val extraPackages = rawExtraPackages.take(pairedCount)
+            val extraLabels = if (hasExtraLabels) rawExtraLabels.take(pairedCount) else emptyList()
 
             return MacroBinding(
                 id = json.optString("id"),
@@ -168,8 +206,18 @@ data class MacroBinding(
                     .takeIf { it.isNotBlank() && it != "null" },
                 groupId = json.optString("groupId")
                     .takeIf { it.isNotBlank() && it != "null" }
-                    ?: MacroGroup.DEFAULT_ID
+                    ?: MacroGroup.DEFAULT_ID,
+                extraTargetPackages = extraPackages,
+                extraTargetLabels = extraLabels
             )
+        }
+
+        private fun readStringList(array: JSONArray?): List<String> {
+            if (array == null) return emptyList()
+            return (0 until array.length()).mapNotNull { index ->
+                if (array.isNull(index)) return@mapNotNull null
+                array.optString(index).trim().takeIf { it.isNotEmpty() && it != "null" }
+            }
         }
     }
 }
