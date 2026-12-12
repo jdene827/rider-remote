@@ -7,6 +7,14 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
+      1.1.0: 홈 화면 배너 광고(Google Mobile Ads)를 받아 오기 위한 인터넷 권한입니다.
+      광고는 홈 화면 맨 아래 배너 한 곳에서만 부르고, 접근성 서비스·오버레이·매크로 실행
+      흐름에서는 부르지 않습니다. 광고를 못 받아도 앱 기능은 그대로 동작합니다.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!--
       외부 블루투스 리모콘의 기기 이름을 확인하기 위한 권한입니다.
       Android 12+ 는 BLUETOOTH_CONNECT, 그 이전 버전은 BLUETOOTH 를 씁니다.
     -->
@@ -37,6 +45,15 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.RiderRemote">
+
+        <!--
+          1.1.0: AdMob 앱 ID. Google 이 공개한 테스트 앱 ID 를 기본값으로 두었습니다.
+          출시용 앱 ID 는 AdMob 콘솔에서 이 앱을 등록한 뒤 이 값을 바꿉니다.
+          (이 meta-data 가 없으면 Google Mobile Ads SDK 가 초기화되지 않습니다)
+        -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
 
         <activity
             android:name=".MainActivity"

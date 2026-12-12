@@ -17,4 +17,11 @@
     <string name="home_detail_launch_app">App to launch · %1$s (%2$s)</string>
     <string name="home_detail_back">Android system Back · Works without coordinates</string>
     <string name="home_badge_all">A</string>
+    <string name="home_backup_title">Macro backup</string>
+    <string name="home_backup_desc">Save your macros and screen settings as one JSON file, and bring them back on a new phone.</string>
+    <string name="home_backup_export">Export</string>
+    <string name="home_backup_import">Import</string>
+    <string name="home_backup_last">Last backup %1$s · %2$d macros</string>
+    <string name="home_backup_never">No backup yet · %1$d macros</string>
+    <string name="home_backup_file_hint">The file also stores the target app IDs of your macros.</string>
 </resources>

@@ -4,10 +4,23 @@
 
 ## 0. 절대 규칙
 
-- 이 앱은 **개인용/유틸리티 APK**입니다. 플레이스토어 정책·광고·결제·계정·서버 통신을 넣지 않습니다.
-- **새 권한을 추가하지 않습니다.** 현재 매니페스트의 `SYSTEM_ALERT_WINDOW`, 접근성 서비스, `BLUETOOTH_CONNECT`, `VIBRATE`만 사용합니다. 인터넷 권한 금지.
-- **외부 라이브러리를 추가하지 않습니다.** `gradle/libs.versions.toml`의 현재 항목(Compose BOM, core-ktx, activity-compose, lifecycle-runtime-ktx)만 사용합니다. DataStore·Room·Hilt·Retrofit·WorkManager 금지.
-- 손대는 범위: `app/src/**`, `app/build.gradle.kts`, `README.md`, `SPEC.md`. `.github/`, `gradle.properties`, 서명 파일, `gradle/**`는 수정 금지.
+- 이 앱은 **Google Play 에 출시하는 유틸리티 앱**입니다. 계정·결제·자체 서버는 넣지 않습니다.
+- **광고는 홈 화면 최하단의 배너 한 곳만** 허용합니다(1.1.0 개정). 그 밖의 광고 형태와 위치는 금지합니다.
+  - 허용: `HomeScreen` 의 홈 화면 맨 아래 배너(`ads/BannerAds.kt`, Google Mobile Ads).
+  - 금지: 전면·보상형·네이티브·오버레이 광고, 앱 실행/복귀/매크로 저장 직후의 자동 노출,
+    조준점 오버레이·실행 시각화·다른 앱 위 광고, **접근성 서비스와 오버레이 서비스 안에서의 광고 호출**,
+    매크로 실행 흐름에서의 광고 호출, 광고 시청을 조건으로 한 기능 잠금/제한.
+  - 광고 로딩 실패·네트워크 단절이어도 앱의 리모콘·매크로 기능과 화면 배치는 그대로 동작해야 합니다.
+    (광고를 못 받으면 배너 영역 높이가 0이 되어 빈 자리도 남기지 않습니다)
+  - 테스트 단계에서는 Google 공개 테스트 광고 단위만 씁니다. 출시 전 실제 광고 단위로 바꾸는 것은 별도 작업입니다.
+- **새 권한**: 광고를 위한 `android.permission.INTERNET` 과 `ACCESS_NETWORK_STATE` 만 추가로 허용합니다
+  (1.1.0). 기존의 `SYSTEM_ALERT_WINDOW`, 접근성 서비스, `BLUETOOTH_CONNECT`, `VIBRATE` 에 더해 이 둘만 씁니다.
+  이 외의 새 권한은 추가하지 않습니다. 위치·연락처·저장소 권한 금지. 백업 파일은 SAF(문서 선택기)로만 다룹니다.
+- **외부 라이브러리**: `gradle/libs.versions.toml` 의 현재 항목(Compose BOM, core-ktx, activity-compose,
+  lifecycle-runtime-ktx)과 광고 SDK `com.google.android.gms:play-services-ads` 만 사용합니다(1.1.0).
+  DataStore·Room·Hilt·Retrofit·WorkManager·OkHttp 등 다른 라이브러리는 금지합니다.
+- 손대는 범위: `app/src/**`, `app/build.gradle.kts`, `README.md`, `SPEC.md`.
+  `.github/`, `gradle.properties`, 서명 파일, `gradle/**`(`libs.versions.toml` 포함)는 수정 금지.
 - 새 파일은 `app/src/main/java/com/jdene/riderremote/` 아래에만 만듭니다.
 - **UI 문구 언어**: `res/values/strings.xml`(영어 기본) + `res/values-ko/strings.xml`(한국어), 추가 화면별 파일 `strings_home.xml`·`strings_macro.xml`·`strings_dialogs.xml`·`strings_toast.xml`·`strings_diag.xml`·`strings_overlay.xml`·`strings_data.xml`(각각 `values-ko` 짝). 모든 사용자 노출 문구는 `stringResource`/`getString`, enum 라벨은 `ui/Labels.kt`의 헬퍼(`presetLabel`, `actionLabel`, `pressLabel`, `triggerLabel`, `keyFilterLabel`, `keyFilterSummary`, `visualSummary`) 사용.
 - minSdk 26, targetSdk/compileSdk 36, Kotlin 2.0.21, Compose(Material3). JDK 17.
@@ -132,3 +145,37 @@
 - 앱 실행 → 권한 안내 → 조준점 → 좌표 저장 → 매크로 추가 동작.
 - 폰 본체 볼륨 버튼은 볼륨 조절로 정상 동작.
 - 이전 버전에서 저장한 매크로가 새 버전에서 그대로 읽히고 실행됨.
+
+## 10. 홈 화면 배너 광고 (1.1.0, `ads/BannerAds.kt`)
+
+- 위치: `HomeScreen` 의 `Scaffold(bottomBar = …)` — 홈 화면 맨 아래 고정 영역. 스크롤되는 본문과
+  분리된 독립 레이아웃이라 매크로 카드·버튼·조준점 좌표 계산에 영향을 주지 않습니다.
+- `AndroidView` 로 `AdView` 하나만 부릅니다. `AdSize.BANNER`(320x50dp), 단위 ID 는
+  `AdUnits.BANNER`(현재 Google 공개 테스트 배너 `ca-app-pub-3940256099942544/6300978111`).
+- 광고를 받으면 50dp, `onAdFailedToLoad` 면 0dp 로 접혀 빈 자리가 남지 않습니다.
+- `onRelease` 에서 `adListener = null` 후 `destroy()`. 컴포지션을 벗어나면 다시 부르지 않습니다.
+- `RiderRemoteApp.onCreate` 에서 `MobileAds.initialize(this)` 를 `runCatching` 으로 감싸 부릅니다.
+  광고 SDK 초기화 실패가 앱 시작을 막지 않습니다.
+- 매니페스트: `com.google.android.gms.ads.APPLICATION_ID` meta-data 필수(현재 테스트 앱 ID).
+- 접근성 서비스(`RiderAccessibilityService`)·조준점 오버레이(`AimOverlayService`)·실행 시각화
+  (`ExecutionVisual`) 코드에는 광고 관련 import/호출을 두지 않습니다.
+
+## 11. 매크로 설정 백업/복원 (1.1.0, `data/MacroBackup.kt`)
+
+- 내보내기: `ActivityResultContracts.CreateDocument("application/json")` → 파일 이름 기본값
+  `remote-switch-settings-yyyyMMdd-HHmm.json`. 쓰기는 백그라운드 스레드에서 하고, 성공하면 토스트.
+- 불러오기: `ActivityResultContracts.OpenDocument()` 로 고른 파일을 읽어 **먼저 검사**한 뒤,
+  "기존 매크로 N개를 바꿉니다" 확인 다이얼로그를 거쳐 저장합니다(덮어쓰기 전 확인 필수).
+- 파일 형식: `format`(`remote-switch-settings`), `formatVersion`(1), `versionName`/`versionCode`,
+  `exportedAt`(UTC ISO), `macroCount`, `macros`(각 항목은 `MacroBinding.toJson()`),
+  `settings`(`enabled`, `remoteDeviceName`, `keyFilterMode`, `showExecutionVisual`, `visualStyle`).
+- 읽을 때: `formatVersion` 이 1보다 크면 거부. `macros`/`bindings` 배열 또는 배열만 있는 파일 허용.
+  `keyCode` 가 없거나 0 이하인 항목, 파싱이 깨진 항목은 건너뛰고 개수를 사용자에게 알립니다.
+  `id` 가 비어 있으면 새 UUID 를 붙입니다.
+- 적용: 매크로 목록은 통째로 교체(`saveBindings`). 설정은 `enabled`·`keyFilterMode`·
+  `showExecutionVisual`·`visualStyle` 만 적용하고, **`remoteDeviceName` 은 이 폰 값을 그대로 둡니다**
+  (다른 폰의 리모콘 이름을 덮어쓰면 키를 하나도 못 받는 상태가 될 수 있음).
+- 적용·내보내기 성공 시 `MacroStore.lastBackupAtMillis` 를 남기고 홈 화면에 "마지막 백업"으로 보여 줍니다.
+- UI: 홈 화면 매크로 목록 아래 **매크로 백업** 카드 — `설정 내보내기` / `설정 불러오기` 버튼,
+  파일 형식 안내(패키지명 등 기기 정보가 JSON 에 들어간다는 점 포함). 흐름: `MainActivity` 의
+  런처·핸들러, 다이얼로그는 `ui/BackupImportDialog.kt`.

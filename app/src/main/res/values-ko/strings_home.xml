@@ -17,4 +17,11 @@
     <string name="home_detail_launch_app">실행할 앱 · %1$s (%2$s)</string>
     <string name="home_detail_back">안드로이드 시스템 뒤로가기 · 좌표 없이 동작합니다</string>
     <string name="home_badge_all">전</string>
+    <string name="home_backup_title">매크로 백업</string>
+    <string name="home_backup_desc">매크로와 화면 설정을 JSON 파일 하나로 저장하고, 새 폰에서 그대로 불러올 수 있습니다.</string>
+    <string name="home_backup_export">설정 내보내기</string>
+    <string name="home_backup_import">설정 불러오기</string>
+    <string name="home_backup_last">마지막 백업 %1$s · 매크로 %2$d개</string>
+    <string name="home_backup_never">아직 백업 없음 · 매크로 %1$d개</string>
+    <string name="home_backup_file_hint">백업 파일에는 매크로 대상 앱의 패키지명이 함께 저장됩니다.</string>
 </resources>
