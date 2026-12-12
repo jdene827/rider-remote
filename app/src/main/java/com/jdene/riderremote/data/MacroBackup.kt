@@ -8,29 +8,11 @@ import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
 
-/**
- * 1.1.0: 매크로 설정 백업/복원.
- * 1.1.2: 매크로 그룹 목록(`groups`)과 매크로의 `groupId` 를 함께 저장·복원합니다(`formatVersion = 2`).
- *
- * 서버·계정 없이 폰 안에서 끝나는 기능입니다. 매크로 목록과 화면 설정을 JSON 한 장으로
- * 내보내고, 같은 JSON 을 다시 읽어 복원합니다. 파일 선택·읽기·쓰기는 액티비티가
- * `ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT` 로 맡고, 이 객체는 텍스트만 다룹니다.
- */
 object MacroBackup {
 
-    /** 이 앱의 백업 파일임을 표시하는 값 */
     const val FORMAT = "remote-switch-settings"
+    const val FORMAT_VERSION = 3
 
-    /** 파일 형식 번호. 형식이 바뀌면 올리고, 읽을 때 모르는 번호는 거부합니다. */
-    const val FORMAT_VERSION = 2
-
-    /**
-     * 함께 저장하는 화면 설정.
-     *
-     * `remoteDeviceName` 은 저장만 하고 복원할 때는 적용하지 않습니다. 블루투스 리모콘 이름은
-     * 폰마다 페어링 상태에 따라 다를 수 있어서, 다른 폰에서 그대로 덮어쓰면 리모콘 키를 하나도
-     * 받지 못하는 상태가 될 수 있기 때문입니다.
-     */
     data class Settings(
         val enabled: Boolean = true,
         val remoteDeviceName: String = "",
@@ -39,7 +21,6 @@ object MacroBackup {
         val visualStyle: VisualStyle = VisualStyle()
     )
 
-    /** 파일을 읽어 들인 결과 (아직 저장소에 쓰지는 않은 상태) */
     data class Parsed(
         val macros: List<MacroBinding>,
         val settings: Settings?,
@@ -48,30 +29,17 @@ object MacroBackup {
         val groups: List<MacroGroup> = emptyList()
     )
 
-    /** 읽기 결과: 성공이면 [Ok], 실패면 [Failure] */
     sealed interface Result {
         data class Ok(val parsed: Parsed) : Result
         data class Failure(val reason: Reason) : Result
     }
 
-    /** 실패 이유 — 화면에 보여 줄 문구는 UI 에서 고릅니다. */
     enum class Reason {
-        /** JSON 이 아님 (빈 파일 포함) */
         NOT_JSON,
-
-        /** JSON 이지만 Remote Switch 백업 파일이 아님 */
         WRONG_FORMAT,
-
-        /** 백업 파일이지만 매크로가 하나도 없음 */
         NO_MACROS
     }
 
-    /**
-     * 지금 저장된 설정을 백업 JSON 텍스트로 만듭니다.
-     *
-     * @param versionName·versionCode 는 `BuildConfig` 값을 그대로 넘겨, 나중에 어떤 버전에서
-     *   만든 백업인지 파일만 보고 알 수 있게 합니다.
-     */
     fun buildJson(
         store: MacroStore,
         versionName: String,
@@ -111,7 +79,6 @@ object MacroBackup {
         }.toString(2)
     }
 
-    /** 백업 텍스트를 읽어 매크로·그룹·설정으로 바꿉니다. 저장소는 건드리지 않습니다. */
     fun parse(text: String): Result {
         val trimmed = text.trim().removePrefix("\uFEFF").trim()
         if (trimmed.isEmpty()) return Result.Failure(Reason.NOT_JSON)
@@ -200,10 +167,6 @@ object MacroBackup {
 
     private class ReadMacros(val macros: List<MacroBinding>, val skipped: Int)
 
-    /**
-     * 배열에서 매크로를 읽습니다. 읽을 수 없는 항목은 세어 두었다가 사용자에게 알립니다.
-     * (앱이 직접 만든 백업은 모두 읽히고, 손으로 고친 파일에서 깨진 항목만 건너뜁니다.)
-     */
     private fun readMacros(array: JSONArray): ReadMacros {
         val macros = ArrayList<MacroBinding>(array.length())
         var skipped = 0
@@ -251,14 +214,6 @@ object MacroBackup {
         )
     }
 
-    /**
-     * 읽어 둔 백업을 저장소에 적용합니다. 그룹과 매크로는 기존 목록을 **통째로 바꿉니다**
-     * (호출 전에 사용자 확인을 받는 것은 화면 쪽 몫입니다).
-     *
-     * 리모콘 기기 선택(`remoteDeviceName`)은 이 폰에 맞게 그대로 둡니다.
-     *
-     * @return 복원한 매크로 개수
-     */
     fun applyTo(store: MacroStore, parsed: Parsed, nowMillis: Long = System.currentTimeMillis()): Int {
         val groupsToSave = if (parsed.groups.isEmpty()) {
             listOf(MacroGroup.default())
@@ -286,7 +241,6 @@ object MacroBackup {
         return format.format(Date(millis))
     }
 
-    /** `exportedAt` 은 참고용이라, 읽지 못해도 복원은 그대로 진행합니다. */
     private fun parseIsoUtc(raw: String): Long? {
         val value = raw.trim()
         if (value.isEmpty() || value == "null") return null

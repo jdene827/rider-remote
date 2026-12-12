@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityEvent
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LastKeyReport
@@ -19,9 +20,6 @@ import com.jdene.riderremote.data.RemoteKeyFilter
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.ui.*
 
-/**
- * 블루투스 리모콘 키를 필터링하여 매크로를 실행하는 접근성 서비스.
- */
 class RiderAccessibilityService : AccessibilityService() {
 
     private lateinit var store: MacroStore
@@ -170,7 +168,19 @@ class RiderAccessibilityService : AccessibilityService() {
         return false
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()
+            if (!pkg.isNullOrBlank() && this::store.isInitialized) {
+                runCatching {
+                    val changed = store.applyForegroundPackage(pkg)
+                    if (changed) {
+                        GroupStateBus.publish()
+                    }
+                }
+            }
+        }
+    }
 
     override fun onInterrupt() = Unit
 

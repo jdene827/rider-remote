@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -37,12 +39,18 @@ data class AppItem(val packageName: String, val label: String)
 
 @Composable
 fun AppPickerDialog(
+    preselectedPackages: Set<String> = emptySet(),
+    multiSelect: Boolean = false,
     onDismiss: () -> Unit,
-    onSelectApp: (packageName: String?, label: String?) -> Unit
+    onSelectApps: (List<AppItem>) -> Unit
 ) {
     val context = LocalContext.current
     val allApps = remember(context) { loadInstalledLauncherApps(context) }
     var searchQuery by remember { mutableStateOf("") }
+
+    var selectedPkgs by remember(preselectedPackages) {
+        mutableStateOf(preselectedPackages.toSet())
+    }
 
     val frequentApps = remember(allApps) {
         allApps.filter { it.packageName in LaunchApps.allPackageNames }
@@ -59,14 +67,20 @@ fun AppPickerDialog(
         }
     }
 
+    val titleText = if (multiSelect) {
+        stringResource(R.string.app_picker_multi_title)
+    } else {
+        stringResource(R.string.app_picker_title)
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.app_picker_title)) },
+        title = { Text(titleText) },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
+                    .heightIn(max = 480.dp)
             ) {
                 OutlinedTextField(
                     value = searchQuery,
@@ -78,6 +92,15 @@ fun AppPickerDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                if (multiSelect) {
+                    Text(
+                        text = stringResource(R.string.macro_target_multi_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -85,13 +108,27 @@ fun AppPickerDialog(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     item {
+                        val allSelected = selectedPkgs.isEmpty()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectApp(null, null) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                                .clickable {
+                                    if (multiSelect) {
+                                        selectedPkgs = emptySet()
+                                    } else {
+                                        onSelectApps(emptyList())
+                                    }
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (multiSelect) {
+                                Checkbox(
+                                    checked = allSelected,
+                                    onCheckedChange = { selectedPkgs = emptySet() }
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                            }
                             Column {
                                 Text(
                                     text = stringResource(R.string.app_picker_all),
@@ -118,8 +155,23 @@ fun AppPickerDialog(
                                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                             )
                         }
-                        items(frequentApps) {
-                            AppRow(app = it, onClick = { label -> onSelectApp(it.packageName, label) })
+                        items(frequentApps) { app ->
+                            AppPickerRow(
+                                app = app,
+                                multiSelect = multiSelect,
+                                isSelected = app.packageName in selectedPkgs,
+                                onClick = {
+                                    if (multiSelect) {
+                                        selectedPkgs = if (app.packageName in selectedPkgs) {
+                                            selectedPkgs - app.packageName
+                                        } else {
+                                            selectedPkgs + app.packageName
+                                        }
+                                    } else {
+                                        onSelectApps(listOf(app))
+                                    }
+                                }
+                            )
                         }
                         item {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
@@ -132,13 +184,39 @@ fun AppPickerDialog(
                         }
                     }
 
-                    items(filteredApps) {
-                        AppRow(app = it, onClick = { label -> onSelectApp(it.packageName, label) })
+                    items(filteredApps) { app ->
+                        AppPickerRow(
+                            app = app,
+                            multiSelect = multiSelect,
+                            isSelected = app.packageName in selectedPkgs,
+                            onClick = {
+                                if (multiSelect) {
+                                    selectedPkgs = if (app.packageName in selectedPkgs) {
+                                        selectedPkgs - app.packageName
+                                    } else {
+                                        selectedPkgs + app.packageName
+                                    }
+                                } else {
+                                    onSelectApps(listOf(app))
+                                }
+                            }
+                        )
                     }
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (multiSelect) {
+                TextButton(
+                    onClick = {
+                        val result = allApps.filter { it.packageName in selectedPkgs }
+                        onSelectApps(result)
+                    }
+                ) {
+                    Text(stringResource(R.string.app_picker_confirm, selectedPkgs.size))
+                }
+            }
+        },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_cancel))
@@ -148,29 +226,44 @@ fun AppPickerDialog(
 }
 
 @Composable
-private fun AppRow(app: AppItem, onClick: (label: String) -> Unit) {
+private fun AppPickerRow(
+    app: AppItem,
+    multiSelect: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
     val displayLabel = when (app.packageName) {
         "com.skt.tmap.ku" -> stringResource(R.string.app_quick_tmap)
         "com.locnall.KimGiSa" -> stringResource(R.string.app_quick_kakao)
         "com.nhn.android.nmap" -> stringResource(R.string.app_quick_naver)
         else -> app.label
     }
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick(displayLabel) }
-            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = displayLabel,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
-        Text(
-            text = app.packageName,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (multiSelect) {
+            Checkbox(
+                checked = isSelected,
+                onCheckedChange = { onClick() }
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = displayLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            Text(
+                text = app.packageName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

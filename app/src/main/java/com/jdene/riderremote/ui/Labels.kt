@@ -7,6 +7,7 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyFilterMode
+import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.TriggerButton
@@ -63,6 +64,19 @@ fun keyFilterSummaryRes(mode: KeyFilterMode): Int = when (mode) {
 fun visualSummary(context: Context, style: VisualStyle): String {
     val durationText = context.getString(R.string.visual_duration_value, style.clampedDurationMs / 1000f)
     return context.getString(R.string.visual_summary, durationText, style.clampedAlphaPercent)
+}
+
+@Composable
+fun targetSummaryText(binding: MacroBinding): String {
+    val pkgs = binding.allTargetPackages
+    if (pkgs.isEmpty()) {
+        return stringResource(R.string.common_all_apps)
+    }
+    val firstLabel = binding.targetLabel?.takeIf { it.isNotBlank() } ?: pkgs.first()
+    if (pkgs.size == 1) {
+        return firstLabel
+    }
+    return stringResource(R.string.macro_target_summary_more, firstLabel, pkgs.size - 1)
 }
 
 @Composable

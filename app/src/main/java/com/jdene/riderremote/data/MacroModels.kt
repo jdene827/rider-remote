@@ -60,12 +60,6 @@ enum class ActionType(val label: String) {
 
 data class ScreenPoint(val x: Float, val y: Float)
 
-/**
- * 1.1.1: 실제로 쓸 수 있는 "저장된 좌표"인지.
- *
- * 예전 버전에서 남은 (0, 0) 이나 화면 크기를 벗어난 좌표는 좌표를 저장한 적이 없는 것으로 보고
- * 조준점·좌표 칸이 기본값(화면 중앙)에서 시작하게 합니다.
- */
 fun ScreenPoint.isUsableOnScreen(width: Float, height: Float): Boolean =
     width > 0f && height > 0f &&
         x > 0f && y > 0f && x <= width && y <= height
@@ -86,8 +80,31 @@ data class MacroBinding(
     val preset: String? = null,
     val launchPackage: String? = null,
     val launchLabel: String? = null,
-    val groupId: String = MacroGroup.DEFAULT_ID
+    val groupId: String = MacroGroup.DEFAULT_ID,
+    val extraTargetPackages: List<String> = emptyList(),
+    val extraTargetLabels: List<String> = emptyList()
 ) {
+    val allTargetPackages: List<String>
+        get() {
+            val list = mutableListOf<String>()
+            targetPackage?.takeIf { it.isNotBlank() && it != "null" }?.let { list.add(it) }
+            extraTargetPackages.forEach { pkg ->
+                if (pkg.isNotBlank() && pkg != "null" && pkg !in list) {
+                    list.add(pkg)
+                }
+            }
+            return list
+        }
+
+    val isAllApps: Boolean
+        get() = allTargetPackages.isEmpty()
+
+    fun matchesForeground(pkg: String?): Boolean {
+        if (isAllApps) return true
+        val current = pkg?.takeIf { it.isNotBlank() && it != "null" } ?: return false
+        return allTargetPackages.contains(current)
+    }
+
     val launchDisplayName: String
         get() = launchLabel?.takeIf { it.isNotBlank() }
             ?: launchPackage?.takeIf { it.isNotBlank() }
@@ -113,6 +130,8 @@ data class MacroBinding(
         put("launchPackage", launchPackage ?: JSONObject.NULL)
         put("launchLabel", launchLabel ?: JSONObject.NULL)
         put("groupId", groupId)
+        put("extraTargetPackages", JSONArray(extraTargetPackages))
+        put("extraTargetLabels", JSONArray(extraTargetLabels))
     }
 
     companion object {
@@ -137,15 +156,49 @@ data class MacroBinding(
                 emptyList()
             }
 
+            val extraPkgArray = json.optJSONArray("extraTargetPackages")
+            val extraPkgs = mutableListOf<String>()
+            if (extraPkgArray != null) {
+                for (i in 0 until extraPkgArray.length()) {
+                    val p = extraPkgArray.optString(i).trim()
+                    if (p.isNotEmpty() && p != "null") extraPkgs.add(p)
+                }
+            }
+
+            val extraLblArray = json.optJSONArray("extraTargetLabels")
+            val extraLbls = mutableListOf<String>()
+            if (extraLblArray != null) {
+                for (i in 0 until extraLblArray.length()) {
+                    val l = extraLblArray.optString(i).trim()
+                    if (l.isNotEmpty() && l != "null") extraLbls.add(l)
+                }
+            }
+
+            val primaryPkg = json.optString("targetPackage")
+                .takeIf { it.isNotBlank() && it != "null" }
+            val primaryLbl = json.optString("targetLabel")
+                .takeIf { it.isNotBlank() && it != "null" }
+
+            val combinedPkgs = mutableListOf<String>()
+            primaryPkg?.let { combinedPkgs.add(it) }
+            extraPkgs.forEach { if (it !in combinedPkgs) combinedPkgs.add(it) }
+
+            val combinedLbls = mutableListOf<String>()
+            primaryLbl?.let { combinedLbls.add(it) }
+            extraLbls.forEach { combinedLbls.add(it) }
+
+            val finalPrimaryPkg = combinedPkgs.firstOrNull()
+            val finalPrimaryLbl = combinedLbls.firstOrNull()
+            val finalExtraPkgs = if (combinedPkgs.size > 1) combinedPkgs.drop(1) else emptyList()
+            val finalExtraLbls = if (combinedLbls.size > 1) combinedLbls.drop(1) else emptyList()
+
             return MacroBinding(
                 id = json.optString("id"),
                 button = button,
                 pressType = runCatching { PressType.valueOf(json.optString("pressType")) }
                     .getOrDefault(PressType.SINGLE),
-                targetPackage = json.optString("targetPackage")
-                    .takeIf { it.isNotBlank() && it != "null" },
-                targetLabel = json.optString("targetLabel")
-                    .takeIf { it.isNotBlank() && it != "null" },
+                targetPackage = finalPrimaryPkg,
+                targetLabel = finalPrimaryLbl,
                 actionType = runCatching { ActionType.valueOf(json.optString("actionType")) }
                     .getOrDefault(ActionType.TAP),
                 start = ScreenPoint(
@@ -168,7 +221,9 @@ data class MacroBinding(
                     .takeIf { it.isNotBlank() && it != "null" },
                 groupId = json.optString("groupId")
                     .takeIf { it.isNotBlank() && it != "null" }
-                    ?: MacroGroup.DEFAULT_ID
+                    ?: MacroGroup.DEFAULT_ID,
+                extraTargetPackages = finalExtraPkgs,
+                extraTargetLabels = finalExtraLbls
             )
         }
     }

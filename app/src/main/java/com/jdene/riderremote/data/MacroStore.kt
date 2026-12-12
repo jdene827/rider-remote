@@ -4,48 +4,27 @@ import android.content.Context
 import org.json.JSONArray
 import java.util.UUID
 
-/**
- * 매크로 설정 저장소. SharedPreferences 에 JSON 문자열로 보관합니다.
- * (서버·DB 없이 폰 안에서만 도는 개인용 앱이라 이 정도면 충분합니다.)
- */
 class MacroStore(context: Context) {
 
     private val prefs =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    /** 리모콘 키 감지 전체 켜기/끄기 */
     var enabled: Boolean
         get() = prefs.getBoolean(KEY_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_ENABLED, value).apply()
 
-    /** 사용자가 고른 리모콘 이름 (비어 있으면 외부 기기 전체를 받습니다) */
     var remoteDeviceName: String
         get() = prefs.getString(KEY_REMOTE_NAME, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_REMOTE_NAME, value).apply()
 
-    /**
-     * 0.2.5: 리모콘 키를 어디까지 받을지.
-     *
-     * 0.2.4까지는 외부 입력 장치(isExternal)로 확인된 키만 받아서, 갤럭시에서 리모콘 신호가
-     * 기기 정보 없이(가상·미디어 키로) 들어오면 매크로가 안 먹었습니다. 기본값은 그런 키까지
-     * 받는 [KeyFilterMode.INCLUDE_VIRTUAL]입니다.
-     */
     var keyFilterMode: KeyFilterMode
         get() = KeyFilterMode.fromStorage(prefs.getString(KEY_KEY_FILTER_MODE, null))
         set(value) = prefs.edit().putString(KEY_KEY_FILTER_MODE, value.storageValue).apply()
 
-    /**
-     * 0.2.4: 매크로가 실행될 때 눌리는 위치·스와이프 경로를 화면에 잠깐 보여 줄지.
-     * 기본값은 켜짐이고, 홈 화면 설정 타일에서 끌 수 있습니다.
-     */
     var showExecutionVisual: Boolean
         get() = prefs.getBoolean(KEY_SHOW_EXECUTION_VISUAL, true)
         set(value) = prefs.edit().putBoolean(KEY_SHOW_EXECUTION_VISUAL, value).apply()
 
-    /**
-     * 0.2.7: 시각화가 화면에 보이는 시간(ms). 기본 500ms, 범위 200~1500ms.
-     * 범위를 벗어난 값이 들어와도 저장할 때 잘라 냅니다.
-     */
     var visualDurationMs: Int
         get() = prefs.getInt(KEY_VISUAL_DURATION_MS, VisualStyle.DEFAULT_DURATION_MS)
             .coerceIn(VisualStyle.MIN_DURATION_MS, VisualStyle.MAX_DURATION_MS)
@@ -54,12 +33,10 @@ class MacroStore(context: Context) {
             value.coerceIn(VisualStyle.MIN_DURATION_MS, VisualStyle.MAX_DURATION_MS)
         ).apply()
 
-    /** 0.2.7: 시각화 색(ARGB). 기본 민트 `#2AC1BC`. */
     var visualColorArgb: Int
         get() = prefs.getInt(KEY_VISUAL_COLOR_ARGB, VisualStyle.DEFAULT_COLOR_ARGB)
         set(value) = prefs.edit().putInt(KEY_VISUAL_COLOR_ARGB, value).apply()
 
-    /** 0.2.7: 시각화 투명도(%). 기본 85%, 범위 20~100%. */
     var visualAlphaPercent: Int
         get() = prefs.getInt(KEY_VISUAL_ALPHA_PERCENT, VisualStyle.DEFAULT_ALPHA_PERCENT)
             .coerceIn(VisualStyle.MIN_ALPHA_PERCENT, VisualStyle.MAX_ALPHA_PERCENT)
@@ -68,7 +45,6 @@ class MacroStore(context: Context) {
             value.coerceIn(VisualStyle.MIN_ALPHA_PERCENT, VisualStyle.MAX_ALPHA_PERCENT)
         ).apply()
 
-    /** 0.2.7: 지금 저장된 시각화 모양 세 가지를 한 번에 읽습니다. */
     val visualStyle: VisualStyle
         get() = VisualStyle(
             durationMs = visualDurationMs,
@@ -76,7 +52,6 @@ class MacroStore(context: Context) {
             alphaPercent = visualAlphaPercent
         )
 
-    /** 0.2.7: 다이얼로그에서 고른 모양을 한 번에 저장합니다. */
     fun saveVisualStyle(style: VisualStyle) {
         val safe = style.clamped
         prefs.edit()
@@ -86,30 +61,18 @@ class MacroStore(context: Context) {
             .apply()
     }
 
-    /**
-     * 1.1.0: 마지막으로 백업을 내보내거나 불러온 시각(ms). 0 이면 아직 없음.
-     * 홈 화면 백업 카드에 "마지막 백업"으로 보여 줍니다.
-     */
     var lastBackupAtMillis: Long
         get() = prefs.getLong(KEY_LAST_BACKUP_AT, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_BACKUP_AT, value).apply()
 
-    /** 조준점으로 마지막에 찍은 시작 좌표 */
     var draftStart: ScreenPoint?
         get() = readPoint(KEY_DRAFT_START_X, KEY_DRAFT_START_Y)
         set(value) = writePoint(KEY_DRAFT_START_X, KEY_DRAFT_START_Y, value)
 
-    /** 조준점으로 마지막에 찍은 도착 좌표 (스와이프용) */
     var draftEnd: ScreenPoint?
         get() = readPoint(KEY_DRAFT_END_X, KEY_DRAFT_END_Y)
         set(value) = writePoint(KEY_DRAFT_END_X, KEY_DRAFT_END_Y, value)
 
-    /**
-     * 조준점 저장 횟수와 마지막 저장이 찍은 범위.
-     *
-     * 배달앱 화면에 갔다 오는 사이 앱이 다시 만들어지면 편집 화면의 메모리 상태가 날아가므로,
-     * 저장된 찍기 결과를 잃지 않도록 번호를 남겨 두고 앱이 돌아올 때 편집 화면에 다시 채웁니다.
-     */
     val aimSeq: Int
         get() = prefs.getInt(KEY_AIM_SEQ, 0)
 
@@ -123,19 +86,10 @@ class MacroStore(context: Context) {
             .apply()
     }
 
-    /**
-     * 1.1.1: 마지막으로 저장한 매크로 id.
-     *
-     * 조준점을 띄울 때 "가장 마지막에 저장된 좌표"에서 시작하려고 기억해 둡니다.
-     */
     var lastSavedBindingId: String
         get() = prefs.getString(KEY_LAST_SAVED_ID, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_LAST_SAVED_ID, value).apply()
 
-    /**
-     * 1.1.1: 마지막으로 저장한 매크로(없으면 목록의 마지막 항목).
-     * 백업으로 목록을 통째로 바꿨거나 아직 저장한 적이 없으면 null 일 수 있습니다.
-     */
     fun lastSavedBinding(): MacroBinding? {
         val id = lastSavedBindingId
         if (id.isBlank()) return bindings().lastOrNull()
@@ -169,10 +123,6 @@ class MacroStore(context: Context) {
     fun remove(id: String) {
         saveBindings(bindings().filterNot { it.id == id })
     }
-
-    // ----------------------------------------------------------------
-    // 1.1.2: 매크로 그룹(프로필)
-    // ----------------------------------------------------------------
 
     fun groups(): List<MacroGroup> {
         val raw = prefs.getString(KEY_MACRO_GROUPS, null) ?: return listOf(MacroGroup.default())
@@ -224,6 +174,56 @@ class MacroStore(context: Context) {
         saveGroups(groups().map { if (it.id == id) it.copy(enabled = enabled) else it })
     }
 
+    fun setGroupApps(id: String, packageNames: List<String>, packageLabels: List<String>) {
+        saveGroups(groups().map { group ->
+            if (group.id == id) {
+                group.copy(packageNames = packageNames, packageLabels = packageLabels)
+            } else {
+                group
+            }
+        })
+    }
+
+    fun setGroupAutoToggle(id: String, auto: Boolean) {
+        saveGroups(groups().map { group ->
+            if (group.id == id) {
+                group.copy(autoToggleByApp = auto)
+            } else {
+                group
+            }
+        })
+    }
+
+    /**
+     * 포그라운드 앱 패키지에 따라 자동 ON/OFF가 켜진 그룹들의 상태를 갱신합니다.
+     * 실제로 상태가 바뀐 그룹이 있을 때만 저장 후 true를 반환합니다.
+     */
+    fun applyForegroundPackage(packageName: String?): Boolean {
+        val currentGroups = groups()
+        val pkg = packageName?.takeIf { it.isNotBlank() && it != "null" }
+        var changed = false
+
+        val updated = currentGroups.map { group ->
+            if (group.autoToggleByApp && group.packageNames.isNotEmpty()) {
+                val shouldBeEnabled = pkg != null && pkg in group.packageNames
+                if (group.enabled != shouldBeEnabled) {
+                    changed = true
+                    group.copy(enabled = shouldBeEnabled)
+                } else {
+                    group
+                }
+            } else {
+                group
+            }
+        }
+
+        if (changed) {
+            saveGroups(updated)
+            return true
+        }
+        return false
+    }
+
     fun isGroupEnabled(groupId: String): Boolean {
         val list = groups()
         val found = list.firstOrNull { it.id == groupId }
@@ -255,18 +255,6 @@ class MacroStore(context: Context) {
         return { groupId -> map[groupId]?.enabled ?: defaultEnabled }
     }
 
-    /**
-     * 정보올리기·정보내리기 프리셋 매크로의 저장 좌표를 한 번만 정리합니다.
-     *
-     *  - 0.2.0까지의 기본값(72% ↔ 30%)으로 저장된 것 → 새 기본값으로
-     *  - 0.2.1~0.2.5에서 X가 어긋나 **대각선**이 되었거나 방향이 반대로 꼬인 것 → 화면 수직 중앙선 기본값으로
-     *    (0.2.5는 저장 좌표가 있으면 프리셋을 골라도 X를 그대로 둬서, 시작 1275,269 → 끝 720,1560 같은
-     *     대각선 스와이프가 만들어졌습니다)
-     *
-     * 사용자가 직접 맞춘 **세로** 스와이프(예: 시트가 낮은 기기에서 80% → 45%)는 건드리지 않습니다.
-     *
-     * @return 실제로 바뀐 매크로가 있었는지
-     */
     fun migrateSwipePresetDefaults(width: Float, height: Float): Boolean {
         if (prefs.getInt(KEY_SWIPE_DEFAULT_VERSION, 1) >= SWIPE_DEFAULT_VERSION) return false
 
@@ -289,12 +277,6 @@ class MacroStore(context: Context) {
         return changed
     }
 
-    /**
-     * 0.2.7: 이 키·이 누름 방식에 맞는 매크로가 있는지.
-     *
-     * 세 번 누르기(triple)를 넣으면서 "이 버튼은 두 번/세 번 중 무엇까지 기다려야 하나"를
-     * 누를 때마다 판단해야 해서 따로 빼 두었습니다.
-     */
     fun hasPressBinding(keyCode: Int, pressType: PressType, foregroundPackage: String?): Boolean {
         val groupEnabled = groupEnabledLookup()
         return bindings().any {
@@ -302,32 +284,23 @@ class MacroStore(context: Context) {
                 groupEnabled(it.groupId) &&
                 it.button.keyCode == keyCode &&
                 it.pressType == pressType &&
-                (it.targetPackage == null || it.targetPackage == foregroundPackage)
+                it.matchesForeground(foregroundPackage)
         }
     }
 
-    /** 0.2.7: 세 번 누르기 매크로가 등록된 버튼인지 (대기 시간을 늘릴지 판단) */
     fun hasTripleBinding(keyCode: Int, foregroundPackage: String?): Boolean =
         hasPressBinding(keyCode, PressType.TRIPLE, foregroundPackage)
 
-    /**
-     * 해당 키코드로 지금 화면 앞의 앱(또는 모든 앱)에서 실행될 매크로가 있는지 확인합니다.
-     * 없으면 리모콘 키를 소비하지 않고 그대로 통과시킵니다.
-     */
     fun hasBindingFor(keyCode: Int, foregroundPackage: String?): Boolean {
         val groupEnabled = groupEnabledLookup()
         return bindings().any {
             it.enabled &&
                 groupEnabled(it.groupId) &&
                 it.button.keyCode == keyCode &&
-                (it.targetPackage == null || it.targetPackage == foregroundPackage)
+                it.matchesForeground(foregroundPackage)
         }
     }
 
-    /**
-     * 지금 눌린 키코드·누른 방식·화면 앞의 앱에 맞는 매크로를 찾습니다.
-     * 앱을 지정한 매크로가 있으면 그쪽을 먼저 쓰고, 없으면 "모든 앱" 매크로를 씁니다.
-     */
     fun find(keyCode: Int, pressType: PressType, foregroundPackage: String?): MacroBinding? {
         val groupEnabled = groupEnabledLookup()
         val candidates = bindings().filter {
@@ -336,8 +309,8 @@ class MacroStore(context: Context) {
                 it.button.keyCode == keyCode &&
                 it.pressType == pressType
         }
-        return candidates.firstOrNull { it.targetPackage != null && it.targetPackage == foregroundPackage }
-            ?: candidates.firstOrNull { it.targetPackage == null }
+        return candidates.firstOrNull { !it.isAllApps && it.matchesForeground(foregroundPackage) }
+            ?: candidates.firstOrNull { it.isAllApps }
     }
 
     private fun readPoint(xKey: String, yKey: String): ScreenPoint? {
@@ -377,11 +350,6 @@ class MacroStore(context: Context) {
         const val KEY_LAST_BACKUP_AT = "last_backup_at"
         const val KEY_LAST_SAVED_ID = "last_saved_binding_id"
 
-        /**
-         * 1 = 0.2.0 기본값(72% ↔ 30%)
-         * 2 = 0.2.1 기본값(86% ↔ 36%)
-         * 3 = 0.2.6 기본값(수직 중앙선 84% ↔ 38%) + 대각선으로 꼬인 좌표 정리
-         */
         const val SWIPE_DEFAULT_VERSION = 3
     }
 }

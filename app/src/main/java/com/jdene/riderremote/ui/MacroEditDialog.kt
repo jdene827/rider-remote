@@ -27,6 +27,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -92,9 +93,6 @@ fun MacroEditDialog(
         if (groups.isEmpty()) listOf(MacroGroup.default()) else groups
     }
 
-    // 1.1.1: 편집 중인 매크로에 실제 저장된 좌표가 있으면 그 자리에서 조준점이 열리고
-    // (= 저장된 좌표가 숫자 칸과 조준점의 시작 위치가 됨),
-    // 좌표가 없는 새 매크로나 (0, 0)·화면 밖으로 남아 있는 예전 값일 때만 기본값을 씁니다.
     val savedStartPoint = initialBinding?.start?.takeIf { it.isUsableOnScreen(screenWidth, screenHeight) }
     val savedEndPoint = initialBinding?.end?.takeIf { it.isUsableOnScreen(screenWidth, screenHeight) }
 
@@ -112,8 +110,17 @@ fun MacroEditDialog(
     var actionTypeName by rememberSaveable {
         mutableStateOf((initialBinding?.actionType ?: if (initialIsSwipe) ActionType.SWIPE else ActionType.TAP).name)
     }
-    var targetPackage by rememberSaveable { mutableStateOf(initialBinding?.targetPackage.orEmpty()) }
-    var targetLabel by rememberSaveable { mutableStateOf(initialBinding?.targetLabel.orEmpty()) }
+
+    var targetPackages by rememberSaveable {
+        mutableStateOf(initialBinding?.allTargetPackages ?: emptyList())
+    }
+    var targetLabels by rememberSaveable {
+        val list = mutableListOf<String>()
+        initialBinding?.targetLabel?.takeIf { it.isNotBlank() }?.let { list.add(it) }
+        initialBinding?.extraTargetLabels?.forEach { if (it.isNotBlank()) list.add(it) }
+        mutableStateOf(list)
+    }
+
     var groupId by rememberSaveable {
         val initial = initialBinding?.groupId ?: MacroGroup.DEFAULT_ID
         mutableStateOf(if (availableGroups.any { it.id == initial }) initial else MacroGroup.DEFAULT_ID)
@@ -142,6 +149,14 @@ fun MacroEditDialog(
     var coordsTouched by rememberSaveable {
         mutableStateOf(initialBinding != null || draftStart != null)
     }
+
+    val needsExpansion = (groupId != MacroGroup.DEFAULT_ID) ||
+        (actionTypeName != (if (initialIsSwipe) ActionType.SWIPE else ActionType.TAP).name && presetName.isBlank()) ||
+        (actionTypeIsSwipe(actionTypeName) && durationMs != 320f && durationMs != 60f) ||
+        keywordsText.isNotBlank() ||
+        launchPackage.isNotBlank()
+
+    var showAdvanced by rememberSaveable { mutableStateOf(needsExpansion) }
 
     val actionType = runCatching { ActionType.valueOf(actionTypeName) }.getOrDefault(ActionType.TAP)
     val pressType = runCatching { PressType.valueOf(pressTypeName) }.getOrDefault(PressType.SINGLE)
@@ -295,10 +310,12 @@ fun MacroEditDialog(
 
     if (showAppPicker) {
         AppPickerDialog(
+            preselectedPackages = targetPackages.toSet(),
+            multiSelect = true,
             onDismiss = { showAppPicker = false },
-            onSelectApp = { pkg, label ->
-                targetPackage = pkg.orEmpty()
-                targetLabel = label.orEmpty()
+            onSelectApps = { items ->
+                targetPackages = items.map { it.packageName }
+                targetLabels = items.map { it.label }
                 showAppPicker = false
             }
         )
@@ -307,10 +324,12 @@ fun MacroEditDialog(
     if (showLaunchAppPicker) {
         AppPickerDialog(
             onDismiss = { showLaunchAppPicker = false },
-            onSelectApp = { pkg, label ->
-                if (!pkg.isNullOrBlank()) {
-                    launchPackage = pkg
-                    launchLabel = label.orEmpty()
+            multiSelect = false,
+            onSelectApps = { items ->
+                val item = items.firstOrNull()
+                if (item != null) {
+                    launchPackage = item.packageName
+                    launchLabel = item.label
                     launchError = false
                 }
                 showLaunchAppPicker = false
@@ -323,12 +342,19 @@ fun MacroEditDialog(
             onDismissRequest = { showOverwriteConfirm = false },
             title = { Text(stringResource(R.string.macro_overwrite_title)) },
             text = {
+                val firstPkg = targetPackages.firstOrNull()
+                val firstLbl = targetLabels.firstOrNull()
+                val summaryLabel = if (targetPackages.isEmpty()) {
+                    stringResource(R.string.common_all_apps)
+                } else {
+                    firstLbl?.takeIf { it.isNotBlank() } ?: firstPkg ?: ""
+                }
                 Text(
                     stringResource(
                         R.string.macro_overwrite_message,
                         triggerLabel(button),
                         pressLabel(pressType),
-                        targetLabel.ifBlank { stringResource(R.string.common_all_apps) }
+                        summaryLabel
                     )
                 )
             },
@@ -375,16 +401,11 @@ fun MacroEditDialog(
                     .fillMaxWidth()
                     .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 0. 동작 프리셋
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 1. 동작 프리셋
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionTitle(stringResource(R.string.macro_section_presets))
-                    Text(
-                        text = stringResource(R.string.macro_preset_desc),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -403,27 +424,10 @@ fun MacroEditDialog(
                             )
                         }
                     }
-                    DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })?.let { preset ->
-                        val descRes = when (preset) {
-                            DeliveryPreset.CONFIRM -> R.string.macro_preset_desc_confirm
-                            DeliveryPreset.CANCEL -> R.string.macro_preset_desc_cancel
-                            DeliveryPreset.SELECT -> R.string.macro_preset_desc_select
-                            DeliveryPreset.SWIPE_UP -> R.string.macro_preset_desc_swipe_up
-                            DeliveryPreset.SWIPE_DOWN -> R.string.macro_preset_desc_swipe_down
-                            DeliveryPreset.SWIPE_RIGHT -> R.string.macro_preset_desc_swipe_right
-                            DeliveryPreset.BACK -> R.string.macro_preset_desc_back
-                            DeliveryPreset.LAUNCH -> R.string.macro_preset_desc_launch
-                        }
-                        Text(
-                            text = stringResource(descRes, presetLabel(preset)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
                 }
 
-                // 1. 버튼 선택 + 자동 인식
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 2. 리모콘 버튼 + 자동 인식
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionTitle(stringResource(R.string.macro_section_button))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -487,21 +491,14 @@ fun MacroEditDialog(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (!result.isExternal) {
-                                Text(
-                                    text = stringResource(R.string.macro_learned_warning),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                         }
                     }
                 }
 
-                // 2. 누름 방식
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 3. 누름 방식
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionTitle(stringResource(R.string.macro_section_press))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PressType.entries.forEach { pt ->
                             FilterChip(
                                 selected = (pressType == pt),
@@ -512,14 +509,22 @@ fun MacroEditDialog(
                     }
                 }
 
-                // 3. 대상 앱
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // 4. 대상 앱 (다중 선택 요약)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionTitle(stringResource(R.string.macro_section_target))
+                    val previewSummary = if (targetPackages.isEmpty()) {
+                        stringResource(R.string.common_all_apps)
+                    } else {
+                        val firstLbl = targetLabels.firstOrNull()?.takeIf { it.isNotBlank() } ?: targetPackages.first()
+                        if (targetPackages.size == 1) firstLbl
+                        else stringResource(R.string.macro_target_summary_more, firstLbl, targetPackages.size - 1)
+                    }
+
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { showAppPicker = true },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -533,12 +538,12 @@ fun MacroEditDialog(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = targetLabel.ifBlank { stringResource(R.string.macro_target_any) },
+                                    text = previewSummary,
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
                                 Text(
-                                    text = targetPackage.ifBlank { stringResource(R.string.macro_target_any_desc) },
+                                    text = if (targetPackages.isEmpty()) stringResource(R.string.macro_target_any_desc) else stringResource(R.string.macro_target_multi_hint),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -550,434 +555,251 @@ fun MacroEditDialog(
                     }
                 }
 
-                // 3-1. 그룹 (1.1.2)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(stringResource(R.string.macro_section_group))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        availableGroups.forEach { group ->
-                            FilterChip(
-                                selected = (groupId == group.id),
-                                onClick = { groupId = group.id },
-                                label = { Text(groupDisplayName(group)) }
-                            )
+                // 5. 실행 좌표 요약
+                if (actionType != ActionType.LAUNCH_APP && actionType != ActionType.BACK) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SectionTitle(if (actionType == ActionType.SWIPE) stringResource(R.string.macro_section_coords_swipe) else stringResource(R.string.macro_section_coords))
+                        val coordSummaryText = if (actionType == ActionType.SWIPE) {
+                            stringResource(R.string.home_detail_swipe_coords, startX, startY, endX, endY)
+                        } else {
+                            stringResource(R.string.home_detail_tap_coords, startX, startY)
                         }
-                    }
-                }
 
-                // 4. 동작 종류
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle(stringResource(R.string.macro_section_action))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        ActionType.entries.forEach { at ->
-                            FilterChip(
-                                selected = (actionType == at),
-                                onClick = {
-                                    if (actionType != at) presetName = ""
-                                    actionTypeName = at.name
-                                    if (at == ActionType.SWIPE) {
-                                        if (endX == startX && endY == startY) {
-                                            endY = clampY(startY - (screenHeight * 0.4f).roundToInt())
-                                        }
-                                        if (durationMs < 120f) durationMs = 320f
-                                    }
-                                },
-                                label = { Text(actionLabel(at)) }
-                            )
-                        }
-                    }
-                    if (actionType == ActionType.SWIPE) {
-                        Text(
-                            text = stringResource(R.string.macro_swipe_duration, durationMs.toInt()),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Slider(
-                            value = durationMs,
-                            onValueChange = { durationMs = it },
-                            valueRange = 120f..800f,
-                            steps = 16
-                        )
-                    }
-                    if (actionType == ActionType.AUTO_TEXT) {
-                        Text(
-                            text = stringResource(R.string.macro_autotext_keywords),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                        val keywordPresets = listOf(
-                            stringResource(R.string.macro_keyword_confirm),
-                            stringResource(R.string.macro_keyword_cancel),
-                            stringResource(R.string.macro_keyword_select),
-                            stringResource(R.string.macro_keyword_ok)
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            keywordPresets.forEach { preset ->
-                                val selected = parsedKeywords.any { it.equals(preset, ignoreCase = true) }
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        val updated = if (selected) {
-                                            parsedKeywords.filterNot { it.equals(preset, ignoreCase = true) }
-                                        } else {
-                                            parsedKeywords + preset
-                                        }
-                                        keywordsText = updated.joinToString(", ")
-                                    },
-                                    label = { Text(preset) }
-                                )
-                            }
-                        }
-                        OutlinedTextField(
-                            value = keywordsText,
-                            onValueChange = { keywordsText = it },
-                            placeholder = { Text(stringResource(R.string.macro_autotext_input)) },
-                            label = { Text(stringResource(R.string.macro_autotext_input)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (parsedKeywords.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.macro_autotext_empty_warning),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { fallbackToCoordinate = !fallbackToCoordinate },
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = fallbackToCoordinate,
-                                onCheckedChange = { fallbackToCoordinate = it }
-                            )
-                            Text(
-                                text = stringResource(R.string.macro_autotext_fallback),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.macro_autotext_icon_hint),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (actionType == ActionType.LAUNCH_APP) {
-                        Text(
-                            text = stringResource(R.string.macro_launch_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = stringResource(R.string.macro_launch_desc_sub),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            LaunchApps.quick.forEach { app ->
-                                val appLabel = when (app.packageName) {
-                                    "com.skt.tmap.ku" -> stringResource(R.string.app_quick_tmap)
-                                    "com.locnall.KimGiSa" -> stringResource(R.string.app_quick_kakao)
-                                    "com.nhn.android.nmap" -> stringResource(R.string.app_quick_naver)
-                                    else -> app.label
-                                }
-                                FilterChip(
-                                    selected = (launchPackage == app.packageName),
-                                    onClick = {
-                                        if (launchPackage == app.packageName) {
-                                            launchPackage = ""
-                                            launchLabel = ""
-                                        } else {
-                                            launchPackage = app.packageName
-                                            launchLabel = appLabel
-                                            launchError = false
-                                        }
-                                    },
-                                    label = { Text(appLabel) }
-                                )
-                            }
-                        }
                         Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showLaunchAppPicker = true },
-                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                             )
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = launchLabel.ifBlank { stringResource(R.string.macro_launch_empty) },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = launchPackage.ifBlank { stringResource(R.string.macro_launch_empty_desc) },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                OutlinedButton(onClick = { showLaunchAppPicker = true }) {
-                                    Text(stringResource(R.string.macro_launch_picker_button))
+                                Text(
+                                    text = coordSummaryText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            onPickAim(
+                                                ScreenPoint(startX.toFloat(), startY.toFloat()),
+                                                ScreenPoint(endX.toFloat(), endY.toFloat()),
+                                                if (actionType == ActionType.SWIPE) AimSlot.BOTH else AimSlot.START
+                                            )
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.macro_aim_point_button))
+                                    }
+                                    if (actionType == ActionType.SWIPE) {
+                                        OutlinedButton(
+                                            modifier = Modifier.weight(1f),
+                                            onClick = {
+                                                onPickAim(
+                                                    ScreenPoint(startX.toFloat(), startY.toFloat()),
+                                                    ScreenPoint(endX.toFloat(), endY.toFloat()),
+                                                    AimSlot.START
+                                                )
+                                            }
+                                        ) {
+                                            Text(stringResource(R.string.macro_aim_start_button))
+                                        }
+                                    }
                                 }
                             }
                         }
-                        if (launchError && launchPackage.isBlank()) {
-                            Text(
-                                text = stringResource(R.string.macro_launch_error),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                    if (actionType == ActionType.BACK) {
-                        Text(
-                            text = stringResource(R.string.macro_back_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Text(
-                            text = stringResource(R.string.macro_back_detail),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
 
-                // 5. 좌표
-                if (actionType != ActionType.LAUNCH_APP && actionType != ActionType.BACK) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle(if (actionType == ActionType.SWIPE) stringResource(R.string.macro_section_coords_swipe) else stringResource(R.string.macro_section_coords))
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                // 6. 세부 설정 접이식 영역
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAdvanced = !showAdvanced }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            text = stringResource(R.string.macro_screen_res, screenWidth.toInt(), screenHeight.toInt()),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = stringResource(R.string.macro_section_details),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
                         )
-
-                        // 1.1.1: 조준점을 누르면 어느 좌표에서 열리는지 미리 알려 줍니다.
-                        val savedAimHint = when {
-                            savedStartPoint == null -> null
-                            actionType == ActionType.SWIPE && savedEndPoint != null -> stringResource(
-                                R.string.macro_aim_saved_hint_swipe,
-                                savedStartPoint.x.roundToInt(), savedStartPoint.y.roundToInt(),
-                                savedEndPoint.x.roundToInt(), savedEndPoint.y.roundToInt()
-                            )
-
-                            else -> stringResource(
-                                R.string.macro_aim_saved_hint,
-                                savedStartPoint.x.roundToInt(), savedStartPoint.y.roundToInt()
-                            )
-                        }
-                        if (savedAimHint != null) {
+                        TextButton(onClick = { showAdvanced = !showAdvanced }) {
                             Text(
-                                text = savedAimHint,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
+                                if (showAdvanced) stringResource(R.string.macro_details_collapse)
+                                else stringResource(R.string.macro_details_expand)
                             )
                         }
+                    }
 
-                        if (actionType != ActionType.SWIPE) {
-                            PointEditor(
-                                title = if (actionType == ActionType.AUTO_TEXT) stringResource(R.string.macro_coord_fallback) else stringResource(R.string.macro_coord_tap),
-                                x = startX,
-                                y = startY,
-                                onX = {
-                                    startX = clampX(it)
-                                    coordsTouched = true
-                                },
-                                onY = {
-                                    startY = clampY(it)
-                                    coordsTouched = true
-                                }
-                            )
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    onPickAim(
-                                        ScreenPoint(startX.toFloat(), startY.toFloat()),
-                                        ScreenPoint(endX.toFloat(), endY.toFloat()),
-                                        AimSlot.START
-                                    )
-                                }
-                            ) {
-                                Text(stringResource(R.string.macro_aim_point_button))
-                            }
-                        } else {
-                            PointEditor(
-                                title = stringResource(R.string.macro_coord_start),
-                                x = startX,
-                                y = startY,
-                                onX = {
-                                    startX = clampX(it)
-                                    coordsTouched = true
-                                },
-                                onY = {
-                                    startY = clampY(it)
-                                    coordsTouched = true
-                                }
-                            )
-                            PointEditor(
-                                title = stringResource(R.string.macro_coord_end),
-                                x = endX,
-                                y = endY,
-                                onX = {
-                                    endX = clampX(it)
-                                    coordsTouched = true
-                                },
-                                onY = {
-                                    endY = clampY(it)
-                                    coordsTouched = true
-                                }
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        onPickAim(
-                                            ScreenPoint(startX.toFloat(), startY.toFloat()),
-                                            ScreenPoint(endX.toFloat(), endY.toFloat()),
-                                            AimSlot.START
-                                        )
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.macro_aim_start_button))
-                                }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    onClick = {
-                                        onPickAim(
-                                            ScreenPoint(startX.toFloat(), startY.toFloat()),
-                                            ScreenPoint(endX.toFloat(), endY.toFloat()),
-                                            AimSlot.END
-                                        )
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.macro_aim_end_button))
-                                }
-                            }
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    onPickAim(
-                                        ScreenPoint(startX.toFloat(), startY.toFloat()),
-                                        ScreenPoint(endX.toFloat(), endY.toFloat()),
-                                        AimSlot.BOTH
-                                    )
-                                }
-                            ) {
-                                Text(stringResource(R.string.macro_aim_both_button))
-                            }
-                            if (presetDefaults != null) {
-                                val defaultFrom = presetDefaults.first
-                                val defaultTo = presetDefaults.second
-                                val selectedPreset = DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })
-                                val horizontalSlide = selectedPreset?.isHorizontalSlideSwipe == true
-                                val looksDiagonal = selectedPreset?.isVerticalSheetSwipe == true &&
-                                    abs(endX - startX) > (screenWidth * 0.02f).roundToInt()
-                                val looksSkewed = horizontalSlide &&
-                                    (abs(endY - startY) > (screenHeight * 0.02f).roundToInt() || endX <= startX)
-                                if (looksDiagonal) {
-                                    Text(
-                                        text = stringResource(R.string.macro_diagonal_warning, startX, endX),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                                if (looksSkewed) {
-                                    Text(
-                                        text = stringResource(R.string.macro_skewed_warning),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                                Button(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    onClick = {
-                                        applyPoints(defaultFrom, defaultTo)
-                                        coordsTouched = false
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.macro_preset_reset_button))
-                                }
+                    if (showAdvanced) {
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            // 그룹 선택
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (horizontalSlide) {
-                                        stringResource(
-                                            R.string.macro_preset_reset_horizontal,
-                                            defaultFrom.x.roundToInt(), defaultFrom.y.roundToInt(),
-                                            defaultTo.x.roundToInt(), defaultTo.y.roundToInt()
+                                    text = stringResource(R.string.macro_section_group),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    availableGroups.forEach { group ->
+                                        FilterChip(
+                                            selected = (groupId == group.id),
+                                            onClick = { groupId = group.id },
+                                            label = { Text(groupDisplayName(group)) }
                                         )
-                                    } else {
-                                        stringResource(
-                                            R.string.macro_preset_reset_vertical,
-                                            defaultFrom.x.roundToInt(), defaultFrom.y.roundToInt(),
-                                            defaultTo.x.roundToInt(), defaultTo.y.roundToInt()
+                                    }
+                                }
+                            }
+
+                            // 동작 종류 직접 선택
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = stringResource(R.string.macro_section_action),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    ActionType.entries.forEach { at ->
+                                        FilterChip(
+                                            selected = (actionType == at),
+                                            onClick = {
+                                                if (actionType != at) presetName = ""
+                                                actionTypeName = at.name
+                                                if (at == ActionType.SWIPE) {
+                                                    if (endX == startX && endY == startY) {
+                                                        endY = clampY(startY - (screenHeight * 0.4f).roundToInt())
+                                                    }
+                                                    if (durationMs < 120f) durationMs = 320f
+                                                }
+                                            },
+                                            label = { Text(actionLabel(at)) }
                                         )
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                }
+                            }
+
+                            if (actionType == ActionType.SWIPE) {
+                                Text(
+                                    text = stringResource(R.string.macro_swipe_duration, durationMs.toInt()),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Slider(
+                                    value = durationMs,
+                                    onValueChange = { durationMs = it },
+                                    valueRange = 120f..800f,
+                                    steps = 16
                                 )
                             }
-                        }
 
-                        val savedStartPoint = draftStart
-                        val savedEndPoint = draftEnd
-                        if (savedStartPoint != null &&
-                            (savedStartPoint.x.roundToInt() != startX ||
-                                savedStartPoint.y.roundToInt() != startY ||
-                                (actionType == ActionType.SWIPE && savedEndPoint != null &&
-                                    (savedEndPoint.x.roundToInt() != endX || savedEndPoint.y.roundToInt() != endY)))
-                        ) {
-                            OutlinedButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    startX = clampX(savedStartPoint.x.roundToInt())
-                                    startY = clampY(savedStartPoint.y.roundToInt())
-                                    if (actionType == ActionType.SWIPE && savedEndPoint != null) {
-                                        endX = clampX(savedEndPoint.x.roundToInt())
-                                        endY = clampY(savedEndPoint.y.roundToInt())
-                                    } else {
-                                        endX = startX
-                                        endY = startY
-                                    }
-                                    coordsTouched = true
+                            if (actionType == ActionType.AUTO_TEXT) {
+                                Text(
+                                    text = stringResource(R.string.macro_autotext_keywords),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                OutlinedTextField(
+                                    value = keywordsText,
+                                    onValueChange = { keywordsText = it },
+                                    placeholder = { Text(stringResource(R.string.macro_autotext_input)) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { fallbackToCoordinate = !fallbackToCoordinate },
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = fallbackToCoordinate,
+                                        onCheckedChange = { fallbackToCoordinate = it }
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.macro_autotext_fallback),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
                                 }
-                            ) {
-                                Text(stringResource(R.string.macro_load_recent_button, savedStartPoint.x.toInt(), savedStartPoint.y.toInt()))
+                            }
+
+                            if (actionType == ActionType.LAUNCH_APP) {
+                                Text(
+                                    text = stringResource(R.string.macro_launch_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                OutlinedButton(
+                                    onClick = { showLaunchAppPicker = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        launchLabel.takeIf { it.isNotBlank() }
+                                            ?: launchPackage.takeIf { it.isNotBlank() }
+                                            ?: stringResource(R.string.macro_launch_picker_button)
+                                    )
+                                }
+                            }
+
+                            if (actionType != ActionType.LAUNCH_APP && actionType != ActionType.BACK) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (actionType != ActionType.SWIPE) {
+                                        PointEditor(
+                                            title = if (actionType == ActionType.AUTO_TEXT) stringResource(R.string.macro_coord_fallback) else stringResource(R.string.macro_coord_tap),
+                                            x = startX,
+                                            y = startY,
+                                            onX = { startX = clampX(it); coordsTouched = true },
+                                            onY = { startY = clampY(it); coordsTouched = true }
+                                        )
+                                    } else {
+                                        PointEditor(
+                                            title = stringResource(R.string.macro_coord_start),
+                                            x = startX,
+                                            y = startY,
+                                            onX = { startX = clampX(it); coordsTouched = true },
+                                            onY = { startY = clampY(it); coordsTouched = true }
+                                        )
+                                        PointEditor(
+                                            title = stringResource(R.string.macro_coord_end),
+                                            x = endX,
+                                            y = endY,
+                                            onX = { endX = clampX(it); coordsTouched = true },
+                                            onY = { endY = clampY(it); coordsTouched = true }
+                                        )
+                                    }
+                                    if (presetDefaults != null) {
+                                        OutlinedButton(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            onClick = {
+                                                applyPoints(presetDefaults.first, presetDefaults.second)
+                                                coordsTouched = false
+                                            }
+                                        ) {
+                                            Text(stringResource(R.string.macro_preset_reset_button))
+                                        }
+                                    }
+                                }
                             }
                         }
-
-                        Text(
-                            text = if (actionType == ActionType.SWIPE) {
-                                stringResource(R.string.macro_coord_status_swipe, startText, endText)
-                            } else {
-                                stringResource(R.string.macro_coord_status_tap, startText)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
             }
@@ -991,12 +813,18 @@ fun MacroEditDialog(
                         launchError = true
                         return@save
                     }
+
+                    val firstPkg = targetPackages.firstOrNull()
+                    val firstLbl = targetLabels.firstOrNull()
+                    val extraPkgs = if (targetPackages.size > 1) targetPackages.drop(1) else emptyList()
+                    val extraLbls = if (targetLabels.size > 1) targetLabels.drop(1) else emptyList()
+
                     val bindingToSave = MacroBinding(
                         id = initialBinding?.id ?: UUID.randomUUID().toString(),
                         button = button,
                         pressType = pressType,
-                        targetPackage = targetPackage.takeIf { it.isNotBlank() },
-                        targetLabel = targetLabel.takeIf { it.isNotBlank() },
+                        targetPackage = firstPkg?.takeIf { it.isNotBlank() },
+                        targetLabel = firstLbl?.takeIf { it.isNotBlank() },
                         actionType = actionType,
                         start = ScreenPoint(startX.toFloat(), startY.toFloat()),
                         end = if (isSwipe) ScreenPoint(endX.toFloat(), endY.toFloat()) else ScreenPoint(startX.toFloat(), startY.toFloat()),
@@ -1007,14 +835,16 @@ fun MacroEditDialog(
                         preset = presetName.takeIf { it.isNotBlank() },
                         launchPackage = if (isLaunch) launchPackage.takeIf { it.isNotBlank() } else null,
                         launchLabel = if (isLaunch) launchLabel.takeIf { it.isNotBlank() } else null,
-                        groupId = groupId
+                        groupId = groupId,
+                        extraTargetPackages = extraPkgs,
+                        extraTargetLabels = extraLbls
                     )
 
                     val duplicate = existingBindings.firstOrNull {
                         it.id != bindingToSave.id &&
                             it.button.keyCode == bindingToSave.button.keyCode &&
                             it.pressType == bindingToSave.pressType &&
-                            it.targetPackage == bindingToSave.targetPackage
+                            it.allTargetPackages.toSet() == bindingToSave.allTargetPackages.toSet()
                     }
 
                     if (duplicate != null) {
@@ -1041,6 +871,9 @@ fun MacroEditDialog(
         }
     )
 }
+
+private fun actionTypeIsSwipe(typeStr: String): Boolean =
+    runCatching { ActionType.valueOf(typeStr) }.getOrNull() == ActionType.SWIPE
 
 @Composable
 private fun SectionTitle(text: String) {
