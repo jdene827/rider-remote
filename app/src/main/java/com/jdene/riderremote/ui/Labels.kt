@@ -7,6 +7,7 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyFilterMode
+import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.TriggerButton
@@ -106,3 +107,23 @@ fun visualSummary(style: VisualStyle): String {
 @Composable
 fun groupDisplayName(group: MacroGroup): String =
     group.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.group_name_default)
+
+@Composable
+fun targetSummaryText(binding: MacroBinding): String {
+    val packages = binding.allTargetPackages
+    if (packages.isEmpty()) {
+        return stringResource(R.string.common_all_apps)
+    }
+    val firstPackage = packages.first()
+    val firstLabel = if (firstPackage == binding.targetPackage?.trim()) {
+        binding.targetLabel?.takeIf { it.isNotBlank() } ?: firstPackage
+    } else {
+        val extraIndex = binding.extraTargetPackages.indexOfFirst { it.trim() == firstPackage }
+        binding.extraTargetLabels.getOrNull(extraIndex)?.takeIf { it.isNotBlank() } ?: firstPackage
+    }
+    return if (packages.size == 1) {
+        firstLabel
+    } else {
+        stringResource(R.string.macro_target_summary_more, firstLabel, packages.size - 1)
+    }
+}

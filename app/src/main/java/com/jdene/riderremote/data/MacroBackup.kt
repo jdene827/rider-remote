@@ -11,6 +11,7 @@ import java.util.UUID
 /**
  * 1.1.0: 매크로 설정 백업/복원.
  * 1.1.2: 매크로 그룹 목록(`groups`)과 매크로의 `groupId` 를 함께 저장·복원합니다(`formatVersion = 2`).
+ * 1.1.3: 다중 대상 앱(`extraTargetPackages`·`extraTargetLabels`)과 그룹 앱 자동 ON/OFF(`packageNames`·`packageLabels`·`autoToggleByApp`)를 저장·복원합니다(`formatVersion = 3`).
  *
  * 서버·계정 없이 폰 안에서 끝나는 기능입니다. 매크로 목록과 화면 설정을 JSON 한 장으로
  * 내보내고, 같은 JSON 을 다시 읽어 복원합니다. 파일 선택·읽기·쓰기는 액티비티가
@@ -22,7 +23,7 @@ object MacroBackup {
     const val FORMAT = "remote-switch-settings"
 
     /** 파일 형식 번호. 형식이 바뀌면 올리고, 읽을 때 모르는 번호는 거부합니다. */
-    const val FORMAT_VERSION = 2
+    const val FORMAT_VERSION = 3
 
     /**
      * 함께 저장하는 화면 설정.
