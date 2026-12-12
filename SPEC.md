@@ -256,3 +256,31 @@
   매크로를 후보에서 제외합니다(`isGroupEnabled`). 그룹을 끄면 매크로를 지우지 않고 그 그룹만 실행에서 빠집니다.
 - 백업: 11장 참고 — `formatVersion` 2, `groups` 배열 추가, 1(1.1.0·1.1.1) 파일도 그대로 복원.
 - 버전은 `1.1.2` (versionCode 14)입니다.
+
+## 14. 다중 대상 앱 · 그룹별 앱 자동 ON/OFF · 복사 · 편집 화면 단순화 (1.1.3)
+
+- **대상 앱 다중 선택** — `MacroBinding` 에 `extraTargetPackages: List<String>`·`extraTargetLabels: List<String>`
+  추가(첫 앱은 기존 `targetPackage`/`targetLabel`, 두 목록은 같은 길이·순서). `allTargetPackages`(첫 앱 + extra,
+  공백·`"null"`·중복 제거), `isAllApps`, `matchesForeground(foregroundPackage)` 헬퍼를 두고,
+  `MacroStore.find`·`hasBindingFor`·`hasPressBinding` 이 모두 `matchesForeground` 로 앱을 판정합니다.
+  표시용 요약은 `ui/Labels.kt` 의 `targetSummaryText(binding)`(앱 0 → `common_all_apps`, 1 → 라벨,
+  2 이상 → `macro_target_summary_more`).
+- **앱 선택 창 다중 모드** — `ui/AppPickerDialog.kt`: `preselectedPackages`, `multiSelect`, `onSelectApps`
+  (그리고 기존 호출 호환용 `onSelectApp`). 다중 모드에서 확인 버튼은 `app_picker_confirm`(선택 개수).
+- **그룹 앱 자동 ON/OFF** — `MacroGroup` 에 `packageNames`, `packageLabels`, `autoToggleByApp` 추가.
+  `MacroStore.setGroupApps`·`setGroupAutoToggle`·`applyForegroundPackage(packageName): Boolean`.
+  `applyForegroundPackage` 는 `autoToggleByApp && packageNames.isNotEmpty()` 인 그룹만
+  `enabled = (packageName in packageNames)` 로 계산하고, 실제로 달라진 그룹이 있을 때만 한 번 저장합니다.
+  `service/RiderAccessibilityService.onAccessibilityEvent` 가 `TYPE_WINDOW_STATE_CHANGED` 마다 이를 호출하고,
+  상태가 바뀌면 `data/GroupStateBus.publish()` 로 화면에 알립니다(지정 앱이 없는 그룹은 수동 ON/OFF 유지).
+- **매크로 복사** — 홈 화면 `MacroCard` 를 `combinedClickable(onClick = 편집, onLongClick = 복사)` 로.
+  복사본은 같은 그룹·설정에 새 `id`(UUID)로 만들어지고, 바로 편집 창이 열려 리모콘 키를 바꿀 수 있습니다.
+- **'빠른 추가' 제거** — 마지막 좌표 카드는 좌표만 표시하고, `MainActivity.quickAddMacro()` 를 없앴습니다.
+- **편집 화면 단순화** — 첫 화면에는 동작 프리셋·리모콘 키(자동 인식)·누름 방식·대상 앱·좌표와 조준점
+  버튼만 두고, 그룹·동작 종류·스와이프 시간·찾는 글자·실행 앱·좌표 직접 입력은 `세부 설정`
+  (`macro_section_details`·`macro_details_expand`·`macro_details_collapse`) 접이식으로 옮겼습니다.
+  기본값과 다른 값을 가진 매크로를 편집할 때는 펼친 상태로 열립니다. 함수 시그니처는 그대로입니다.
+- **백업** — `formatVersion` 3. 그룹의 `packageNames`·`packageLabels`·`autoToggleByApp` 과 매크로의
+  `extraTargetPackages`·`extraTargetLabels` 를 저장하고, 1·2(1.1.0~1.1.2) 파일은 필드가 없으면 기본값으로 복원합니다.
+- 새 문자열은 `res/values/strings_v113.xml`·`res/values-ko/strings_v113.xml` 에 모아 두었습니다.
+- 버전은 `1.1.3` (versionCode 15)입니다.
