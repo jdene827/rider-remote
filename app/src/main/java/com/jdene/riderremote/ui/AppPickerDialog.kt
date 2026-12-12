@@ -75,6 +75,17 @@ fun AppPickerDialog(
         }
     }
 
+    val frequentPackages = remember(frequentApps) {
+        frequentApps.map { it.packageName }.toSet()
+    }
+    val restApps = remember(filteredApps, frequentPackages, searchQuery) {
+        if (searchQuery.isBlank() && frequentPackages.isNotEmpty()) {
+            filteredApps.filterNot { it.packageName in frequentPackages }
+        } else {
+            filteredApps
+        }
+    }
+
     val handleSingleSelect: (String?, String?) -> Unit = { pkg, label ->
         if (onSelectApp != null) {
             onSelectApp(pkg, label)
@@ -205,7 +216,7 @@ fun AppPickerDialog(
                         }
                     }
 
-                    items(filteredApps, key = { it.packageName }) { app ->
+                    items(restApps, key = { it.packageName }) { app ->
                         AppRow(
                             app = app,
                             multiSelect = isMulti,

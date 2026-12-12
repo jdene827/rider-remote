@@ -766,6 +766,31 @@ fun MacroEditDialog(
                                     )
                                 }
                             }
+                            val selectedGroup = availableGroups.firstOrNull { it.id == groupId }
+                            val selectedGroupApps = selectedGroup?.packageLabels?.ifEmpty { selectedGroup.packageNames }.orEmpty()
+                            if (selectedGroupApps.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(R.string.macro_group_apps_info, selectedGroupApps.joinToString(", ")),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        // 그룹 앱 패키지/이름을 그대로 매크로 대상 앱으로 넣습니다.
+                                        val pkgs = selectedGroup?.packageNames.orEmpty()
+                                        val labels = selectedGroup?.packageLabels.orEmpty()
+                                        if (pkgs.isNotEmpty()) {
+                                            targetPackages = pkgs
+                                            targetLabels = pkgs.indices.map { index ->
+                                                labels.getOrNull(index)?.trim()?.takeIf { it.isNotEmpty() } ?: pkgs[index]
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Text(stringResource(R.string.macro_group_apps_apply))
+                                }
+                            }
                         }
 
                         // 세부: 동작 종류 직접 선택
@@ -1004,6 +1029,18 @@ fun MacroEditDialog(
                                             coordsTouched = true
                                         }
                                     )
+                                    OutlinedButton(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
+                                            onPickAim(
+                                                ScreenPoint(startX.toFloat(), startY.toFloat()),
+                                                ScreenPoint(endX.toFloat(), endY.toFloat()),
+                                                AimSlot.START
+                                            )
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.macro_aim_point_button))
+                                    }
                                 } else {
                                     PointEditor(
                                         title = stringResource(R.string.macro_coord_start),

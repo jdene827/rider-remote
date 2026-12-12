@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="macro_group_apps_info">이 그룹의 앱: %1$s\n그룹 앱은 그룹 자동 ON/OFF에만 쓰이고, 매크로의 대상 앱과는 별개입니다.</string>
+    <string name="macro_group_apps_apply">그룹 앱을 대상 앱으로 넣기</string>
+</resources>
