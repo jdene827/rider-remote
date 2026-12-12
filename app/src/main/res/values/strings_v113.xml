@@ -15,4 +15,6 @@
     <string name="group_apps_none_desc">Pick apps to use auto ON/OFF.</string>
     <string name="group_apps_pick_title">Apps for this group</string>
     <string name="group_auto_pill">Auto</string>
+    <string name="home_macro_long_press_hint">Long-press a card to copy</string>
+    <string name="home_macro_duplicate_done">Macro copied</string>
 </resources>

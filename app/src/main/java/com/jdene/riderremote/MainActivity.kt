@@ -17,11 +17,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.KeyLearn
@@ -30,9 +30,7 @@ import com.jdene.riderremote.data.MacroBackup
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
-import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
-import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.ExecutionVisual
@@ -129,11 +127,12 @@ class MainActivity : ComponentActivity() {
                             editingMacro.value = null
                             showAddEditDialog.value = true
                         },
-                        onQuickAdd = ::quickAddMacro,
+                        onQuickAdd = {},
                         onEditMacro = {
                             editingMacro.value = it
                             showAddEditDialog.value = true
                         },
+                        onDuplicate = ::duplicateMacro,
                         onTestMacro = ::testMacro,
                         onDelete = ::deleteMacro,
                         onToggleRemote = { enabled ->
@@ -200,6 +199,14 @@ class MainActivity : ComponentActivity() {
                             },
                             onDeleteGroup = { id ->
                                 store.deleteGroup(id)
+                                refreshState()
+                            },
+                            onSetGroupApps = { id, pkgs, lbls ->
+                                store.setGroupApps(id, pkgs, lbls)
+                                refreshState()
+                            },
+                            onSetGroupAutoToggle = { id, auto ->
+                                store.setGroupAutoToggle(id, auto)
                                 refreshState()
                             },
                             onDismiss = { showGroupManagerDialog.value = false }
@@ -368,42 +375,25 @@ class MainActivity : ComponentActivity() {
         ).show()
     }
 
-    private fun quickAddMacro() {
-        val start = store.draftStart ?: return
-        val end = store.draftEnd ?: start
-        val isSwipe = end.x != start.x || end.y != start.y
-        val binding = MacroBinding(
-            id = UUID.randomUUID().toString(),
-            button = TriggerButton.MEDIA_PLAY,
-            pressType = PressType.SINGLE,
-            targetPackage = null,
-            targetLabel = null,
-            actionType = if (isSwipe) ActionType.SWIPE else ActionType.TAP,
-            start = start,
-            end = end,
-            durationMs = if (isSwipe) 300 else 60
-        )
-        store.upsert(binding)
+    private fun duplicateMacro(binding: MacroBinding) {
+        val copy = binding.copy(id = UUID.randomUUID().toString())
+        store.upsert(copy)
         refreshState()
-        val triggerRes = triggerLabelRes(TriggerButton.MEDIA_PLAY)
-        val triggerName = if (triggerRes != 0) getString(triggerRes) else TriggerButton.MEDIA_PLAY.label
-        val pressName = getString(pressLabelRes(PressType.SINGLE))
-        Toast.makeText(
-            this,
-            getString(R.string.toast_macro_added, triggerName, pressName),
-            Toast.LENGTH_SHORT
-        ).show()
+        Toast.makeText(this, getString(R.string.home_macro_duplicate_done), Toast.LENGTH_SHORT).show()
+        editingMacro.value = copy
+        showAddEditDialog.value = true
     }
 
     private fun handleSaveMacro(binding: MacroBinding, overwriteDuplicate: Boolean) {
         KeyLearn.stop()
         if (overwriteDuplicate) {
             val currentList = store.bindings()
+            val targetSet = binding.allTargetPackages.toSet()
             val cleaned = currentList.filterNot {
                 it.id != binding.id &&
                     it.button.keyCode == binding.button.keyCode &&
                     it.pressType == binding.pressType &&
-                    it.targetPackage == binding.targetPackage
+                    it.allTargetPackages.toSet() == targetSet
             }
             val mutable = cleaned.toMutableList()
             val index = mutable.indexOfFirst { it.id == binding.id }
