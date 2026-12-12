@@ -479,7 +479,7 @@ fun MacroEditDialog(
                             DeliveryPreset.LAUNCH -> R.string.macro_preset_desc_launch
                         }
                         Text(
-                            text = stringResource(descRes, presetLabel(preset)),
+                            text = safeString(descRes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )

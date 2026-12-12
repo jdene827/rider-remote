@@ -138,8 +138,12 @@ fun targetSummaryText(binding: MacroBinding): String {
 @Composable
 fun safeString(@StringRes id: Int, vararg args: Any): String {
     val context = LocalContext.current
-    val key = args.toList()
-    return remember(id, key) {
-        runCatching { context.getString(id, *args) }.getOrElse { context.getString(id) }
+    return if (args.isEmpty()) {
+        remember(id) { context.getString(id) }
+    } else {
+        val key = args.toList()
+        remember(id, key) {
+            runCatching { context.getString(id, *args) }.getOrElse { context.getString(id) }
+        }
     }
 }
