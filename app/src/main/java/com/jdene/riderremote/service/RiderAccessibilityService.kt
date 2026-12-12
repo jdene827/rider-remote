@@ -34,6 +34,9 @@ class RiderAccessibilityService : AccessibilityService() {
 
     private var isDown = false
 
+    /** 1.1.5: 마지막으로 본 화면(TYPE_WINDOW_STATE_CHANGED)의 앱 패키지. rootInActiveWindow 가 비는 순간을 메웁니다. */
+    private var lastForegroundPackage: String? = null
+
     private val longPressTask = Runnable {
         pressedButton?.let { button ->
             longPressFired = true
@@ -175,6 +178,7 @@ class RiderAccessibilityService : AccessibilityService() {
         if (event == null || !this::store.isInitialized) return
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        lastForegroundPackage = pkg
         runCatching {
             if (store.applyForegroundPackage(pkg)) {
                 GroupStateBus.publish()
@@ -197,10 +201,15 @@ class RiderAccessibilityService : AccessibilityService() {
         return GestureRunner.run(this, binding)
     }
 
-    private fun foregroundPackage(): String? = try {
-        rootInActiveWindow?.packageName?.toString()
-    } catch (_: Exception) {
-        null
+    private fun foregroundPackage(): String? {
+        val cached = lastForegroundPackage
+        if (cached != null && cached.isNotBlank() && cached != packageName) return cached
+        return try {
+            rootInActiveWindow?.packageName?.toString()?.trim()
+                ?.takeIf { it.isNotEmpty() && it != packageName }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun noBindingText(): String {

@@ -112,18 +112,29 @@ enum class DeliveryPreset(
             }
         }
 
+        /**
+         * 1.1.5: 저장된 좌표를 그대로 씁니다.
+         *
+         * 0.2.6~1.1.4는 프리셋 스와이프의 좌표가 대각선이거나 방향이 반대면 실행 직전에 프리셋 기본 좌표로
+         * 갈아치웠습니다. 그 때문에 사용자가 편집창에서 좌표를 고쳐 저장해도 실제로는 기본 좌표로 밀리는
+         * 문제가 있었습니다. 옛 데이터 정리는 [MacroStore.migrateSwipePresetDefaults] 가 한 번만 하므로,
+         * 실행할 때는 저장된 좌표를 그대로 씁니다. 저장된 좌표를 쓸 수 없을 때(0,0 이나 화면 밖)만
+         * 프리셋 기본 좌표를 씁니다.
+         */
         fun resolveSwipePoints(
             binding: MacroBinding,
             width: Float,
             height: Float
         ): Pair<ScreenPoint, ScreenPoint> {
-            val preset = fromName(binding.preset)
-            if (preset != null) {
-                if (looksOffVerticalSwipe(binding, width) || looksOffHorizontalSwipe(binding, height)) {
-                    preset.defaultSwipePoints(width, height)?.let { return it }
-                }
-            }
-            return binding.start to binding.end
+            val fallback = binding.start to binding.end
+            val preset = fromName(binding.preset) ?: return fallback
+            if (width <= 0f || height <= 0f) return fallback
+            val usable = binding.start.x > 0f && binding.start.y > 0f &&
+                binding.start.x <= width && binding.start.y <= height &&
+                binding.end.x > 0f && binding.end.y > 0f &&
+                binding.end.x <= width && binding.end.y <= height
+            if (usable) return fallback
+            return preset.defaultSwipePoints(width, height) ?: fallback
         }
 
         fun looksOffHorizontalSwipe(binding: MacroBinding, height: Float): Boolean {

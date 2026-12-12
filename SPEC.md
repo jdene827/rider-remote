@@ -305,7 +305,7 @@
   손잡이는 클릭 핸들러가 없어 롱프레스 메뉴와 겹치지 않습니다.
 - **저장소** — `MacroStore.moveWithinGroup(groupId, fromIndex, toIndex): Boolean` 은 그룹 판정을 홈 화면과 같게
   정규화(비었거나 없는 그룹 id → `MacroGroup.DEFAULT_ID`)하고, 그 그룹 항목들만 새 순서로 채우며 다른 그룹 항목의
-  위치는 그대로 둡니다. 스키마(JSON order 필드)는 바꾸지 않고 **배열 순서 = 표시 순서 = 실행 우선순위**입니다.
+  위치는 그대로 둡니다. 스키마(JSON order 필드)는 바꾸지 않고 배열 순서 = 표시 순서이며, 실행 시에는 **대상 앱을 지정한 매크로가 '모든 앱' 매크로보다 먼저**, 같은 종류끼리는 배열 순서대로 실행됩니다.
 - **정렬 제거** — 홈 화면의 `groupBindings` 는 `sortedBy { it.targetLabel }` 를 하지 않고 저장 순서대로 표시합니다.
 - **편집 창 상태 분리** — `MainActivity` 에서 `key(editing?.id ?: "new") { MacroEditDialog(...) }` 로 감싸,
   다른 매크로(복사본)를 열 때 `rememberSaveable` 값이 되살아나지 않게 했습니다.
@@ -315,3 +315,11 @@
   `home_macro_drag_handle`, `home_macro_drag_hint`, `home_macro_hint_long_press`, `toast_macro_copy_failed`,
   `toast_macro_save_failed`, `toast_macro_delete_failed`).
 - 버전은 `1.1.4` (versionCode 16)입니다.
+
+## 16. 1.1.5 — 스와이프 편집 크래시·좌표 존중·조준점 전달·앱 판정 안정화
+
+- **스와이프 편집 크래시 수정**: 문자열 리소스의 리터럴 `%` 를 `%%` 로 이스케이프하고, `ui/Labels.kt` 에 `safeString` 헬퍼를 두어 포맷 예외로 편집창이 닫히지 않게 했습니다.
+- **스와이프 좌표 존중**: `DeliveryPresets.resolveSwipePoints` 가 저장된 좌표가 화면 안에 있으면 프리셋 기본 좌표로 덮어쓰지 않고 그대로 사용합니다(`(0, 0)` 이거나 화면 밖일 때만 프리셋 기본값 폴백).
+- **조준점 전달 안정화**: `MacroStore.appliedAimSeq` 로 이미 적용한 조준점 결과를 기억해 앱 프로세스 재시작 뒤에도 이어받고, 편집창이 닫혀 있을 때 찍은 조준점은 다른 편집창을 덮어쓰지 않고 비웁니다.
+- **앱 판정 안정화**: `RiderAccessibilityService` 가 `TYPE_WINDOW_STATE_CHANGED` 에서 마지막 화면 패키지(`lastForegroundPackage`)를 기억해 `foregroundPackage()` 에서 우선 참조함으로써 화면 전환 직후 `rootInActiveWindow` 누락으로 매크로가 안 먹던 문제를 해결했습니다.
+- 버전은 `1.1.5` (versionCode 17)입니다.
