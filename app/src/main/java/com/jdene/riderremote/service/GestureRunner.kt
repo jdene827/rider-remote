@@ -27,7 +27,12 @@ import com.jdene.riderremote.ui.presetLabelRes
  */
 object GestureRunner {
 
+    /** 마지막 `화면 버튼 자동` 실행 결과. 리모콘 키 진단 카드 문구 뒤에 덧붙입니다. */
+    var lastAutoTextNote: String? = null
+
     fun run(service: AccessibilityService, binding: MacroBinding): Boolean {
+        lastAutoTextNote = null
+
         // 화면에 보여 줄 이름은 사용자가 고른 프리셋 이름(확인·위로 밀기 등)을 먼저 씁니다.
         val presetRes = presetLabelRes(DeliveryPreset.fromName(binding.preset))
         val visualLabel = if (presetRes != 0) {
@@ -59,18 +64,26 @@ object GestureRunner {
                 }
             }.getOrDefault(false)
             if (clicked) {
+                lastAutoTextNote = service.getString(R.string.diag_autotext_clicked)
                 return true
             }
             if (!binding.fallbackToCoordinate) {
+                lastAutoTextNote = service.getString(R.string.diag_autotext_fallback_off)
                 return false
             }
             val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
             val fallbackX = binding.start.x
             val fallbackY = binding.start.y
             if (fallbackX <= 0f || fallbackY <= 0f || fallbackX > screenWidth || fallbackY > screenHeight) {
+                lastAutoTextNote = service.getString(R.string.diag_autotext_fallback_outside)
                 return false
             }
             ExecutionVisual.tap(service, fallbackX, fallbackY, visualLabel)
+            lastAutoTextNote = service.getString(
+                R.string.diag_autotext_fallback,
+                fallbackX.toInt(),
+                fallbackY.toInt()
+            )
             return tap(service, fallbackX, fallbackY)
         }
 
