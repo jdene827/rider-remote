@@ -10,30 +10,11 @@ import java.util.UUID
 
 /**
  * 1.1.0: 매크로 설정 백업/복원.
+ * 1.1.2: 매크로 그룹 목록(`groups`)과 매크로의 `groupId` 를 함께 저장·복원합니다(`formatVersion = 2`).
  *
  * 서버·계정 없이 폰 안에서 끝나는 기능입니다. 매크로 목록과 화면 설정을 JSON 한 장으로
  * 내보내고, 같은 JSON 을 다시 읽어 복원합니다. 파일 선택·읽기·쓰기는 액티비티가
  * `ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT` 로 맡고, 이 객체는 텍스트만 다룹니다.
- *
- * 파일 형식
- * ```json
- * {
- *   "format": "remote-switch-settings",
- *   "formatVersion": 1,
- *   "app": "Remote Switch",
- *   "package": "com.jdene.riderremote",
- *   "versionName": "1.1.0",
- *   "versionCode": 12,
- *   "exportedAt": "2026-12-12T03:10:00Z",
- *   "macroCount": 3,
- *   "macros": [ { ...MacroBinding.toJson()... } ],
- *   "settings": { "enabled": true, "keyFilterMode": "INCLUDE_VIRTUAL", ... }
- * }
- * ```
- *
- * 이전 버전에는 내보내기 기능이 없었으므로 예전 백업 파일과의 호환은 필요 없습니다.
- * 다만 손으로 만든 파일이나 매크로 배열만 있는 파일(`[ {...}, ... ]`, `{"macros": [...]}`)도
- * 읽을 수 있게 두었습니다.
  */
 object MacroBackup {
 
@@ -41,7 +22,7 @@ object MacroBackup {
     const val FORMAT = "remote-switch-settings"
 
     /** 파일 형식 번호. 형식이 바뀌면 올리고, 읽을 때 모르는 번호는 거부합니다. */
-    const val FORMAT_VERSION = 1
+    const val FORMAT_VERSION = 2
 
     /**
      * 함께 저장하는 화면 설정.
@@ -63,7 +44,8 @@ object MacroBackup {
         val macros: List<MacroBinding>,
         val settings: Settings?,
         val skipped: Int,
-        val exportedAtMillis: Long?
+        val exportedAtMillis: Long?,
+        val groups: List<MacroGroup> = emptyList()
     )
 
     /** 읽기 결과: 성공이면 [Ok], 실패면 [Failure] */
@@ -96,6 +78,9 @@ object MacroBackup {
         versionCode: Int,
         nowMillis: Long = System.currentTimeMillis()
     ): String {
+        val groups = JSONArray()
+        store.groups().forEach { groups.put(it.toJson()) }
+
         val macros = JSONArray()
         store.bindings().forEach { macros.put(it.toJson()) }
 
@@ -120,12 +105,13 @@ object MacroBackup {
             put("versionCode", versionCode)
             put("exportedAt", isoUtc(nowMillis))
             put("macroCount", macros.length())
+            put("groups", groups)
             put("macros", macros)
             put("settings", settings)
         }.toString(2)
     }
 
-    /** 백업 텍스트를 읽어 매크로·설정으로 바꿉니다. 저장소는 건드리지 않습니다. */
+    /** 백업 텍스트를 읽어 매크로·그룹·설정으로 바꿉니다. 저장소는 건드리지 않습니다. */
     fun parse(text: String): Result {
         val trimmed = text.trim().removePrefix("\uFEFF").trim()
         if (trimmed.isEmpty()) return Result.Failure(Reason.NOT_JSON)
@@ -137,7 +123,16 @@ object MacroBackup {
                     if (read.macros.isEmpty()) {
                         Result.Failure(Reason.NO_MACROS)
                     } else {
-                        Result.Ok(Parsed(read.macros, null, read.skipped, null))
+                        val groups = listOf(MacroGroup.default())
+                        Result.Ok(
+                            Parsed(
+                                macros = normalizeMacroGroups(read.macros, groups),
+                                settings = null,
+                                skipped = read.skipped,
+                                exportedAtMillis = null,
+                                groups = groups
+                            )
+                        )
                     }
                 }
 
@@ -152,7 +147,7 @@ object MacroBackup {
         val format = root.optString("format")
         if (format.isNotBlank() && format != FORMAT) return Result.Failure(Reason.WRONG_FORMAT)
 
-        val formatVersion = root.optInt("formatVersion", FORMAT_VERSION)
+        val formatVersion = root.optInt("formatVersion", 1)
         if (formatVersion > FORMAT_VERSION) return Result.Failure(Reason.WRONG_FORMAT)
 
         val array = root.optJSONArray("macros") ?: root.optJSONArray("bindings")
@@ -161,14 +156,46 @@ object MacroBackup {
         val read = readMacros(array)
         if (read.macros.isEmpty()) return Result.Failure(Reason.NO_MACROS)
 
+        val groups = readGroups(root.optJSONArray("groups"))
+        val normalizedMacros = normalizeMacroGroups(read.macros, groups)
+
         return Result.Ok(
             Parsed(
-                macros = read.macros,
+                macros = normalizedMacros,
                 settings = root.optJSONObject("settings")?.let { readSettings(it) },
                 skipped = read.skipped,
-                exportedAtMillis = parseIsoUtc(root.optString("exportedAt"))
+                exportedAtMillis = parseIsoUtc(root.optString("exportedAt")),
+                groups = groups
             )
         )
+    }
+
+    private fun readGroups(array: JSONArray?): List<MacroGroup> {
+        if (array == null || array.length() == 0) {
+            return listOf(MacroGroup.default())
+        }
+        val parsed = (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { MacroGroup.fromJson(it) }
+        }
+        val distinct = parsed.distinctBy { it.id }
+        val defaultGroup = distinct.firstOrNull { it.id == MacroGroup.DEFAULT_ID }
+            ?: MacroGroup.default()
+        val others = distinct.filter { it.id != MacroGroup.DEFAULT_ID }
+        return listOf(defaultGroup) + others
+    }
+
+    private fun normalizeMacroGroups(
+        macros: List<MacroBinding>,
+        groups: List<MacroGroup>
+    ): List<MacroBinding> {
+        val validIds = groups.map { it.id }.toSet()
+        return macros.map { binding ->
+            if (binding.groupId in validIds) {
+                binding
+            } else {
+                binding.copy(groupId = MacroGroup.DEFAULT_ID)
+            }
+        }
     }
 
     private class ReadMacros(val macros: List<MacroBinding>, val skipped: Int)
@@ -225,7 +252,7 @@ object MacroBackup {
     }
 
     /**
-     * 읽어 둔 백업을 저장소에 적용합니다. 매크로는 기존 목록을 **통째로 바꿉니다**
+     * 읽어 둔 백업을 저장소에 적용합니다. 그룹과 매크로는 기존 목록을 **통째로 바꿉니다**
      * (호출 전에 사용자 확인을 받는 것은 화면 쪽 몫입니다).
      *
      * 리모콘 기기 선택(`remoteDeviceName`)은 이 폰에 맞게 그대로 둡니다.
@@ -233,7 +260,16 @@ object MacroBackup {
      * @return 복원한 매크로 개수
      */
     fun applyTo(store: MacroStore, parsed: Parsed, nowMillis: Long = System.currentTimeMillis()): Int {
-        store.saveBindings(parsed.macros)
+        val groupsToSave = if (parsed.groups.isEmpty()) {
+            listOf(MacroGroup.default())
+        } else {
+            parsed.groups
+        }
+        store.saveGroups(groupsToSave)
+        val savedGroups = store.groups()
+        val normalizedMacros = normalizeMacroGroups(parsed.macros, savedGroups)
+        store.saveBindings(normalizedMacros)
+
         parsed.settings?.let { settings ->
             store.enabled = settings.enabled
             store.keyFilterMode = settings.keyFilterMode
@@ -241,7 +277,7 @@ object MacroBackup {
             store.saveVisualStyle(settings.visualStyle)
         }
         store.lastBackupAtMillis = nowMillis
-        return parsed.macros.size
+        return normalizedMacros.size
     }
 
     private fun isoUtc(millis: Long): String {

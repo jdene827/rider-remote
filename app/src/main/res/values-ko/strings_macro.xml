@@ -19,4 +19,16 @@
     <string name="macro_section_coords_swipe">스와이프 좌표</string>
     <string name="macro_aim_saved_hint">조준점은 저장된 좌표 (%1$d, %2$d)에서 열립니다.</string>
     <string name="macro_aim_saved_hint_swipe">조준점은 저장된 좌표 (%1$d, %2$d) → (%3$d, %4$d)에서 열립니다.</string>
+    <string name="group_name_default">기본</string>
+    <string name="macro_section_group">그룹</string>
+    <string name="group_manage_title">매크로 그룹</string>
+    <string name="group_manage_desc">그룹을 끄면 매크로를 지우지 않고도 그 그룹은 실행되지 않습니다.</string>
+    <string name="group_add_hint">새 그룹 이름</string>
+    <string name="group_add_button">그룹 추가</string>
+    <string name="group_rename_title">그룹 이름 변경</string>
+    <string name="group_rename_button">저장</string>
+    <string name="group_delete_confirm">&quot;%1$s&quot; 그룹을 삭제할까요? 이 그룹의 매크로 %2$d개는 기본 그룹으로 옮겨집니다.</string>
+    <string name="group_delete_button">삭제</string>
+    <string name="group_cancel">취소</string>
+    <string name="group_name_empty">그룹 이름을 입력해 주세요.</string>
 </resources>

@@ -26,8 +26,9 @@ import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LearnedKey
-import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroBackup
+import com.jdene.riderremote.data.MacroBinding
+import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
@@ -55,6 +56,8 @@ class MainActivity : ComponentActivity() {
     private val remoteDeviceName = mutableStateOf("")
     private val keyFilterMode = mutableStateOf(KeyFilterMode.INCLUDE_VIRTUAL)
     private val bindings = mutableStateOf<List<MacroBinding>>(emptyList())
+    private val groups = mutableStateOf<List<MacroGroup>>(emptyList())
+    private val collapsedGroupIds = mutableStateOf<Set<String>>(emptySet())
     private val draftStart = mutableStateOf<ScreenPoint?>(null)
     private val draftEnd = mutableStateOf<ScreenPoint?>(null)
     private val lastBackupAtMillis = mutableStateOf(0L)
@@ -77,6 +80,7 @@ class MainActivity : ComponentActivity() {
     private val showRemoteDeviceDialog = mutableStateOf(false)
     private val showKeyFilterDialog = mutableStateOf(false)
     private val showVisualStyleDialog = mutableStateOf(false)
+    private val showGroupManagerDialog = mutableStateOf(false)
 
     /** 앱이 기억하는 마지막 조준점 저장 횟수 (이미 편집 화면에 적용한 것인지 판단) */
     private var consumedAimSeq = 0
@@ -110,6 +114,8 @@ class MainActivity : ComponentActivity() {
                         keyFilterMode = keyFilterMode.value,
                         lastKey = lastKey,
                         bindings = bindings.value,
+                        groups = groups.value,
+                        collapsedGroupIds = collapsedGroupIds.value,
                         draftStart = draftStart.value,
                         draftEnd = draftEnd.value,
                         lastBackupAtMillis = lastBackupAtMillis.value,
@@ -139,6 +145,16 @@ class MainActivity : ComponentActivity() {
                             store.showExecutionVisual = enabled
                         },
                         onOpenVisualStyle = { showVisualStyleDialog.value = true },
+                        onToggleGroup = { id, enabled ->
+                            store.setGroupEnabled(id, enabled)
+                            refreshState()
+                        },
+                        onToggleGroupCollapsed = { id ->
+                            val next = id !in collapsedGroupIds.value
+                            store.setGroupCollapsed(id, next)
+                            collapsedGroupIds.value = store.collapsedGroupIds()
+                        },
+                        onOpenGroupManager = { showGroupManagerDialog.value = true },
                         onExportBackup = ::startExportBackup,
                         onImportBackup = ::startImportBackup
                     )
@@ -170,12 +186,33 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    if (showGroupManagerDialog.value) {
+                        MacroGroupDialog(
+                            groups = groups.value,
+                            bindings = bindings.value,
+                            onAddGroup = { name ->
+                                store.addGroup(name)
+                                refreshState()
+                            },
+                            onRenameGroup = { id, name ->
+                                store.renameGroup(id, name)
+                                refreshState()
+                            },
+                            onDeleteGroup = { id ->
+                                store.deleteGroup(id)
+                                refreshState()
+                            },
+                            onDismiss = { showGroupManagerDialog.value = false }
+                        )
+                    }
+
                     if (showAddEditDialog.value) {
                         MacroEditDialog(
                             initialBinding = editingMacro.value,
                             draftStart = draftStart.value,
                             draftEnd = draftEnd.value,
                             existingBindings = bindings.value,
+                            groups = groups.value,
                             onPickAim = { start, end, slot ->
                                 startAimOverlay(slot = slot, seedStart = start, seedEnd = end)
                             },
@@ -276,6 +313,8 @@ class MainActivity : ComponentActivity() {
         store.migrateSwipePresetDefaults(width, height)
 
         bindings.value = store.bindings()
+        groups.value = store.groups()
+        collapsedGroupIds.value = store.collapsedGroupIds()
         draftStart.value = store.draftStart
         draftEnd.value = store.draftEnd
         lastBackupAtMillis.value = store.lastBackupAtMillis

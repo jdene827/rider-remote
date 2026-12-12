@@ -22,10 +22,10 @@
 - 손대는 범위: `app/src/**`, `app/build.gradle.kts`, `README.md`, `SPEC.md`.
   `.github/`, `gradle.properties`, 서명 파일, `gradle/**`(`libs.versions.toml` 포함)는 수정 금지.
 - 새 파일은 `app/src/main/java/com/jdene/riderremote/` 아래에만 만듭니다.
-- **UI 문구 언어**: `res/values/strings.xml`(영어 기본) + `res/values-ko/strings.xml`(한국어), 추가 화면별 파일 `strings_home.xml`·`strings_macro.xml`·`strings_dialogs.xml`·`strings_toast.xml`·`strings_diag.xml`·`strings_overlay.xml`·`strings_data.xml`(각각 `values-ko` 짝). 모든 사용자 노출 문구는 `stringResource`/`getString`, enum 라벨은 `ui/Labels.kt`의 헬퍼(`presetLabel`, `actionLabel`, `pressLabel`, `triggerLabel`, `keyFilterLabel`, `keyFilterSummary`, `visualSummary`) 사용.
+- **UI 문구 언어**: `res/values/strings.xml`(영어 기본) + `res/values-ko/strings.xml`(한국어), 추가 화면별 파일 `strings_home.xml`·`strings_macro.xml`·`strings_dialogs.xml`·`strings_toast.xml`·`strings_diag.xml`·`strings_overlay.xml`·`strings_data.xml`(각각 `values-ko` 짝). 모든 사용자 노출 문구는 `stringResource`/`getString`, enum 라벨은 `ui/Labels.kt`의 헬퍼(`presetLabel`, `actionLabel`, `pressLabel`, `triggerLabel`, `keyFilterLabel`, `keyFilterSummary`, `visualSummary`, `groupDisplayName`) 사용.
 - minSdk 26, targetSdk/compileSdk 36, Kotlin 2.0.21, Compose(Material3). JDK 17.
 
-## 1. 데이터 모델 (`data/MacroModels.kt`, `data/MacroStore.kt`)
+## 1. 데이터 모델 (`data/MacroModels.kt`, `data/MacroGroup.kt`, `data/MacroStore.kt`)
 
 - `TriggerButton`은 **enum이 아니라 data class**: `data class TriggerButton(val keyCode: Int, val label: String)`.
   - 기본 프리셋 `TriggerButton.presets`: 재생/일시정지(85), 다음(87), 이전(88), 볼륨 업(24), 볼륨 다운(25).
@@ -33,15 +33,25 @@
   - `fromKeyCode(keyCode): TriggerButton?`, `labelFor(keyCode): String`, `keyCodeName(keyCode): String`, `fromLegacyName(name): TriggerButton?`(예전 저장값 `MEDIA_PLAY`·`MEDIA_NEXT`·`MEDIA_PREVIOUS`·`VOLUME_UP`·`VOLUME_DOWN` 변환) 제공.
 - `PressType`: 한 번(`SINGLE`), 두 번(`DOUBLE`), 세 번(`TRIPLE`), 길게(`LONG`).
 - `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`, `BACK("뒤로가기")`.
-- `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 네 개를 추가.
+- `MacroGroup` (`data/MacroGroup.kt`, 1.1.2): `data class MacroGroup(val id: String, val name: String = "", val enabled: Boolean = true)`.
+  - 기본 그룹 상수 `MacroGroup.DEFAULT_ID = "default"`, 초기 `name = ""`(화면에서는 `R.string.group_name_default` 로 표시, 이름 변경 가능, 삭제 불가).
+  - `toJson()` / `fromJson()` 은 `org.json` 사용.
+- `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 다섯 개를 추가.
   - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개.
   - `fallbackToCoordinate: Boolean = true` — 글자를 못 찾았을 때 저장 좌표를 탭할지.
   - `launchPackage: String? = null`, `launchLabel: String? = null` — LAUNCH_APP에서 실행할 앱. 둘 다 기본값이 있어 이전 저장본과 호환됩니다.
+  - `groupId: String = MacroGroup.DEFAULT_ID` (1.1.2) — 속한 그룹 id. 비어 있거나 `"null"`이면 기본 그룹으로 읽습니다.
   - `launchDisplayName`(계산 프로퍼티): 라벨 → 패키지 → `"앱 미지정"` 순서로 보여 줄 이름을 만든다.
-- JSON 저장 키: `keyCode`(Int), `buttonLabel`(String), `keywords`(JSONArray), `fallbackToCoordinate`(Boolean), `launchPackage`, `launchLabel`(없으면 `null`). **예전 JSON(`"button": "MEDIA_PLAY"`만 있음)과 이전 버전 JSON(`launch*` 키 없음)도 그대로 읽혀야 합니다.**
+- JSON 저장 키: `keyCode`(Int), `buttonLabel`(String), `keywords`(JSONArray), `fallbackToCoordinate`(Boolean), `launchPackage`, `launchLabel`(없으면 `null`), `groupId`(String, 없으면 `"default"`). **예전 JSON(`"button": "MEDIA_PLAY"`만 있음)과 이전 버전 JSON(`launch*`·`groupId` 키 없음)도 그대로 읽혀야 합니다.**
 - 매크로가 같은지 판정할 때는 `button.keyCode`로 비교합니다.
 
 - `MacroStore`: `showExecutionVisual: Boolean`(기본 `true`, 키 `show_execution_visual`), `enabled`, `remoteDeviceName`, 매크로 JSON…
+- `MacroStore` 그룹(1.1.2):
+  - `groups()` / `saveGroups(groups)` (키 `macro_groups`), 기본 그룹은 항상 맨 앞에 포함.
+  - `addGroup(name)`, `renameGroup(id, name)`, `deleteGroup(id)`(기본 그룹 삭제 불가, 삭제 시 속한 매크로는 기본 그룹으로 이동).
+  - `setGroupEnabled(id, enabled)`, `isGroupEnabled(groupId)`(목록에 없으면 기본 그룹 상태 → `true`).
+  - `collapsedGroupIds()` / `setGroupCollapsed(id, collapsed)` (키 `collapsed_groups`).
+  - **실행 차단**: `hasBindingFor`, `hasPressBinding`, `find` 는 `it.enabled && isGroupEnabled(it.groupId)` 를 함께 확인해 꺼진 그룹의 매크로를 후보에서 제외합니다.
 - `MacroStore` 시각화 모양: `visualDurationMs`(기본 500, 범위 200~1500, 키 `visual_duration_ms`), `visualColorArgb`(기본 `0xFF2AC1BC` 민트, 키 `visual_color_argb`), `visualAlphaPercent`(기본 85, 범위 20~100, 키 `visual_alpha_percent`). 읽고 쓸 때 항상 범위로 클램프합니다. `visualStyle: VisualStyle`로 세 값을 한 번에 읽고, `saveVisualStyle(style)`로 한 번에 저장합니다.
 
 ## 1-1. 매크로 실행 시각화 (`service/ExecutionVisual.kt`, `data/VisualStyle.kt`)
@@ -129,7 +139,7 @@
 
 ## 5. 홈 화면 (`MainActivity.kt`, `ui/HomeScreen.kt`)
 
-- 접근성/오버레이 권한 상태, 리모콘 매크로 스위치, 리모콘 키 인식 범위, 최근 키 입력 진단, 조준점 띄우기, 마지막 좌표 표시, 매크로 목록.
+- 접근성/오버레이 권한 상태, 리모콘 매크로 스위치, 리모콘 키 인식 범위, 최근 키 입력 진단, 조준점 띄우기, 마지막 좌표 표시, 그룹별 매크로 목록(접기/펼치기·그룹 ON/OFF·그룹 관리).
 - **필수 안내(1.1.1)**: 상태 칩 바로 아래에 `home_required_remote_title`·`home_required_remote_message`·
   `home_required_remote_hint` 로 된 카드형 배너를 둡니다(한/영). 이 앱은 외부 블루투스 리모콘/스위치가
   있어야 동작한다는 사실을 첫 화면에서 알리는 것이 목적이라, 닫기 버튼이나 조건부 숨김을 두지 않습니다.
@@ -137,7 +147,7 @@
 
 ## 6. 매크로 편집 화면 (`ui/MacroEditDialog.kt`)
 
-- 버튼/누름방식/대상 앱/동작 종류 선택 및 저장. 중복 덮어쓰기 확인.
+- 버튼/누름방식/대상 앱/그룹/동작 종류 선택 및 저장. 중복 덮어쓰기 확인.
 - 버튼 자동 인식, 동작 종류(`탭`, `스와이프`, `화면 버튼 자동`, `앱 켜기`, `뒤로가기`), 텍스트 버튼 키워드, 앱 켜기용 앱 선택, 조준점 찍기/숫자 직접 입력/±10 미세 조정.
 - 프리셋을 골라도 사용자가 맞춘 좌표는 유지(단 스와이프 프리셋은 수직 중앙선/가로선 기본값으로 맞춤). `프리셋 기본 좌표로 되돌리기` 버튼 제공.
 - **저장된 좌표에서 시작(1.1.1)**: 기존 매크로를 편집할 때 숫자 칸은 그 매크로의 저장 좌표
@@ -188,38 +198,18 @@
 - 접근성 서비스(`RiderAccessibilityService`)·조준점 오버레이(`AimOverlayService`)·실행 시각화
   (`ExecutionVisual`) 코드에는 광고 관련 import/호출을 두지 않습니다.
 
-## 11. 매크로 설정 백업/복원 (1.1.0, `data/MacroBackup.kt`)
+## 11. 매크로 설정 백업/복원 (1.1.0, 1.1.2 개정, `data/MacroBackup.kt`)
 
 - 내보내기: `ActivityResultContracts.CreateDocument("application/json")` → 파일 이름 기본값
   `remote-switch-settings-yyyyMMdd-HHmm.json`. 쓰기는 백그라운드 스레드에서 하고, 성공하면 토스트.
 - 불러오기: `ActivityResultContracts.OpenDocument()` 로 고른 파일을 읽어 **먼저 검사**한 뒤,
   "기존 매크로 N개를 바꿉니다" 확인 다이얼로그를 거쳐 저장합니다(덮어쓰기 전 확인 필수).
-- 파일 형식: `format`(`remote-switch-settings`), `formatVersion`(1), `versionName`/`versionCode`,
-  `exportedAt`(UTC ISO), `macroCount`, `macros`(각 항목은 `MacroBinding.toJson()`),
+- 파일 형식: `format`(`remote-switch-settings`), `formatVersion`(2), `versionName`/`versionCode`,
+  `exportedAt`(UTC ISO), `macroCount`, `groups`(각 항목은 `MacroGroup.toJson()`),
+  `macros`(각 항목은 `MacroBinding.toJson()`, `groupId` 포함),
   `settings`(`enabled`, `remoteDeviceName`, `keyFilterMode`, `showExecutionVisual`, `visualStyle`).
-- 읽을 때: `formatVersion` 이 1보다 크면 거부. `macros`/`bindings` 배열 또는 배열만 있는 파일 허용.
+- 읽을 때: `formatVersion` 이 `FORMAT_VERSION`(2)보다 크면 거부하며, `formatVersion == 1`(1.1.0·1.1.1 백업)도
+  그대로 읽힙니다. `groups` 배열이 없거나 비어 있으면 기본 그룹 하나로 채우고, 매크로의 `groupId` 가
+  읽은 그룹 목록에 없으면 기본 그룹으로 맞춥니다. `macros`/`bindings` 배열 또는 배열만 있는 파일 허용.
   `keyCode` 가 없거나 0 이하인 항목, 파싱이 깨진 항목은 건너뛰고 개수를 사용자에게 알립니다.
-  `id` 가 비어 있으면 새 UUID 를 붙입니다.
-- 적용: 매크로 목록은 통째로 교체(`saveBindings`). 설정은 `enabled`·`keyFilterMode`·
-  `showExecutionVisual`·`visualStyle` 만 적용하고, **`remoteDeviceName` 은 이 폰 값을 그대로 둡니다**
-  (다른 폰의 리모콘 이름을 덮어쓰면 키를 하나도 못 받는 상태가 될 수 있음).
-- 적용·내보내기 성공 시 `MacroStore.lastBackupAtMillis` 를 남기고 홈 화면에 "마지막 백업"으로 보여 줍니다.
-- UI: 홈 화면 매크로 목록 아래 **매크로 백업** 카드 — `설정 내보내기` / `설정 불러오기` 버튼,
-  파일 형식 안내(패키지명 등 기기 정보가 JSON 에 들어간다는 점 포함). 흐름: `MainActivity` 의
-  런처·핸들러, 다이얼로그는 `ui/BackupImportDialog.kt`.
-## 12. 필수 안내 문구와 저장 좌표 조준점 (1.1.1)
-
-- **외부 블루투스 리모콘 필수 안내**: 홈 화면 상단(상태 칩 바로 아래)에 안내 카드를 둡니다.
-  - 한국어(`res/values-ko/`): "이 앱은 외부 블루투스 리모콘/스위치 기기와 연결해야 작동합니다."
-  - 영어(`res/values/`, 기본): "An external Bluetooth remote or switch device is required for this app to work."
-  - 문구는 `strings_home.xml` 의 `home_required_remote_title`·`home_required_remote_message`·`home_required_remote_hint`
-    세 개로 나누어 두고, 모든 값은 `stringResource` 로만 읽습니다. 조건부 숨김·닫기 버튼은 두지 않습니다.
-- **매크로 편집 시 조준점 위치**: 조준점은 그 매크로에 저장된 좌표에서 열립니다(4장·6장 참고).
-  새 매크로이거나 저장된 좌표가 `(0, 0)`·화면 밖이면 마지막으로 찍은 좌표 → 화면 중앙 순서로 대체합니다.
-- **조준점 Y좌표 상태바 오차 수정**: 조준점 창을 화면 전체 기준으로 펼쳐 저장 좌표와 픽셀 단위로 맞춥니다
-  (4장 "좌표 기준" 참고). 저장 좌표를 넘겨 열었을 때 조준점 중심·좌표 라벨이 그 좌표와 같고, 다시 열어도
-  같은 픽셀에 놓입니다.
-- `MacroStore.lastSavedBindingId`(키 `last_saved_binding_id`)로 마지막으로 저장한 매크로를 기억하고,
-  `MacroStore.lastSavedBinding()` 으로 그 매크로를 읽습니다. 이 값이 비어 있거나 지워진 매크로를
-  가리키면 목록의 마지막 항목을, 그것도 없으면 `null` 을 돌려줍니다.
-- 버전은 `1.1.1` (versionCode 13)입니다.
+  `

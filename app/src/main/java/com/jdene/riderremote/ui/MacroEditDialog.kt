@@ -1,6 +1,7 @@
 package com.jdene.riderremote.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,16 +60,16 @@ import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LaunchApps
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
+import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.isUsableOnScreen
+import com.jdene.riderremote.ui.theme.RiderPalette
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import androidx.compose.foundation.background
-import com.jdene.riderremote.ui.theme.RiderPalette
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -77,6 +78,7 @@ fun MacroEditDialog(
     draftStart: ScreenPoint?,
     draftEnd: ScreenPoint?,
     existingBindings: List<MacroBinding>,
+    groups: List<MacroGroup>,
     onPickAim: (start: ScreenPoint, end: ScreenPoint, slot: AimSlot) -> Unit,
     onDismiss: () -> Unit,
     onSave: (binding: MacroBinding, overwriteDuplicate: Boolean) -> Unit
@@ -85,6 +87,10 @@ fun MacroEditDialog(
     val screenSize = remember { DisplayGeometry.sizeOf(context) }
     val screenWidth = screenSize.first
     val screenHeight = screenSize.second
+
+    val availableGroups = remember(groups) {
+        if (groups.isEmpty()) listOf(MacroGroup.default()) else groups
+    }
 
     // 1.1.1: 편집 중인 매크로에 실제 저장된 좌표가 있으면 그 자리에서 조준점이 열리고
     // (= 저장된 좌표가 숫자 칸과 조준점의 시작 위치가 됨),
@@ -108,6 +114,10 @@ fun MacroEditDialog(
     }
     var targetPackage by rememberSaveable { mutableStateOf(initialBinding?.targetPackage.orEmpty()) }
     var targetLabel by rememberSaveable { mutableStateOf(initialBinding?.targetLabel.orEmpty()) }
+    var groupId by rememberSaveable {
+        val initial = initialBinding?.groupId ?: MacroGroup.DEFAULT_ID
+        mutableStateOf(if (availableGroups.any { it.id == initial }) initial else MacroGroup.DEFAULT_ID)
+    }
 
     var startX by rememberSaveable { mutableStateOf(initialStart.x.roundToInt()) }
     var startY by rememberSaveable { mutableStateOf(initialStart.y.roundToInt()) }
@@ -536,6 +546,23 @@ fun MacroEditDialog(
                             OutlinedButton(onClick = { showAppPicker = true }) {
                                 Text(stringResource(R.string.common_change))
                             }
+                        }
+                    }
+                }
+
+                // 3-1. 그룹 (1.1.2)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle(stringResource(R.string.macro_section_group))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        availableGroups.forEach { group ->
+                            FilterChip(
+                                selected = (groupId == group.id),
+                                onClick = { groupId = group.id },
+                                label = { Text(groupDisplayName(group)) }
+                            )
                         }
                     }
                 }
@@ -979,7 +1006,8 @@ fun MacroEditDialog(
                         fallbackToCoordinate = if (actionType == ActionType.AUTO_TEXT) fallbackToCoordinate else true,
                         preset = presetName.takeIf { it.isNotBlank() },
                         launchPackage = if (isLaunch) launchPackage.takeIf { it.isNotBlank() } else null,
-                        launchLabel = if (isLaunch) launchLabel.takeIf { it.isNotBlank() } else null
+                        launchLabel = if (isLaunch) launchLabel.takeIf { it.isNotBlank() } else null,
+                        groupId = groupId
                     )
 
                     val duplicate = existingBindings.firstOrNull {

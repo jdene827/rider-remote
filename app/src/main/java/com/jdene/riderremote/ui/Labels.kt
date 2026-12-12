@@ -7,6 +7,7 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyFilterMode
+import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.VisualStyle
@@ -101,3 +102,7 @@ fun visualSummary(style: VisualStyle): String {
     val context = androidx.compose.ui.platform.LocalContext.current
     return visualSummary(context, style)
 }
+
+@Composable
+fun groupDisplayName(group: MacroGroup): String =
+    group.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.group_name_default)
