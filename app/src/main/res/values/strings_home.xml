@@ -27,4 +27,9 @@
     <string name="home_backup_last">Last backup %1$s · %2$d macros</string>
     <string name="home_backup_never">No backup yet · %1$d macros</string>
     <string name="home_backup_file_hint">The file also stores the target app IDs of your macros.</string>
+    <string name="home_group_count">%1$d macros</string>
+    <string name="home_group_expand">Expand group</string>
+    <string name="home_group_collapse">Collapse group</string>
+    <string name="home_group_toggle">Run this group</string>
+    <string name="home_group_manage">Manage groups</string>
 </resources>

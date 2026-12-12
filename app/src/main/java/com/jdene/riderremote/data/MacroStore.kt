@@ -2,6 +2,7 @@ package com.jdene.riderremote.data
 
 import android.content.Context
 import org.json.JSONArray
+import java.util.UUID
 
 /**
  * 매크로 설정 저장소. SharedPreferences 에 JSON 문자열로 보관합니다.
@@ -169,6 +170,91 @@ class MacroStore(context: Context) {
         saveBindings(bindings().filterNot { it.id == id })
     }
 
+    // ----------------------------------------------------------------
+    // 1.1.2: 매크로 그룹(프로필)
+    // ----------------------------------------------------------------
+
+    fun groups(): List<MacroGroup> {
+        val raw = prefs.getString(KEY_MACRO_GROUPS, null) ?: return listOf(MacroGroup.default())
+        val parsed = runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { MacroGroup.fromJson(it) }
+            }
+        }.getOrDefault(emptyList())
+        return normalizeGroups(parsed)
+    }
+
+    fun saveGroups(groups: List<MacroGroup>) {
+        val normalized = normalizeGroups(groups)
+        val array = JSONArray()
+        normalized.forEach { array.put(it.toJson()) }
+        prefs.edit().putString(KEY_MACRO_GROUPS, array.toString()).apply()
+    }
+
+    fun addGroup(name: String): MacroGroup {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return groups().first()
+        val created = MacroGroup(
+            id = UUID.randomUUID().toString(),
+            name = trimmed,
+            enabled = true
+        )
+        saveGroups(groups() + created)
+        return created
+    }
+
+    fun renameGroup(id: String, name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        saveGroups(groups().map { if (it.id == id) it.copy(name = trimmed) else it })
+    }
+
+    fun deleteGroup(id: String) {
+        if (id == MacroGroup.DEFAULT_ID) return
+        val moved = bindings().map { binding ->
+            if (binding.groupId == id) binding.copy(groupId = MacroGroup.DEFAULT_ID) else binding
+        }
+        saveBindings(moved)
+        saveGroups(groups().filterNot { it.id == id })
+        setGroupCollapsed(id, false)
+    }
+
+    fun setGroupEnabled(id: String, enabled: Boolean) {
+        saveGroups(groups().map { if (it.id == id) it.copy(enabled = enabled) else it })
+    }
+
+    fun isGroupEnabled(groupId: String): Boolean {
+        val list = groups()
+        val found = list.firstOrNull { it.id == groupId }
+            ?: list.firstOrNull { it.id == MacroGroup.DEFAULT_ID }
+        return found?.enabled ?: true
+    }
+
+    fun collapsedGroupIds(): Set<String> =
+        prefs.getStringSet(KEY_COLLAPSED_GROUPS, emptySet())?.toSet() ?: emptySet()
+
+    fun setGroupCollapsed(id: String, collapsed: Boolean) {
+        val next = collapsedGroupIds().toMutableSet()
+        if (collapsed) next.add(id) else next.remove(id)
+        prefs.edit().putStringSet(KEY_COLLAPSED_GROUPS, next).apply()
+    }
+
+    private fun normalizeGroups(raw: List<MacroGroup>): List<MacroGroup> {
+        val distinct = raw.distinctBy { it.id }
+        val defaultGroup = distinct.firstOrNull { it.id == MacroGroup.DEFAULT_ID }
+            ?: MacroGroup.default()
+        val others = distinct.filter { it.id != MacroGroup.DEFAULT_ID }
+        return listOf(defaultGroup) + others
+    }
+
+    private fun groupEnabledLookup(): (String) -> Boolean {
+        val list = groups()
+        val map = list.associateBy { it.id }
+        val defaultEnabled = map[MacroGroup.DEFAULT_ID]?.enabled ?: true
+        return { groupId -> map[groupId]?.enabled ?: defaultEnabled }
+    }
+
     /**
      * 정보올리기·정보내리기 프리셋 매크로의 저장 좌표를 한 번만 정리합니다.
      *
@@ -209,13 +295,16 @@ class MacroStore(context: Context) {
      * 세 번 누르기(triple)를 넣으면서 "이 버튼은 두 번/세 번 중 무엇까지 기다려야 하나"를
      * 누를 때마다 판단해야 해서 따로 빼 두었습니다.
      */
-    fun hasPressBinding(keyCode: Int, pressType: PressType, foregroundPackage: String?): Boolean =
-        bindings().any {
+    fun hasPressBinding(keyCode: Int, pressType: PressType, foregroundPackage: String?): Boolean {
+        val groupEnabled = groupEnabledLookup()
+        return bindings().any {
             it.enabled &&
+                groupEnabled(it.groupId) &&
                 it.button.keyCode == keyCode &&
                 it.pressType == pressType &&
                 (it.targetPackage == null || it.targetPackage == foregroundPackage)
         }
+    }
 
     /** 0.2.7: 세 번 누르기 매크로가 등록된 버튼인지 (대기 시간을 늘릴지 판단) */
     fun hasTripleBinding(keyCode: Int, foregroundPackage: String?): Boolean =
@@ -225,20 +314,27 @@ class MacroStore(context: Context) {
      * 해당 키코드로 지금 화면 앞의 앱(또는 모든 앱)에서 실행될 매크로가 있는지 확인합니다.
      * 없으면 리모콘 키를 소비하지 않고 그대로 통과시킵니다.
      */
-    fun hasBindingFor(keyCode: Int, foregroundPackage: String?): Boolean =
-        bindings().any {
+    fun hasBindingFor(keyCode: Int, foregroundPackage: String?): Boolean {
+        val groupEnabled = groupEnabledLookup()
+        return bindings().any {
             it.enabled &&
+                groupEnabled(it.groupId) &&
                 it.button.keyCode == keyCode &&
                 (it.targetPackage == null || it.targetPackage == foregroundPackage)
         }
+    }
 
     /**
      * 지금 눌린 키코드·누른 방식·화면 앞의 앱에 맞는 매크로를 찾습니다.
      * 앱을 지정한 매크로가 있으면 그쪽을 먼저 쓰고, 없으면 "모든 앱" 매크로를 씁니다.
      */
     fun find(keyCode: Int, pressType: PressType, foregroundPackage: String?): MacroBinding? {
+        val groupEnabled = groupEnabledLookup()
         val candidates = bindings().filter {
-            it.enabled && it.button.keyCode == keyCode && it.pressType == pressType
+            it.enabled &&
+                groupEnabled(it.groupId) &&
+                it.button.keyCode == keyCode &&
+                it.pressType == pressType
         }
         return candidates.firstOrNull { it.targetPackage != null && it.targetPackage == foregroundPackage }
             ?: candidates.firstOrNull { it.targetPackage == null }
@@ -269,6 +365,8 @@ class MacroStore(context: Context) {
         const val KEY_VISUAL_COLOR_ARGB = "visual_color_argb"
         const val KEY_VISUAL_ALPHA_PERCENT = "visual_alpha_percent"
         const val KEY_BINDINGS = "bindings"
+        const val KEY_MACRO_GROUPS = "macro_groups"
+        const val KEY_COLLAPSED_GROUPS = "collapsed_groups"
         const val KEY_DRAFT_START_X = "draft_start_x"
         const val KEY_DRAFT_START_Y = "draft_start_y"
         const val KEY_DRAFT_END_X = "draft_end_x"

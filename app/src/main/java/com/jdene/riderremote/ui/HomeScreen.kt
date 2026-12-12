@@ -25,6 +25,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -34,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -44,11 +47,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
@@ -58,6 +65,7 @@ import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.data.MacroBinding
+import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.ui.theme.RiderPalette
@@ -78,6 +86,8 @@ fun HomeScreen(
     keyFilterMode: KeyFilterMode,
     lastKey: LastKeyReport?,
     bindings: List<MacroBinding>,
+    groups: List<MacroGroup>,
+    collapsedGroupIds: Set<String>,
     draftStart: ScreenPoint?,
     draftEnd: ScreenPoint?,
     lastBackupAtMillis: Long,
@@ -95,9 +105,26 @@ fun HomeScreen(
     onToggleRemote: (Boolean) -> Unit,
     onToggleExecutionVisual: (Boolean) -> Unit,
     onOpenVisualStyle: () -> Unit,
+    onToggleGroup: (String, Boolean) -> Unit,
+    onToggleGroupCollapsed: (String) -> Unit,
+    onOpenGroupManager: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit
 ) {
+    val orderedGroups = remember(groups) {
+        val distinct = groups.ifEmpty { listOf(MacroGroup.default()) }.distinctBy { it.id }
+        val defaultGroup = distinct.firstOrNull { it.id == MacroGroup.DEFAULT_ID }
+            ?: MacroGroup.default()
+        val others = distinct.filter { it.id != MacroGroup.DEFAULT_ID }
+        listOf(defaultGroup) + others
+    }
+    val knownGroupIds = remember(orderedGroups) { orderedGroups.map { it.id }.toSet() }
+    val bindingsByGroup = remember(bindings, knownGroupIds) {
+        bindings.groupBy { binding ->
+            if (binding.groupId in knownGroupIds) binding.groupId else MacroGroup.DEFAULT_ID
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
@@ -365,15 +392,23 @@ fun HomeScreen(
                 Text(
                     text = stringResource(R.string.home_macro_list_title),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
+                    fontWeight = FontWeight.Bold
                 )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.home_macro_count, bindings.size),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
                 )
+                TextButton(onClick = onOpenGroupManager) {
+                    Text(
+                        text = stringResource(R.string.home_group_manage),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
 
             if (bindings.isEmpty()) {
@@ -406,13 +441,28 @@ fun HomeScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                bindings.sortedBy { it.targetLabel ?: "" }.forEach { binding ->
-                    MacroCard(
-                        binding = binding,
-                        onEdit = { onEditMacro(binding) },
-                        onTest = { onTestMacro(binding) },
-                        onDelete = { onDelete(binding.id) }
+                orderedGroups.forEach { group ->
+                    val groupBindings = bindingsByGroup[group.id]
+                        .orEmpty()
+                        .sortedBy { it.targetLabel ?: "" }
+                    val collapsed = group.id in collapsedGroupIds
+                    GroupHeader(
+                        group = group,
+                        macroCount = groupBindings.size,
+                        collapsed = collapsed,
+                        onToggleCollapsed = { onToggleGroupCollapsed(group.id) },
+                        onToggleEnabled = { enabled -> onToggleGroup(group.id, enabled) }
                     )
+                    if (!collapsed) {
+                        groupBindings.forEach { binding ->
+                            MacroCard(
+                                binding = binding,
+                                onEdit = { onEditMacro(binding) },
+                                onTest = { onTestMacro(binding) },
+                                onDelete = { onDelete(binding.id) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -435,6 +485,83 @@ fun HomeScreen(
                 text = stringResource(R.string.home_macro_guide_presets),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun GroupHeader(
+    group: MacroGroup,
+    macroCount: Int,
+    collapsed: Boolean,
+    onToggleCollapsed: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit
+) {
+    val toggleDesc = stringResource(R.string.home_group_toggle)
+    val arrowDesc = stringResource(
+        if (collapsed) R.string.home_group_expand else R.string.home_group_collapse
+    )
+    val nameColor = if (group.enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val countColor = if (group.enabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = ButtonShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleCollapsed)
+                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onToggleCollapsed) {
+                Icon(
+                    imageVector = if (collapsed) {
+                        Icons.Filled.KeyboardArrowDown
+                    } else {
+                        Icons.Filled.KeyboardArrowUp
+                    },
+                    contentDescription = arrowDesc,
+                    tint = nameColor
+                )
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = groupDisplayName(group),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = nameColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.home_group_count, macroCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = countColor
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Switch(
+                checked = group.enabled,
+                onCheckedChange = onToggleEnabled,
+                modifier = Modifier.semantics { contentDescription = toggleDesc }
             )
         }
     }

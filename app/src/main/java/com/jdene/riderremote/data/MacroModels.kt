@@ -85,7 +85,8 @@ data class MacroBinding(
     val fallbackToCoordinate: Boolean = true,
     val preset: String? = null,
     val launchPackage: String? = null,
-    val launchLabel: String? = null
+    val launchLabel: String? = null,
+    val groupId: String = MacroGroup.DEFAULT_ID
 ) {
     val launchDisplayName: String
         get() = launchLabel?.takeIf { it.isNotBlank() }
@@ -111,6 +112,7 @@ data class MacroBinding(
         put("preset", preset ?: JSONObject.NULL)
         put("launchPackage", launchPackage ?: JSONObject.NULL)
         put("launchLabel", launchLabel ?: JSONObject.NULL)
+        put("groupId", groupId)
     }
 
     companion object {
@@ -163,7 +165,10 @@ data class MacroBinding(
                 launchPackage = json.optString("launchPackage")
                     .takeIf { it.isNotBlank() && it != "null" },
                 launchLabel = json.optString("launchLabel")
+                    .takeIf { it.isNotBlank() && it != "null" },
+                groupId = json.optString("groupId")
                     .takeIf { it.isNotBlank() && it != "null" }
+                    ?: MacroGroup.DEFAULT_ID
             )
         }
     }
