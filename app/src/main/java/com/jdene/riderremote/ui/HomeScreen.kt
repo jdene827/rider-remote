@@ -474,25 +474,39 @@ fun HomeScreen(
                     // 1.1.4: 사용자가 정한 저장 순서를 그대로 유지합니다.
                     val groupBindings = bindingsByGroup[group.id].orEmpty()
                     val collapsed = group.id in collapsedGroupIds
-                    GroupHeader(
-                        group = group,
-                        macroCount = groupBindings.size,
-                        collapsed = collapsed,
-                        onToggleCollapsed = { onToggleGroupCollapsed(group.id) },
-                        onToggleEnabled = { enabled -> onToggleGroup(group.id, enabled) }
-                    )
-                    if (!collapsed) {
-                        groupBindings.forEachIndexed { index, binding ->
-                            MacroCard(
-                                binding = binding,
-                                indexInGroup = index,
-                                groupSize = groupBindings.size,
-                                onMove = { from, to -> onMoveMacro(group.id, from, to) },
-                                onEdit = { onEditMacro(binding) },
-                                onDuplicate = { onDuplicate(binding) },
-                                onTest = { onTestMacro(binding) },
-                                onDelete = { onDelete(binding.id) }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GroupHeader(
+                                group = group,
+                                macroCount = groupBindings.size,
+                                collapsed = collapsed,
+                                onToggleCollapsed = { onToggleGroupCollapsed(group.id) },
+                                onToggleEnabled = { enabled -> onToggleGroup(group.id, enabled) }
                             )
+                            if (!collapsed) {
+                                groupBindings.forEachIndexed { index, binding ->
+                                    MacroCard(
+                                        binding = binding,
+                                        indexInGroup = index,
+                                        groupSize = groupBindings.size,
+                                        onMove = { from, to -> onMoveMacro(group.id, from, to) },
+                                        onEdit = { onEditMacro(binding) },
+                                        onDuplicate = { onDuplicate(binding) },
+                                        onTest = { onTestMacro(binding) },
+                                        onDelete = { onDelete(binding.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -547,8 +561,8 @@ private fun GroupHeader(
 
     Surface(
         shape = ButtonShape,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = Color.Transparent,
+        border = null
     ) {
         Row(
             modifier = Modifier
@@ -568,41 +582,49 @@ private fun GroupHeader(
                     tint = nameColor
                 )
             }
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = groupDisplayName(group),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = nameColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (group.autoToggleByApp && group.packageNames.isNotEmpty()) {
-                    Spacer(Modifier.width(6.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = stringResource(R.string.group_auto_pill),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
+                        text = groupDisplayName(group),
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
-                                PillShape
-                            )
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                        color = nameColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (group.autoToggleByApp && group.packageNames.isNotEmpty()) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.group_auto_pill),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(
+                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
+                                    PillShape
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.home_group_count, macroCount),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = countColor
                     )
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.home_group_count, macroCount),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = countColor
-                )
+                if (group.packageNames.isNotEmpty()) {
+                    Text(
+                        text = group.packageLabels.ifEmpty { group.packageNames }.joinToString(", "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Spacer(Modifier.width(8.dp))
             Switch(
