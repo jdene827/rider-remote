@@ -1,5 +1,6 @@
 package com.jdene.riderremote.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -20,7 +22,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,8 +45,9 @@ import com.jdene.riderremote.data.MacroGroup
 
 /**
  * 1.1.2: 매크로 그룹 관리 다이얼로그.
+ * 1.1.3: 그룹별 앱 지정(다중 선택)과 앱에 맞춰 자동 ON/OFF 스위치를 추가합니다.
  *
- * 그룹 목록(기본 그룹 포함)을 보여 주고, 새 그룹 추가·이름 변경·삭제를 처리합니다.
+ * 그룹 목록(기본 그룹 포함)을 보여 주고, 새 그룹 추가·이름 변경·삭제·앱 지정·자동 ON/OFF를 처리합니다.
  * 기본 그룹은 이름을 바꿀 수는 있지만 삭제할 수는 없습니다.
  */
 @Composable
@@ -51,6 +57,8 @@ fun MacroGroupDialog(
     onAddGroup: (String) -> Unit,
     onRenameGroup: (id: String, name: String) -> Unit,
     onDeleteGroup: (id: String) -> Unit,
+    onSetGroupApps: (id: String, packageNames: List<String>, packageLabels: List<String>) -> Unit = { _, _, _ -> },
+    onSetGroupAutoToggle: (id: String, auto: Boolean) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     var newGroupName by remember { mutableStateOf("") }
@@ -61,6 +69,7 @@ fun MacroGroupDialog(
     var showRenameEmptyError by remember { mutableStateOf(false) }
 
     var deletingGroup by remember { mutableStateOf<MacroGroup?>(null) }
+    var pickingAppsForGroup by remember { mutableStateOf<MacroGroup?>(null) }
 
     val knownGroupIds = remember(groups) { groups.map { it.id }.toSet() }
     val defaultDisplayName = stringResource(R.string.group_name_default)
@@ -97,50 +106,120 @@ fun MacroGroupDialog(
                             binding.groupId == group.id
                         }
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = groupDisplayName(group),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = stringResource(R.string.home_group_count, count),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                renamingGroup = group
-                                renameText = group.name.ifBlank { defaultDisplayName }
-                                showRenameEmptyError = false
-                            }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Edit,
-                                contentDescription = stringResource(R.string.group_rename_title),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        if (group.id != MacroGroup.DEFAULT_ID) {
-                            IconButton(onClick = { deletingGroup = group }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Delete,
-                                    contentDescription = stringResource(R.string.group_delete_button),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = groupDisplayName(group),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.home_group_count, count),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        renamingGroup = group
+                                        renameText = group.name.ifBlank { defaultDisplayName }
+                                        showRenameEmptyError = false
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Edit,
+                                        contentDescription = stringResource(R.string.group_rename_title),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                if (group.id != MacroGroup.DEFAULT_ID) {
+                                    IconButton(onClick = { deletingGroup = group }) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = stringResource(R.string.group_delete_button),
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = { pickingAppsForGroup = group }
+                                ) {
+                                    Text(
+                                        text = if (group.packageNames.isNotEmpty()) {
+                                            stringResource(R.string.group_apps_button, group.packageNames.size)
+                                        } else {
+                                            stringResource(R.string.group_apps_none)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (group.packageNames.isEmpty()) {
+                                    Text(
+                                        text = stringResource(R.string.group_apps_none_desc),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    val appNames = group.packageLabels.ifEmpty { group.packageNames }
+                                    Text(
+                                        text = appNames.joinToString(", "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.group_auto_toggle_title),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.group_auto_toggle_desc),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Switch(
+                                    checked = group.autoToggleByApp,
+                                    onCheckedChange = { checked ->
+                                        onSetGroupAutoToggle(group.id, checked)
+                                    }
                                 )
                             }
-                        } else {
-                            Spacer(Modifier.width(4.dp))
                         }
                     }
                 }
@@ -196,6 +275,22 @@ fun MacroGroupDialog(
             }
         }
     )
+
+    pickingAppsForGroup?.let { target ->
+        AppPickerDialog(
+            preselectedPackages = target.packageNames.toSet(),
+            multiSelect = true,
+            onDismiss = { pickingAppsForGroup = null },
+            onSelectApps = { items ->
+                onSetGroupApps(
+                    target.id,
+                    items.map { it.packageName },
+                    items.map { it.label }
+                )
+                pickingAppsForGroup = null
+            }
+        )
+    }
 
     renamingGroup?.let { target ->
         AlertDialog(
