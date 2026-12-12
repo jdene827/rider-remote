@@ -52,18 +52,26 @@ object GestureRunner {
         }
 
         if (binding.actionType == ActionType.AUTO_TEXT) {
-            val clicked = TextButtonClicker.click(service, binding.keywords) { x, y ->
-                // 글자를 찾아 누르는 자리도 시각화합니다(실제로 누른 노드의 중심).
-                ExecutionVisual.tap(service, x, y, visualLabel)
-            }
+            val clicked = runCatching {
+                TextButtonClicker.click(service, binding.keywords) { x, y ->
+                    // 글자를 찾아 누르는 자리도 시각화합니다(실제로 누른 노드의 중심).
+                    ExecutionVisual.tap(service, x, y, visualLabel)
+                }
+            }.getOrDefault(false)
             if (clicked) {
                 return true
             }
             if (!binding.fallbackToCoordinate) {
                 return false
             }
-            ExecutionVisual.tap(service, binding.start.x, binding.start.y, visualLabel)
-            return tap(service, binding.start.x, binding.start.y)
+            val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+            val fallbackX = binding.start.x
+            val fallbackY = binding.start.y
+            if (fallbackX <= 0f || fallbackY <= 0f || fallbackX > screenWidth || fallbackY > screenHeight) {
+                return false
+            }
+            ExecutionVisual.tap(service, fallbackX, fallbackY, visualLabel)
+            return tap(service, fallbackX, fallbackY)
         }
 
         if (binding.actionType == ActionType.SWIPE) {

@@ -24,12 +24,23 @@ object TextButtonClicker {
         keywords: List<String>,
         onFound: ((Float, Float) -> Unit)? = null
     ): Boolean {
-        val cleanedKeywords = keywords.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleanedKeywords.isEmpty()) return false
+        val cleaned = keywords.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return false
 
         val roots = collectRoots(service)
         if (roots.isEmpty()) return false
 
+        if (search(service, roots, cleaned, requireButtonLike = true, onFound)) return true
+        return search(service, roots, cleaned, requireButtonLike = false, onFound)
+    }
+
+    private fun search(
+        service: AccessibilityService,
+        roots: List<AccessibilityNodeInfo>,
+        keywords: List<String>,
+        requireButtonLike: Boolean,
+        onFound: ((Float, Float) -> Unit)?
+    ): Boolean {
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         roots.forEach { queue.addLast(it) }
 
@@ -38,7 +49,9 @@ object TextButtonClicker {
             val node = queue.removeFirst()
             visited++
 
-            if (matchesKeyword(node, cleanedKeywords) && tryClickNode(service, node, onFound)) {
+            if (matchesKeyword(node, keywords, requireButtonLike) &&
+                tryClickNode(service, node, onFound)
+            ) {
                 return true
             }
 
@@ -69,15 +82,39 @@ object TextButtonClicker {
         return roots
     }
 
-    private fun matchesKeyword(node: AccessibilityNodeInfo, keywords: List<String>): Boolean {
-        val text = node.text?.toString()?.trim().orEmpty()
-        val description = node.contentDescription?.toString()?.trim().orEmpty()
-        if (text.isEmpty() && description.isEmpty()) return false
+    private fun normalize(raw: String): String =
+        raw.filterNot { it.isWhitespace() }.lowercase()
+
+    private fun matchesKeyword(
+        node: AccessibilityNodeInfo,
+        keywords: List<String>,
+        requireButtonLike: Boolean
+    ): Boolean {
+        val texts = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+            .map { normalize(it) }
+            .filter { it.isNotEmpty() }
+        if (texts.isEmpty()) return false
+        if (requireButtonLike && !isButtonLike(node)) return false
 
         return keywords.any { keyword ->
-            (text.isNotEmpty() && text.contains(keyword, ignoreCase = true)) ||
-                (description.isNotEmpty() && description.contains(keyword, ignoreCase = true))
+            val k = normalize(keyword)
+            if (k.isEmpty()) return false
+            texts.any { t -> if (k.length < 2) t == k else t.contains(k) }
         }
+    }
+
+    private fun isButtonLike(node: AccessibilityNodeInfo): Boolean {
+        var current: AccessibilityNodeInfo? = node
+        var step = 0
+        while (current != null && step <= MAX_PARENT_STEPS) {
+            if (current.isClickable) return true
+            if (current.className?.toString()?.contains("Button", ignoreCase = true) == true) {
+                return true
+            }
+            current = current.parent
+            step++
+        }
+        return false
     }
 
     private fun tryClickNode(
@@ -90,13 +127,16 @@ object TextButtonClicker {
         if (bounds.width() <= 0 || bounds.height() <= 0) {
             return false
         }
-        runCatching { onFound?.invoke(bounds.exactCenterX(), bounds.exactCenterY()) }
+
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
 
         var current: AccessibilityNodeInfo? = node
         for (step in 0..MAX_PARENT_STEPS) {
             val candidate = current ?: break
             if (candidate.isClickable && candidate.isEnabled) {
                 if (candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    runCatching { onFound?.invoke(cx, cy) }
                     return true
                 }
                 break
@@ -104,7 +144,11 @@ object TextButtonClicker {
             current = candidate.parent
         }
 
-        return tapAt(service, bounds.exactCenterX(), bounds.exactCenterY())
+        if (tapAt(service, cx, cy)) {
+            runCatching { onFound?.invoke(cx, cy) }
+            return true
+        }
+        return false
     }
 
     private fun tapAt(service: AccessibilityService, x: Float, y: Float): Boolean {
