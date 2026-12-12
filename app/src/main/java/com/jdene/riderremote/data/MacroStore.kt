@@ -171,6 +171,85 @@ class MacroStore(context: Context) {
     }
 
     // ----------------------------------------------------------------
+    // 1.1.4: 그룹 내 순서 이동 및 안전한 복제 API
+    // ----------------------------------------------------------------
+
+    /**
+     * 1.1.4: 특정 그룹 내에서 매크로의 순서를 바꿉니다.
+     * 다른 그룹의 상대 순서와 위치는 그대로 유지됩니다.
+     */
+    fun moveWithinGroup(groupId: String, fromIndex: Int, toIndex: Int): Boolean {
+        return runCatching {
+            val all = bindings()
+            if (all.isEmpty()) return false
+
+            val knownGroupIds = groups().map { it.id }.toSet()
+            val targetGroupId = if (groupId.isBlank() || groupId !in knownGroupIds) {
+                MacroGroup.DEFAULT_ID
+            } else {
+                groupId
+            }
+
+            // 전체 목록 중 targetGroupId에 속하는 매크로들만 추출 (그룹 판정 규칙 일치)
+            val groupMatches: (MacroBinding) -> Boolean = { binding ->
+                val bGroupId = if (binding.groupId.isBlank() || binding.groupId !in knownGroupIds) {
+                    MacroGroup.DEFAULT_ID
+                } else {
+                    binding.groupId
+                }
+                bGroupId == targetGroupId
+            }
+
+            val groupSubList = all.filter(groupMatches)
+            if (fromIndex < 0 || fromIndex >= groupSubList.size ||
+                toIndex < 0 || toIndex >= groupSubList.size ||
+                fromIndex == toIndex
+            ) {
+                return false
+            }
+
+            // 그룹 내 서브리스트에서 순서 변경
+            val mutableSub = groupSubList.toMutableList()
+            val item = mutableSub.removeAt(fromIndex)
+            mutableSub.add(toIndex, item)
+
+            // 전체 목록에서 해당 그룹 아이템들의 위치에 새 순서대로 다시 채워 넣기
+            var subIndex = 0
+            val newAll = all.map { binding ->
+                if (groupMatches(binding)) {
+                    mutableSub[subIndex++]
+                } else {
+                    binding
+                }
+            }
+
+            saveBindings(newAll)
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * 1.1.4: 주어진 매크로 바로 뒤에 새 ID를 가진 복사본을 만들어 저장합니다.
+     * 원본을 찾지 못하면 맨 뒤에 넣습니다. 예외를 밖으로 던지지 않습니다.
+     */
+    fun duplicateAfter(binding: MacroBinding): MacroBinding? {
+        return runCatching {
+            val all = bindings()
+            val copy = binding.copy(id = UUID.randomUUID().toString())
+            val mutable = all.toMutableList()
+            val index = mutable.indexOfFirst { it.id == binding.id }
+            if (index >= 0) {
+                mutable.add(index + 1, copy)
+            } else {
+                mutable.add(copy)
+            }
+            saveBindings(mutable)
+            lastSavedBindingId = copy.id
+            copy
+        }.getOrNull()
+    }
+
+    // ----------------------------------------------------------------
     // 1.1.2: 매크로 그룹(프로필) · 1.1.3: 그룹별 앱 자동 ON/OFF
     // ----------------------------------------------------------------
 
