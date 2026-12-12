@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_macro_menu_copy">복사</string>
+    <string name="home_macro_drag_handle">순서 바꾸기 손잡이</string>
+    <string name="home_macro_drag_hint">오른쪽 손잡이를 위아래로 끌면 순서가 바뀝니다.</string>
+    <string name="home_macro_hint_long_press">카드를 길게 누르면 복사·편집·삭제</string>
+</resources>
