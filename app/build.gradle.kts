@@ -12,7 +12,7 @@ android {
         applicationId = "com.jdene.riderremote"
         minSdk = 26
         @Suppress("OldTargetApi")
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 18
         versionName = "1.1.6"
 
