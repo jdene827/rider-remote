@@ -17,4 +17,6 @@
     <string name="macro_keyword_ok">OK</string>
     <string name="macro_launch_desc_sub">리모콘 버튼을 누르면 이 앱이 바로 열립니다. 좌표는 쓰지 않습니다.</string>
     <string name="macro_section_coords_swipe">스와이프 좌표</string>
+    <string name="macro_aim_saved_hint">조준점은 저장된 좌표 (%1$d, %2$d)에서 열립니다.</string>
+    <string name="macro_aim_saved_hint_swipe">조준점은 저장된 좌표 (%1$d, %2$d) → (%3$d, %4$d)에서 열립니다.</string>
 </resources>

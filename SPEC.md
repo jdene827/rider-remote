@@ -107,16 +107,44 @@
 - `TYPE_APPLICATION_OVERLAY` 창 + 안내 칩 + 버튼 줄.
 - `EXTRA_SLOT`(`AimSlot.START`/`END`/`BOTH`)로 범위 정함. 88dp 원, 드래그 후 손을 떼는 순간 좌표를 다시 읽어 저장.
 - 저장하면 `MacroStore.draftStart`/`draftEnd`에 남기고 `AimBus`로 전달.
+- **조준점의 시작 위치(1.1.1)** — 아래 순서로 실제 저장된 자리에 미리 놓입니다.
+  1. 인텐트로 받은 씨앗 좌표 `EXTRA_SEED_START_X/Y`·`EXTRA_SEED_END_X/Y`
+     (매크로 편집 화면이 그 매크로에 **저장된 좌표**를 실어 보냅니다)
+  2. `MacroStore.draftStart`/`draftEnd` (마지막으로 조준점으로 찍어 둔 좌표)
+  3. `MacroStore.lastSavedBinding()`의 좌표 (마지막으로 저장한 매크로)
+  4. 위가 모두 없을 때만 기본값 `(화면 중앙, 높이 SHEET_HANDLE_Y)` / `(화면 중앙, SHEET_TOP_Y)`
+- 쓸 수 있는 좌표 판정은 `ScreenPoint.isUsableOnScreen(width, height)` — `(0, 0)` 이나 화면 밖 값은
+  "저장된 좌표 없음"으로 보고 다음 후보로 넘어갑니다.
+- 이미 조준점이 떠 있는 상태에서 다시 부르면, 그 자리에 그대로 두지 않고 기존 창을 걷어 낸 뒤
+  새 씨앗 좌표 자리로 다시 그립니다.
+- **좌표 기준(1.1.1 수정)** — 저장 좌표는 `getLocationOnScreen`이 읽는 **화면 전체 절대 픽셀**입니다.
+  `TYPE_APPLICATION_OVERLAY` 창은 `FLAG_LAYOUT_IN_SCREEN` 없이 붙이면 창의 y 원점이 상태바 아래에서
+  시작해, `params.y`에 저장 좌표를 넣으면 상태바 높이만큼 아래에 그려집니다(실기기 S24 울트라 QHD+:
+  `403` → `532`, 차이 129px). 그래서 조준점 창은 `FLAG_LAYOUT_IN_SCREEN` +
+  `layoutInDisplayCutoutMode`(API 30+ `ALWAYS`, 28~29 `SHORT_EDGES`)로 화면 위쪽 끝까지 펼치고,
+  창을 붙인 뒤 `getLocationOnScreen`으로 실제 화면 원점 차이를 재서 그 차이만큼 `params`를 한 번 더
+  옮깁니다. 두 방식이 모두 적용되어도 결과는 같고(차이가 0이면 옮기지 않음), 조준점 중심·좌표 라벨이
+  저장 좌표와 일치하며, 그 자리에서 다시 저장하면 같은 좌표가 그대로 남습니다.
+  안내 칩·저장 버튼 창은 좌표와 무관하므로 상태바 아래에 그대로 둡니다.
 
 ## 5. 홈 화면 (`MainActivity.kt`, `ui/HomeScreen.kt`)
 
 - 접근성/오버레이 권한 상태, 리모콘 매크로 스위치, 리모콘 키 인식 범위, 최근 키 입력 진단, 조준점 띄우기, 마지막 좌표 표시, 매크로 목록.
+- **필수 안내(1.1.1)**: 상태 칩 바로 아래에 `home_required_remote_title`·`home_required_remote_message`·
+  `home_required_remote_hint` 로 된 카드형 배너를 둡니다(한/영). 이 앱은 외부 블루투스 리모콘/스위치가
+  있어야 동작한다는 사실을 첫 화면에서 알리는 것이 목적이라, 닫기 버튼이나 조건부 숨김을 두지 않습니다.
+  동작을 가로막지 않도록 누를 수 없는 안내 전용입니다.
 
 ## 6. 매크로 편집 화면 (`ui/MacroEditDialog.kt`)
 
 - 버튼/누름방식/대상 앱/동작 종류 선택 및 저장. 중복 덮어쓰기 확인.
 - 버튼 자동 인식, 동작 종류(`탭`, `스와이프`, `화면 버튼 자동`, `앱 켜기`, `뒤로가기`), 텍스트 버튼 키워드, 앱 켜기용 앱 선택, 조준점 찍기/숫자 직접 입력/±10 미세 조정.
 - 프리셋을 골라도 사용자가 맞춘 좌표는 유지(단 스와이프 프리셋은 수직 중앙선/가로선 기본값으로 맞춤). `프리셋 기본 좌표로 되돌리기` 버튼 제공.
+- **저장된 좌표에서 시작(1.1.1)**: 기존 매크로를 편집할 때 숫자 칸은 그 매크로의 저장 좌표
+  (`startX/Y`, 스와이프는 `endX/Y` 포함)로 채워지고, `조준점으로 위치 찍기`·`시작점만 찍기`·`끝점만 찍기`도
+  그 좌표를 씨앗으로 넘겨 조준점이 저장된 자리에서 열립니다. 좌표가 `(0, 0)` 이거나 화면 밖인
+  예전 저장본, 그리고 좌표가 없는 새 매크로에서만 기본값(마지막 좌표 → 화면 중앙)을 씁니다.
+  좌표 구역에는 `macro_aim_saved_hint`/`macro_aim_saved_hint_swipe` 로 어느 좌표에서 열리는지 적어 둡니다.
 
 ## 6-1. 유틸리티 프리셋 8종 (`data/DeliveryPresets.kt`)
 
@@ -179,3 +207,19 @@
 - UI: 홈 화면 매크로 목록 아래 **매크로 백업** 카드 — `설정 내보내기` / `설정 불러오기` 버튼,
   파일 형식 안내(패키지명 등 기기 정보가 JSON 에 들어간다는 점 포함). 흐름: `MainActivity` 의
   런처·핸들러, 다이얼로그는 `ui/BackupImportDialog.kt`.
+## 12. 필수 안내 문구와 저장 좌표 조준점 (1.1.1)
+
+- **외부 블루투스 리모콘 필수 안내**: 홈 화면 상단(상태 칩 바로 아래)에 안내 카드를 둡니다.
+  - 한국어(`res/values-ko/`): "이 앱은 외부 블루투스 리모콘/스위치 기기와 연결해야 작동합니다."
+  - 영어(`res/values/`, 기본): "An external Bluetooth remote or switch device is required for this app to work."
+  - 문구는 `strings_home.xml` 의 `home_required_remote_title`·`home_required_remote_message`·`home_required_remote_hint`
+    세 개로 나누어 두고, 모든 값은 `stringResource` 로만 읽습니다. 조건부 숨김·닫기 버튼은 두지 않습니다.
+- **매크로 편집 시 조준점 위치**: 조준점은 그 매크로에 저장된 좌표에서 열립니다(4장·6장 참고).
+  새 매크로이거나 저장된 좌표가 `(0, 0)`·화면 밖이면 마지막으로 찍은 좌표 → 화면 중앙 순서로 대체합니다.
+- **조준점 Y좌표 상태바 오차 수정**: 조준점 창을 화면 전체 기준으로 펼쳐 저장 좌표와 픽셀 단위로 맞춥니다
+  (4장 "좌표 기준" 참고). 저장 좌표를 넘겨 열었을 때 조준점 중심·좌표 라벨이 그 좌표와 같고, 다시 열어도
+  같은 픽셀에 놓입니다.
+- `MacroStore.lastSavedBindingId`(키 `last_saved_binding_id`)로 마지막으로 저장한 매크로를 기억하고,
+  `MacroStore.lastSavedBinding()` 으로 그 매크로를 읽습니다. 이 값이 비어 있거나 지워진 매크로를
+  가리키면 목록의 마지막 항목을, 그것도 없으면 `null` 을 돌려줍니다.
+- 버전은 `1.1.1` (versionCode 13)입니다.

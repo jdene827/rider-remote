@@ -60,6 +60,16 @@ enum class ActionType(val label: String) {
 
 data class ScreenPoint(val x: Float, val y: Float)
 
+/**
+ * 1.1.1: 실제로 쓸 수 있는 "저장된 좌표"인지.
+ *
+ * 예전 버전에서 남은 (0, 0) 이나 화면 크기를 벗어난 좌표는 좌표를 저장한 적이 없는 것으로 보고
+ * 조준점·좌표 칸이 기본값(화면 중앙)에서 시작하게 합니다.
+ */
+fun ScreenPoint.isUsableOnScreen(width: Float, height: Float): Boolean =
+    width > 0f && height > 0f &&
+        x > 0f && y > 0f && x <= width && y <= height
+
 data class MacroBinding(
     val id: String,
     val button: TriggerButton,

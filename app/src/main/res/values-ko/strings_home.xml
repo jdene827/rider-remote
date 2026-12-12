@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_diag_empty_hint">이 줄이 그대로면 접근성 서비스가 리모콘 키를 받지 못하는 상태입니다.</string>
+    <string name="home_required_remote_title">외부 블루투스 리모콘 필요</string>
+    <string name="home_required_remote_message">이 앱은 외부 블루투스 리모콘/스위치 기기와 연결해야 작동합니다.</string>
+    <string name="home_required_remote_hint">블루투스 설정에서 리모콘을 페어링한 뒤, 아래 리모콘 기기 지정에서 그 기기를 골라 주세요.</string>
     <string name="home_preset_tag">프리셋 · %1$s</string>
     <string name="home_macro_run_now">지금 실행</string>
     <string name="home_action_title_tap">→ 탭</string>

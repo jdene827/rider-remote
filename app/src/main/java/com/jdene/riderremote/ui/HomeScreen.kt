@@ -143,6 +143,9 @@ fun HomeScreen(
                 StatusPill(label = stringResource(R.string.home_status_visual), on = showExecutionVisual && overlayAllowed)
             }
 
+            // 1.1.1: 이 앱은 외부 블루투스 리모콘/스위치가 있어야 동작한다는 필수 안내
+            RequiredRemoteBanner()
+
             if (!accessibilityEnabled || !overlayAllowed) {
                 PermissionBanner(
                     accessibilityEnabled = accessibilityEnabled,
@@ -546,6 +549,57 @@ private fun deviceText(report: LastKeyReport): String {
 }
 
 private fun timeText(atMillis: Long): String = DateFormat.format("HH:mm:ss", atMillis).toString()
+
+/**
+ * 1.1.1: 외부 블루투스 리모콘/스위치가 없으면 이 앱이 아무 것도 하지 않는다는 필수 안내입니다.
+ *
+ * 홈 화면 맨 위(상태 칩 바로 아래)에 카드 하나로 두어 눈에 띄게 하면서도, 권한 안내·기기 지정
+ * 카드처럼 동작을 가로막지 않습니다.
+ */
+@Composable
+private fun RequiredRemoteBanner() {
+    Surface(
+        shape = ButtonShape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                Icons.Filled.Warning,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_required_remote_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = stringResource(R.string.home_required_remote_message),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.home_required_remote_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun PermissionBanner(
