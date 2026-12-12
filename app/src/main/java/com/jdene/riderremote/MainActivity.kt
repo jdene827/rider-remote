@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import com.jdene.riderremote.data.AimBus
@@ -40,7 +41,6 @@ import com.jdene.riderremote.ui.theme.RiderTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.UUID
 
 class MainActivity : ComponentActivity() {
 
@@ -155,7 +155,8 @@ class MainActivity : ComponentActivity() {
                         },
                         onOpenGroupManager = { showGroupManagerDialog.value = true },
                         onExportBackup = ::startExportBackup,
-                        onImportBackup = ::startImportBackup
+                        onImportBackup = ::startImportBackup,
+                        onMoveMacro = ::handleMoveMacro
                     )
 
                     if (showRemoteDeviceDialog.value) {
@@ -214,22 +215,26 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (showAddEditDialog.value) {
-                        MacroEditDialog(
-                            initialBinding = editingMacro.value,
-                            draftStart = draftStart.value,
-                            draftEnd = draftEnd.value,
-                            existingBindings = bindings.value,
-                            groups = groups.value,
-                            onPickAim = { start, end, slot ->
-                                startAimOverlay(slot = slot, seedStart = start, seedEnd = end)
-                            },
-                            onDismiss = {
-                                KeyLearn.stop()
-                                showAddEditDialog.value = false
-                                editingMacro.value = null
-                            },
-                            onSave = ::handleSaveMacro
-                        )
+                        val editing = editingMacro.value
+                        // 1.1.4: 여는 매크로가 바뀌면 편집창 상태(rememberSaveable)를 새로 시작합니다.
+                        key(editing?.id ?: "new") {
+                            MacroEditDialog(
+                                initialBinding = editing,
+                                draftStart = draftStart.value,
+                                draftEnd = draftEnd.value,
+                                existingBindings = bindings.value,
+                                groups = groups.value,
+                                onPickAim = { start, end, slot ->
+                                    startAimOverlay(slot = slot, seedStart = start, seedEnd = end)
+                                },
+                                onDismiss = {
+                                    KeyLearn.stop()
+                                    showAddEditDialog.value = false
+                                    editingMacro.value = null
+                                },
+                                onSave = ::handleSaveMacro
+                            )
+                        }
                     }
 
                     // 1.1.0: 백업 파일을 읽은 뒤, 기존 매크로를 바꿀지 한 번 묻습니다.
@@ -375,34 +380,54 @@ class MainActivity : ComponentActivity() {
         ).show()
     }
 
+    /**
+     * 1.1.4: 카드 메뉴의 '복사'. 저장소에서 원본 바로 뒤에 복사본을 넣고 목록만 갱신합니다.
+     * 롱프레스 콜백 안에서 다이얼로그를 열지 않고, 실패해도 앱이 종료되지 않습니다.
+     */
     private fun duplicateMacro(binding: MacroBinding) {
-        val copy = binding.copy(id = UUID.randomUUID().toString())
-        store.upsert(copy)
+        val copy = runCatching { store.duplicateAfter(binding) }.getOrNull()
+        if (copy == null) {
+            Toast.makeText(this, getString(R.string.toast_macro_copy_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
         refreshState()
         Toast.makeText(this, getString(R.string.home_macro_duplicate_done), Toast.LENGTH_SHORT).show()
-        editingMacro.value = copy
-        showAddEditDialog.value = true
+    }
+
+    /** 1.1.4: 카드 손잡이를 끌어 바뀐 그룹 안 순서를 저장소에 반영합니다. */
+    private fun handleMoveMacro(groupId: String, fromIndex: Int, toIndex: Int) {
+        val moved = runCatching { store.moveWithinGroup(groupId, fromIndex, toIndex) }
+            .getOrDefault(false)
+        if (moved) refreshState()
     }
 
     private fun handleSaveMacro(binding: MacroBinding, overwriteDuplicate: Boolean) {
         KeyLearn.stop()
-        if (overwriteDuplicate) {
-            val currentList = store.bindings()
-            val targetSet = binding.allTargetPackages.toSet()
-            val cleaned = currentList.filterNot {
-                it.id != binding.id &&
-                    it.button.keyCode == binding.button.keyCode &&
-                    it.pressType == binding.pressType &&
-                    it.allTargetPackages.toSet() == targetSet
+        val result = runCatching {
+            if (overwriteDuplicate) {
+                val currentList = store.bindings()
+                val targetSet = binding.allTargetPackages.toSet()
+                val cleaned = currentList.filterNot {
+                    it.id != binding.id &&
+                        it.button.keyCode == binding.button.keyCode &&
+                        it.pressType == binding.pressType &&
+                        it.allTargetPackages.toSet() == targetSet
+                }
+                val mutable = cleaned.toMutableList()
+                val index = mutable.indexOfFirst { it.id == binding.id }
+                if (index >= 0) mutable[index] = binding else mutable.add(binding)
+                store.saveBindings(mutable)
+                store.lastSavedBindingId = binding.id
+            } else {
+                store.upsert(binding)
             }
-            val mutable = cleaned.toMutableList()
-            val index = mutable.indexOfFirst { it.id == binding.id }
-            if (index >= 0) mutable[index] = binding else mutable.add(binding)
-            store.saveBindings(mutable)
-            store.lastSavedBindingId = binding.id
-        } else {
-            store.upsert(binding)
         }
+
+        if (result.isFailure) {
+            Toast.makeText(this, getString(R.string.toast_macro_save_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
+
         showAddEditDialog.value = false
         refreshState()
         Toast.makeText(this, getString(R.string.toast_macro_saved), Toast.LENGTH_SHORT).show()
@@ -481,7 +506,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deleteMacro(id: String) {
-        store.remove(id)
+        val result = runCatching { store.remove(id) }
+        if (result.isFailure) {
+            Toast.makeText(this, getString(R.string.toast_macro_delete_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
         refreshState()
         Toast.makeText(this, getString(R.string.toast_macro_deleted), Toast.LENGTH_SHORT).show()
     }
