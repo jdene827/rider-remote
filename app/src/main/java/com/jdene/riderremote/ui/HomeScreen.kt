@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -52,16 +55,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
 import com.jdene.riderremote.ads.HomeBannerAd
@@ -75,6 +84,7 @@ import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.ui.theme.RiderPalette
+import kotlin.math.roundToInt
 
 private val PillShape = RoundedCornerShape(999.dp)
 private val CardShape = RoundedCornerShape(16.dp)
@@ -116,7 +126,8 @@ fun HomeScreen(
     onToggleGroupCollapsed: (String) -> Unit,
     onOpenGroupManager: () -> Unit,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
+    onImportBackup: () -> Unit,
+    onMoveMacro: (groupId: String, fromIndex: Int, toIndex: Int) -> Unit = { _, _, _ -> }
 ) {
     val groupRevision by GroupStateBus.revision.collectAsState()
     LaunchedEffect(groupRevision) {
@@ -443,10 +454,16 @@ fun HomeScreen(
                     }
                 }
             } else {
+                // 1.1.4: 롱프레스 메뉴 및 드래그 순서 이동 안내 문구
                 Text(
-                    text = stringResource(R.string.home_macro_long_press_hint),
+                    text = stringResource(R.string.home_macro_hint_long_press),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = stringResource(R.string.home_macro_drag_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
                     text = stringResource(R.string.home_macro_guide_apps),
@@ -454,9 +471,8 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 orderedGroups.forEach { group ->
-                    val groupBindings = bindingsByGroup[group.id]
-                        .orEmpty()
-                        .sortedBy { it.targetLabel ?: "" }
+                    // 1.1.4: 사용자가 정한 저장 순서를 그대로 유지합니다.
+                    val groupBindings = bindingsByGroup[group.id].orEmpty()
                     val collapsed = group.id in collapsedGroupIds
                     GroupHeader(
                         group = group,
@@ -466,9 +482,12 @@ fun HomeScreen(
                         onToggleEnabled = { enabled -> onToggleGroup(group.id, enabled) }
                     )
                     if (!collapsed) {
-                        groupBindings.forEach { binding ->
+                        groupBindings.forEachIndexed { index, binding ->
                             MacroCard(
                                 binding = binding,
+                                indexInGroup = index,
+                                groupSize = groupBindings.size,
+                                onMove = { from, to -> onMoveMacro(group.id, from, to) },
                                 onEdit = { onEditMacro(binding) },
                                 onDuplicate = { onDuplicate(binding) },
                                 onTest = { onTestMacro(binding) },
@@ -921,6 +940,9 @@ private fun TileDivider() {
 @Composable
 private fun MacroCard(
     binding: MacroBinding,
+    indexInGroup: Int,
+    groupSize: Int,
+    onMove: (from: Int, to: Int) -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onTest: () -> Unit,
@@ -933,103 +955,195 @@ private fun MacroCard(
     val pressText = pressLabel(binding.pressType)
     val targetSummary = targetSummaryText(binding)
 
-    Card(
+    // 1.1.4: 롱프레스 메뉴 상태와 드래그 순서 이동 상태
+    var showMenu by remember(binding.id) { mutableStateOf(false) }
+    var dragging by remember(binding.id) { mutableStateOf(false) }
+    var dragOffsetY by remember(binding.id) { mutableStateOf(0f) }
+    var cardHeightPx by remember(binding.id) { mutableStateOf(0f) }
+    val dragHandleDesc = stringResource(R.string.home_macro_drag_handle)
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
-                onClick = onEdit,
-                onLongClick = onDuplicate
-            ),
-        shape = CardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            .zIndex(if (dragging) 1f else 0f)
     ) {
-        Column(
+        Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)
+                .onSizeChanged { cardHeightPx = it.height.toFloat() }
+                .graphicsLayer { translationY = if (dragging) dragOffsetY else 0f }
+                .zIndex(if (dragging) 1f else 0f)
+                .combinedClickable(
+                    onClick = onEdit,
+                    onLongClick = { showMenu = true }
+                ),
+            shape = CardShape,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Row {
-                AppBadge(
-                    targetPackage = binding.targetPackage,
-                    targetLabel = binding.targetLabel,
-                    accent = accent
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        PillTag("$buttonText · $pressText")
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = targetSummary,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accent,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = actionTitle(binding, presetText),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    if (presetText != null) {
-                        Text(
-                            text = stringResource(R.string.home_preset_tag, presetText),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = detailText(binding),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)
             ) {
-                TextButton(onClick = onTest) {
-                    Icon(
-                        Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(17.dp)
+                Row {
+                    AppBadge(
+                        targetPackage = binding.targetPackage,
+                        targetLabel = binding.targetLabel,
+                        accent = accent
                     )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.home_macro_run_now), style = MaterialTheme.typography.labelMedium)
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PillTag("$buttonText · $pressText")
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = targetSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = accent,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = actionTitle(binding, presetText),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (presetText != null) {
+                            Text(
+                                text = stringResource(R.string.home_preset_tag, presetText),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = detailText(binding),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    // 1.1.4: 오른쪽 순서 바꾸기 손잡이 (드래그 중 스크롤/롱프레스와 겹치지 않게 consume)
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(width = 34.dp, height = 48.dp)
+                            .semantics { contentDescription = dragHandleDesc }
+                            .pointerInput(binding.id, indexInGroup, groupSize) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        showMenu = false
+                                        dragging = true
+                                        dragOffsetY = 0f
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffsetY += amount.y
+                                    },
+                                    onDragEnd = {
+                                        val step = if (cardHeightPx > 1f) cardHeightPx else 1f
+                                        val steps = (dragOffsetY / step).roundToInt()
+                                        val maxIndex = (groupSize - 1).coerceAtLeast(0)
+                                        val target = (indexInGroup + steps).coerceIn(0, maxIndex)
+                                        dragging = false
+                                        dragOffsetY = 0f
+                                        if (target != indexInGroup) onMove(indexInGroup, target)
+                                    },
+                                    onDragCancel = {
+                                        dragging = false
+                                        dragOffsetY = 0f
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        DragHandleBars(tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                TextButton(onClick = onEdit) {
-                    Icon(
-                        Icons.Filled.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.common_edit), style = MaterialTheme.typography.labelMedium)
-                }
-                TextButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(R.string.common_delete),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error
-                    )
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onTest) {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.home_macro_run_now), style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick = onEdit) {
+                        Icon(
+                            Icons.Filled.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.common_edit), style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(onClick = onDelete) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            stringResource(R.string.common_delete),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
+        }
+
+        // 1.1.4: 카드 길게 눌렀을 때 뜨는 복사·편집·삭제 메뉴
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.home_macro_menu_copy)) },
+                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                onClick = { showMenu = false; onDuplicate() }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.common_edit)) },
+                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                onClick = { showMenu = false; onEdit() }
+            )
+            DropdownMenuItem(
+                text = {
+                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
+                },
+                leadingIcon = {
+                    Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                },
+                onClick = { showMenu = false; onDelete() }
+            )
+        }
+    }
+}
+
+// 1.1.4: 추가 아이콘 의존성 없이 막대 3개로 그린 순서 이동 손잡이
+@Composable
+private fun DragHandleBars(tint: Color) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        repeat(3) {
+            Box(
+                modifier = Modifier
+                    .size(width = 14.dp, height = 2.dp)
+                    .background(tint.copy(alpha = 0.75f), RoundedCornerShape(1.dp))
+            )
         }
     }
 }
