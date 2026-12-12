@@ -72,7 +72,6 @@ fun HomeBannerAd(modifier: Modifier = Modifier) {
             }
         },
         onRelease = { view ->
-            view.adListener = null
             view.destroy()
         }
     )
