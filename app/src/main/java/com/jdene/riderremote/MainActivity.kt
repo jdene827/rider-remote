@@ -296,8 +296,9 @@ class MainActivity : ComponentActivity() {
     /**
      * 조준점 오버레이를 띄웁니다.
      *
-     * 편집 화면에서 부를 때는 지금 칸에 있는 좌표를 씨앗으로 넘겨, 조준점이 그 위치에서 시작하게 합니다.
-     * (씨앗이 없으면 [MacroStore]에 저장된 마지막 좌표를 씁니다)
+     * 1.1.1: 편집 화면에서 부를 때는 그 칸에 있는 좌표(기존 매크로의 **저장된 좌표**)를 씨앗으로
+     * 인텐트에 실어 보내, 조준점이 저장된 자리에서 열리게 합니다. 씨앗이 없으면 서비스가
+     * [MacroStore]에 남아 있는 마지막 좌표를 씁니다.
      */
     private fun startAimOverlay(
         slot: AimSlot,
@@ -309,11 +310,17 @@ class MainActivity : ComponentActivity() {
             openOverlaySettings()
             return
         }
-        if (seedStart != null) store.draftStart = seedStart
-        if (seedEnd != null) store.draftEnd = seedEnd
 
         val intent = Intent(this, AimOverlayService::class.java)
             .putExtra(AimOverlayService.EXTRA_SLOT, slot.name)
+        if (seedStart != null) {
+            intent.putExtra(AimOverlayService.EXTRA_SEED_START_X, seedStart.x)
+            intent.putExtra(AimOverlayService.EXTRA_SEED_START_Y, seedStart.y)
+        }
+        if (seedEnd != null) {
+            intent.putExtra(AimOverlayService.EXTRA_SEED_END_X, seedEnd.x)
+            intent.putExtra(AimOverlayService.EXTRA_SEED_END_Y, seedEnd.y)
+        }
         startService(intent)
         Toast.makeText(
             this,
@@ -363,6 +370,7 @@ class MainActivity : ComponentActivity() {
             val index = mutable.indexOfFirst { it.id == binding.id }
             if (index >= 0) mutable[index] = binding else mutable.add(binding)
             store.saveBindings(mutable)
+            store.lastSavedBindingId = binding.id
         } else {
             store.upsert(binding)
         }

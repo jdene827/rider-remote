@@ -17,4 +17,6 @@
     <string name="macro_keyword_ok">OK</string>
     <string name="macro_launch_desc_sub">When remote button is pressed, this app opens directly. Coordinates are not used.</string>
     <string name="macro_section_coords_swipe">Swipe Coordinates</string>
+    <string name="macro_aim_saved_hint">The aim overlay opens at the saved coordinates (%1$d, %2$d).</string>
+    <string name="macro_aim_saved_hint_swipe">The aim overlay opens at the saved coordinates (%1$d, %2$d) → (%3$d, %4$d).</string>
 </resources>

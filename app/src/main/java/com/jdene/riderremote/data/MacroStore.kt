@@ -122,6 +122,25 @@ class MacroStore(context: Context) {
             .apply()
     }
 
+    /**
+     * 1.1.1: 마지막으로 저장한 매크로 id.
+     *
+     * 조준점을 띄울 때 "가장 마지막에 저장된 좌표"에서 시작하려고 기억해 둡니다.
+     */
+    var lastSavedBindingId: String
+        get() = prefs.getString(KEY_LAST_SAVED_ID, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_LAST_SAVED_ID, value).apply()
+
+    /**
+     * 1.1.1: 마지막으로 저장한 매크로(없으면 목록의 마지막 항목).
+     * 백업으로 목록을 통째로 바꿨거나 아직 저장한 적이 없으면 null 일 수 있습니다.
+     */
+    fun lastSavedBinding(): MacroBinding? {
+        val id = lastSavedBindingId
+        if (id.isBlank()) return bindings().lastOrNull()
+        return bindings().firstOrNull { it.id == id } ?: bindings().lastOrNull()
+    }
+
     fun bindings(): List<MacroBinding> {
         val raw = prefs.getString(KEY_BINDINGS, null) ?: return emptyList()
         return runCatching {
@@ -143,6 +162,7 @@ class MacroStore(context: Context) {
         val index = list.indexOfFirst { it.id == binding.id }
         if (index >= 0) list[index] = binding else list.add(binding)
         saveBindings(list)
+        lastSavedBindingId = binding.id
     }
 
     fun remove(id: String) {
@@ -257,6 +277,7 @@ class MacroStore(context: Context) {
         const val KEY_AIM_SEQ = "aim_seq"
         const val KEY_AIM_SLOT = "aim_slot"
         const val KEY_LAST_BACKUP_AT = "last_backup_at"
+        const val KEY_LAST_SAVED_ID = "last_saved_binding_id"
 
         /**
          * 1 = 0.2.0 기본값(72% ↔ 30%)

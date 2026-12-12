@@ -63,6 +63,7 @@ import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
+import com.jdene.riderremote.data.isUsableOnScreen
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -85,8 +86,14 @@ fun MacroEditDialog(
     val screenWidth = screenSize.first
     val screenHeight = screenSize.second
 
-    val initialStart = initialBinding?.start ?: draftStart ?: ScreenPoint(screenWidth / 2f, screenHeight * 0.5f)
-    val initialEnd = initialBinding?.end ?: draftEnd ?: initialStart
+    // 1.1.1: 편집 중인 매크로에 실제 저장된 좌표가 있으면 그 자리에서 조준점이 열리고
+    // (= 저장된 좌표가 숫자 칸과 조준점의 시작 위치가 됨),
+    // 좌표가 없는 새 매크로나 (0, 0)·화면 밖으로 남아 있는 예전 값일 때만 기본값을 씁니다.
+    val savedStartPoint = initialBinding?.start?.takeIf { it.isUsableOnScreen(screenWidth, screenHeight) }
+    val savedEndPoint = initialBinding?.end?.takeIf { it.isUsableOnScreen(screenWidth, screenHeight) }
+
+    val initialStart = savedStartPoint ?: draftStart ?: ScreenPoint(screenWidth / 2f, screenHeight * 0.5f)
+    val initialEnd = savedEndPoint ?: savedStartPoint ?: draftEnd ?: initialStart
     val initialIsSwipe = initialBinding?.actionType == ActionType.SWIPE ||
         (draftStart != null && draftEnd != null && (draftEnd.x != draftStart.x || draftEnd.y != draftStart.y))
 
@@ -739,6 +746,28 @@ fun MacroEditDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        // 1.1.1: 조준점을 누르면 어느 좌표에서 열리는지 미리 알려 줍니다.
+                        val savedAimHint = when {
+                            savedStartPoint == null -> null
+                            actionType == ActionType.SWIPE && savedEndPoint != null -> stringResource(
+                                R.string.macro_aim_saved_hint_swipe,
+                                savedStartPoint.x.roundToInt(), savedStartPoint.y.roundToInt(),
+                                savedEndPoint.x.roundToInt(), savedEndPoint.y.roundToInt()
+                            )
+
+                            else -> stringResource(
+                                R.string.macro_aim_saved_hint,
+                                savedStartPoint.x.roundToInt(), savedStartPoint.y.roundToInt()
+                            )
+                        }
+                        if (savedAimHint != null) {
+                            Text(
+                                text = savedAimHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
 
                         if (actionType != ActionType.SWIPE) {
                             PointEditor(

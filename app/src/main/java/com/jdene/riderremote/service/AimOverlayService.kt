@@ -24,6 +24,7 @@ import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.ScreenPoint
+import com.jdene.riderremote.data.isUsableOnScreen
 
 /**
  * 화면 위에 반투명 조준점(원)을 표시하는 오버레이 서비스.
@@ -42,6 +43,10 @@ class AimOverlayService : Service() {
     private var startMarker: MarkerView? = null
     private var endMarker: MarkerView? = null
 
+    /** 1.1.1: 편집 화면이 인텐트로 넘겨 준 씨앗 좌표 */
+    private var seedStart: ScreenPoint? = null
+    private var seedEnd: ScreenPoint? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -55,23 +60,32 @@ class AimOverlayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (views.isEmpty()) {
-            slot = runCatching {
-                AimSlot.valueOf(intent?.getStringExtra(EXTRA_SLOT) ?: AimSlot.BOTH.name)
-            }.getOrDefault(AimSlot.BOTH)
-            showOverlay()
-        }
+        slot = runCatching {
+            AimSlot.valueOf(intent?.getStringExtra(EXTRA_SLOT) ?: AimSlot.BOTH.name)
+        }.getOrDefault(AimSlot.BOTH)
+        seedStart = intent?.readSeedPoint(EXTRA_SEED_START_X, EXTRA_SEED_START_Y)
+        seedEnd = intent?.readSeedPoint(EXTRA_SEED_END_X, EXTRA_SEED_END_Y)
+
+        // 1.1.1: 조준점이 이미 떠 있는데 다시 부르면, 그 자리에 그대로 두지 않고
+        // 새로 넘어온(저장된) 좌표 자리로 옮겨 다시 그립니다.
+        if (views.isNotEmpty()) clearViews()
+        showOverlay()
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        clearViews()
+        super.onDestroy()
+    }
+
+    /** 떠 있는 조준점·안내 창을 모두 걷어 냅니다. */
+    private fun clearViews() {
         views.forEach { view ->
             runCatching { windowManager.removeView(view) }
         }
         views.clear()
         startMarker = null
         endMarker = null
-        super.onDestroy()
     }
 
     private fun showOverlay() {
@@ -81,21 +95,34 @@ class AimOverlayService : Service() {
         screenWidth = width
         screenHeight = height
 
-        val savedStart = store.draftStart
-        val savedEnd = store.draftEnd
+        // 1.1.1: 조준점은 "이번에 넘어온 씨앗(편집 중인 매크로에 저장된 좌표) → 마지막으로 찍어 둔 좌표
+        // → 마지막으로 저장한 매크로의 좌표" 순서로 실제 저장된 자리에 놓입니다.
+        // 쓸 수 있는 저장 좌표가 하나도 없을 때만 기본값을 씁니다.
+        val lastSaved = store.lastSavedBinding()
+        val savedStart = usablePoint(lastSaved?.start)
+        val savedEnd = usablePoint(lastSaved?.end)
+
         val defaultStart = ScreenPoint(screenWidth / 2f, screenHeight * DeliveryPreset.SHEET_HANDLE_Y)
         val defaultEnd = ScreenPoint(screenWidth / 2f, screenHeight * DeliveryPreset.SHEET_TOP_Y)
+
+        val startPoint = usablePoint(seedStart)
+            ?: usablePoint(store.draftStart)
+            ?: savedStart
+            ?: defaultStart
+        val endPoint = usablePoint(seedEnd)
+            ?: usablePoint(store.draftEnd)
+            ?: savedEnd
+            ?: savedStart
+            ?: defaultEnd
 
         val startLabelText = getString(R.string.overlay_marker_start)
         val endLabelText = getString(R.string.overlay_marker_end)
 
         if (slot != AimSlot.END) {
-            val initial = savedStart ?: defaultStart
-            startMarker = addMarker(startLabelText, initial, START_COLOR)
+            startMarker = addMarker(startLabelText, startPoint, START_COLOR)
         }
         if (slot != AimSlot.START) {
-            val initial = savedEnd ?: defaultEnd
-            endMarker = addMarker(endLabelText, initial, END_COLOR)
+            endMarker = addMarker(endLabelText, endPoint, END_COLOR)
         }
 
         val hint = when (slot) {
@@ -188,6 +215,13 @@ class AimOverlayService : Service() {
     private fun clampX(x: Int): Int = x.coerceIn(-markerSize / 2, screenWidth.toInt() - markerSize / 2)
 
     private fun clampY(y: Int): Int = y.coerceIn(-markerSize / 2, screenHeight.toInt() - markerSize / 2)
+
+    /** 화면 안에 있는 실제 좌표만 씁니다. (0, 0) 이나 화면 밖 값은 "저장된 좌표 없음"으로 봅니다) */
+    private fun usablePoint(point: ScreenPoint?): ScreenPoint? {
+        if (point == null) return null
+        if (!point.isUsableOnScreen(screenWidth, screenHeight)) return null
+        return point
+    }
 
     private fun addControlPanel(hint: String, saveLabel: String) {
         val density = resources.displayMetrics.density
@@ -352,7 +386,21 @@ class AimOverlayService : Service() {
         const val ACTION_STOP = "com.jdene.riderremote.action.STOP_AIM"
         const val EXTRA_SLOT = "com.jdene.riderremote.extra.AIM_SLOT"
 
+        /** 1.1.1: 조준점을 미리 놓을 좌표(편집 중인 매크로에 저장된 값). 없으면 저장된 마지막 좌표를 씁니다. */
+        const val EXTRA_SEED_START_X = "com.jdene.riderremote.extra.SEED_START_X"
+        const val EXTRA_SEED_START_Y = "com.jdene.riderremote.extra.SEED_START_Y"
+        const val EXTRA_SEED_END_X = "com.jdene.riderremote.extra.SEED_END_X"
+        const val EXTRA_SEED_END_Y = "com.jdene.riderremote.extra.SEED_END_Y"
+
         private val START_COLOR = 0xFF4FC3F7.toInt()
         private val END_COLOR = 0xFFFFB74D.toInt()
     }
+}
+
+/**
+ * 1.1.1: 조준점을 미리 놓을 씨앗 좌표를 인텐트에서 읽습니다. 없으면 null.
+ */
+private fun Intent.readSeedPoint(xKey: String, yKey: String): ScreenPoint? {
+    if (!hasExtra(xKey) || !hasExtra(yKey)) return null
+    return ScreenPoint(getFloatExtra(xKey, 0f), getFloatExtra(yKey, 0f))
 }
