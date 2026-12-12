@@ -425,9 +425,15 @@ class MainActivity : ComponentActivity() {
         val result = runCatching {
             if (overwriteDuplicate) {
                 val currentList = store.bindings()
+                val knownGroupIds = store.groups().map { it.id }.toSet()
+                val effectiveGroupIdOf: (MacroBinding) -> String = { b ->
+                    if (b.groupId in knownGroupIds) b.groupId else MacroGroup.DEFAULT_ID
+                }
+                val saveGroupId = effectiveGroupIdOf(binding)
                 val targetSet = binding.allTargetPackages.toSet()
                 val cleaned = currentList.filterNot {
                     it.id != binding.id &&
+                        effectiveGroupIdOf(it) == saveGroupId &&
                         it.button.keyCode == binding.button.keyCode &&
                         it.pressType == binding.pressType &&
                         it.allTargetPackages.toSet() == targetSet

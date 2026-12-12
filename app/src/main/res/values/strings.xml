@@ -167,8 +167,7 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
 
     <!-- Overwrite Confirm -->
     <string name="macro_overwrite_title">Overwrite Existing Macro?</string>
-    <string name="macro_overwrite_message">A macro with the same button (%1$s · %2$s · %3$s) already exists.
-Do you want to overwrite it?</string>
+    <string name="macro_overwrite_message">A macro with the same button (%1$s · %2$s · %3$s) already exists in this group (%4$s).\nDo you want to overwrite it?</string>
     <string name="macro_overwrite_button">Overwrite</string>
 
     <!-- App Picker -->

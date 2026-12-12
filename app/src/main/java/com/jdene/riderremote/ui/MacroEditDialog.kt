@@ -388,6 +388,10 @@ fun MacroEditDialog(
     }
 
     if (showOverwriteConfirm && pendingBinding != null) {
+        val targetGroup = availableGroups.firstOrNull { it.id == pendingBinding!!.groupId }
+            ?: availableGroups.firstOrNull { it.id == MacroGroup.DEFAULT_ID }
+            ?: MacroGroup.default()
+        val targetGroupName = groupDisplayName(targetGroup)
         AlertDialog(
             onDismissRequest = { showOverwriteConfirm = false },
             title = { Text(stringResource(R.string.macro_overwrite_title)) },
@@ -397,7 +401,8 @@ fun MacroEditDialog(
                         R.string.macro_overwrite_message,
                         triggerLabel(button),
                         pressLabel(pressType),
-                        targetSummary
+                        targetSummary,
+                        targetGroupName
                     )
                 )
             },
@@ -1156,9 +1161,23 @@ fun MacroEditDialog(
                         extraTargetLabels = extraLabels
                     )
 
+                    val saveGroupId = if (availableGroups.any { it.id == bindingToSave.groupId }) {
+                        bindingToSave.groupId
+                    } else {
+                        MacroGroup.DEFAULT_ID
+                    }
+                    val effectiveGroupIdOf: (MacroBinding) -> String = { binding ->
+                        if (availableGroups.any { it.id == binding.groupId }) {
+                            binding.groupId
+                        } else {
+                            MacroGroup.DEFAULT_ID
+                        }
+                    }
+
                     val targetSet = targetPackages.toSet()
                     val duplicate = existingBindings.firstOrNull {
                         it.id != bindingToSave.id &&
+                            effectiveGroupIdOf(it) == saveGroupId &&
                             it.button.keyCode == bindingToSave.button.keyCode &&
                             it.pressType == bindingToSave.pressType &&
                             it.allTargetPackages.toSet() == targetSet
