@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -84,7 +85,6 @@ import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.ui.theme.RiderPalette
-import kotlin.math.roundToInt
 
 private val PillShape = RoundedCornerShape(999.dp)
 private val CardShape = RoundedCornerShape(16.dp)
@@ -474,6 +474,7 @@ fun HomeScreen(
                     // 1.1.4: 사용자가 정한 저장 순서를 그대로 유지합니다.
                     val groupBindings = bindingsByGroup[group.id].orEmpty()
                     val collapsed = group.id in collapsedGroupIds
+                    val cardHeights = remember(group.id) { mutableStateMapOf<Int, Float>() }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(18.dp),
@@ -499,7 +500,11 @@ fun HomeScreen(
                                         binding = binding,
                                         indexInGroup = index,
                                         groupSize = groupBindings.size,
-                                        onMove = { from, to -> onMoveMacro(group.id, from, to) },
+                                        onHeightMeasured = { i, h -> cardHeights[i] = h },
+                                        onMove = { from, offsetY ->
+                                            val to = resolveTargetIndex(from, offsetY, groupBindings.size, cardHeights)
+                                            if (to != from) onMoveMacro(group.id, from, to)
+                                        },
                                         onEdit = { onEditMacro(binding) },
                                         onDuplicate = { onDuplicate(binding) },
                                         onTest = { onTestMacro(binding) },
@@ -964,7 +969,8 @@ private fun MacroCard(
     binding: MacroBinding,
     indexInGroup: Int,
     groupSize: Int,
-    onMove: (from: Int, to: Int) -> Unit,
+    onHeightMeasured: (index: Int, heightPx: Float) -> Unit,
+    onMove: (fromIndex: Int, offsetYPx: Float) -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onTest: () -> Unit,
@@ -992,7 +998,10 @@ private fun MacroCard(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .onSizeChanged { cardHeightPx = it.height.toFloat() }
+                .onSizeChanged {
+                    cardHeightPx = it.height.toFloat()
+                    onHeightMeasured(indexInGroup, it.height.toFloat())
+                }
                 .graphicsLayer { translationY = if (dragging) dragOffsetY else 0f }
                 .zIndex(if (dragging) 1f else 0f)
                 .combinedClickable(
@@ -1065,13 +1074,10 @@ private fun MacroCard(
                                         dragOffsetY += amount.y
                                     },
                                     onDragEnd = {
-                                        val step = if (cardHeightPx > 1f) cardHeightPx else 1f
-                                        val steps = (dragOffsetY / step).roundToInt()
-                                        val maxIndex = (groupSize - 1).coerceAtLeast(0)
-                                        val target = (indexInGroup + steps).coerceIn(0, maxIndex)
+                                        val offset = dragOffsetY
                                         dragging = false
                                         dragOffsetY = 0f
-                                        if (target != indexInGroup) onMove(indexInGroup, target)
+                                        if (offset != 0f) onMove(indexInGroup, offset)
                                     },
                                     onDragCancel = {
                                         dragging = false
@@ -1347,3 +1353,34 @@ private fun BackupCard(
 
 private fun backupTimeText(atMillis: Long): String =
     DateFormat.format("MM-dd HH:mm", atMillis).toString()
+
+private fun resolveTargetIndex(
+    fromIndex: Int,
+    offsetY: Float,
+    groupSize: Int,
+    heights: Map<Int, Float>
+): Int {
+    if (offsetY == 0f || groupSize <= 1) return fromIndex
+    var index = fromIndex
+    var remaining = offsetY
+    if (remaining > 0f) {
+        while (index < groupSize - 1) {
+            val height = heights[index] ?: return index
+            if (height <= 1f) return index
+            if (remaining >= height / 2f) {
+                remaining -= height
+                index++
+            } else break
+        }
+    } else {
+        while (index > 0) {
+            val height = heights[index] ?: return index
+            if (height <= 1f) return index
+            if (-remaining >= height / 2f) {
+                remaining += height
+                index--
+            } else break
+        }
+    }
+    return index
+}
