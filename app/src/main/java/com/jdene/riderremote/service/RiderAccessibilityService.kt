@@ -8,6 +8,7 @@ import android.view.accessibility.AccessibilityEvent
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LastKeyReport
@@ -170,7 +171,17 @@ class RiderAccessibilityService : AccessibilityService() {
         return false
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (!this::store.isInitialized) return
+        val pkg = event.packageName?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        runCatching {
+            if (store.applyForegroundPackage(pkg)) {
+                GroupStateBus.publish()
+            }
+        }
+    }
 
     override fun onInterrupt() = Unit
 

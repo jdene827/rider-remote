@@ -2,6 +2,7 @@ package com.jdene.riderremote.ui
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,9 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -37,12 +43,22 @@ data class AppItem(val packageName: String, val label: String)
 
 @Composable
 fun AppPickerDialog(
+    preselectedPackages: Set<String> = emptySet(),
+    multiSelect: Boolean = false,
     onDismiss: () -> Unit,
-    onSelectApp: (packageName: String?, label: String?) -> Unit
+    onSelectApps: (List<AppItem>) -> Unit,
+    title: String? = null
 ) {
     val context = LocalContext.current
     val allApps = remember(context) { loadInstalledLauncherApps(context) }
     var searchQuery by remember { mutableStateOf("") }
+
+    var selectedApps by remember(preselectedPackages, allApps) {
+        val byPkg = allApps.associateBy { it.packageName }
+        mutableStateOf(
+            preselectedPackages.map { pkg -> byPkg[pkg] ?: AppItem(pkg, pkg) }
+        )
+    }
 
     val frequentApps = remember(allApps) {
         allApps.filter { it.packageName in LaunchApps.allPackageNames }
@@ -59,9 +75,21 @@ fun AppPickerDialog(
         }
     }
 
+    val toggleApp: (AppItem) -> Unit = { item ->
+        selectedApps = if (selectedApps.any { it.packageName == item.packageName }) {
+            selectedApps.filterNot { it.packageName == item.packageName }
+        } else {
+            selectedApps + item
+        }
+    }
+
+    val dialogTitle = title ?: stringResource(
+        if (multiSelect) R.string.app_picker_multi_title else R.string.app_picker_title
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.app_picker_title)) },
+        title = { Text(dialogTitle) },
         text = {
             Column(
                 modifier = Modifier
@@ -76,6 +104,15 @@ fun AppPickerDialog(
                     singleLine = true
                 )
 
+                if (multiSelect && selectedApps.isEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.app_picker_empty),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
 
                 LazyColumn(
@@ -84,12 +121,26 @@ fun AppPickerDialog(
                         .weight(1f, fill = false),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    item {
+                    item(key = "all_apps_row") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onSelectApp(null, null) }
-                                .padding(vertical = 10.dp, horizontal = 4.dp),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (multiSelect && selectedApps.isEmpty()) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    }
+                                )
+                                .clickable {
+                                    if (multiSelect) {
+                                        selectedApps = emptyList()
+                                    } else {
+                                        onSelectApps(emptyList())
+                                    }
+                                }
+                                .padding(vertical = 10.dp, horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
@@ -110,7 +161,7 @@ fun AppPickerDialog(
                     }
 
                     if (searchQuery.isBlank() && frequentApps.isNotEmpty()) {
-                        item {
+                        item(key = "frequent_header") {
                             Text(
                                 text = stringResource(R.string.app_picker_frequent),
                                 style = MaterialTheme.typography.labelMedium,
@@ -118,10 +169,18 @@ fun AppPickerDialog(
                                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                             )
                         }
-                        items(frequentApps) {
-                            AppRow(app = it, onClick = { label -> onSelectApp(it.packageName, label) })
+                        items(frequentApps, key = { "freq_${it.packageName}" }) { app ->
+                            val isSelected = selectedApps.any { it.packageName == app.packageName }
+                            AppRow(
+                                app = app,
+                                multiSelect = multiSelect,
+                                selected = isSelected,
+                                onClick = {
+                                    if (multiSelect) toggleApp(app) else onSelectApps(listOf(app))
+                                }
+                            )
                         }
-                        item {
+                        item(key = "all_section_header") {
                             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
                             Text(
                                 text = stringResource(R.string.app_picker_all_section),
@@ -132,13 +191,27 @@ fun AppPickerDialog(
                         }
                     }
 
-                    items(filteredApps) {
-                        AppRow(app = it, onClick = { label -> onSelectApp(it.packageName, label) })
+                    items(filteredApps, key = { it.packageName }) { app ->
+                        val isSelected = selectedApps.any { it.packageName == app.packageName }
+                        AppRow(
+                            app = app,
+                            multiSelect = multiSelect,
+                            selected = isSelected,
+                            onClick = {
+                                if (multiSelect) toggleApp(app) else onSelectApps(listOf(app))
+                            }
+                        )
                     }
                 }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            if (multiSelect) {
+                Button(onClick = { onSelectApps(selectedApps) }) {
+                    Text(stringResource(R.string.app_picker_confirm, selectedApps.size))
+                }
+            }
+        },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_cancel))
@@ -148,29 +221,45 @@ fun AppPickerDialog(
 }
 
 @Composable
-private fun AppRow(app: AppItem, onClick: (label: String) -> Unit) {
-    val displayLabel = when (app.packageName) {
-        "com.skt.tmap.ku" -> stringResource(R.string.app_quick_tmap)
-        "com.locnall.KimGiSa" -> stringResource(R.string.app_quick_kakao)
-        "com.nhn.android.nmap" -> stringResource(R.string.app_quick_naver)
-        else -> app.label
+private fun AppRow(
+    app: AppItem,
+    multiSelect: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val rowBg = if (multiSelect && selected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.surface
     }
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick(displayLabel) }
-            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(rowBg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = displayLabel,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium
-        )
-        Text(
-            text = app.packageName,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (multiSelect) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = { onClick() }
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (multiSelect && selected) FontWeight.SemiBold else FontWeight.Medium
+            )
+            Text(
+                text = app.packageName,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -182,7 +271,13 @@ private fun loadInstalledLauncherApps(context: Context): List<AppItem> {
     val resolveInfos = pm.queryIntentActivities(intent, 0)
     return resolveInfos.mapNotNull { ri ->
         val pkg = ri.activityInfo?.packageName ?: return@mapNotNull null
-        val label = ri.loadLabel(pm)?.toString() ?: pkg
-        AppItem(packageName = pkg, label = label)
+        val rawLabel = ri.loadLabel(pm)?.toString() ?: pkg
+        val displayLabel = when (pkg) {
+            "com.skt.tmap.ku" -> context.getString(R.string.app_quick_tmap)
+            "com.locnall.KimGiSa" -> context.getString(R.string.app_quick_kakao)
+            "com.nhn.android.nmap" -> context.getString(R.string.app_quick_naver)
+            else -> rawLabel
+        }
+        AppItem(packageName = pkg, label = displayLabel)
     }.distinctBy { it.packageName }.sortedBy { it.label.lowercase() }
 }

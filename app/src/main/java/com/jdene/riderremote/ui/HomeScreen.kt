@@ -2,9 +2,11 @@ package com.jdene.riderremote.ui
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,8 +100,8 @@ fun HomeScreen(
     onOpenKeyFilterPicker: () -> Unit,
     onClearLastKey: () -> Unit,
     onAddNewMacro: () -> Unit,
-    onQuickAdd: () -> Unit,
     onEditMacro: (MacroBinding) -> Unit,
+    onDuplicateMacro: (MacroBinding) -> Unit,
     onTestMacro: (MacroBinding) -> Unit,
     onDelete: (String) -> Unit,
     onToggleRemote: (Boolean) -> Unit,
@@ -337,51 +339,43 @@ fun HomeScreen(
                 }
             }
 
-            // 마지막 좌표
+            // 마지막 좌표 (표시 전용)
             Surface(
                 shape = ButtonShape,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.home_draft_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (draftStart == null) {
-                                stringResource(R.string.home_draft_empty)
-                            } else {
-                                val startText = stringResource(
-                                    R.string.home_draft_start,
-                                    draftStart.x.toInt(),
-                                    draftStart.y.toInt()
-                                )
-                                val endText = draftEnd?.let {
-                                    "  " + stringResource(
-                                        R.string.home_draft_end,
-                                        it.x.toInt(),
-                                        it.y.toInt()
-                                    ).trimStart()
-                                } ?: ""
-                                startText + endText
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (draftStart == null) FontWeight.Normal else FontWeight.SemiBold
-                        )
-                    }
-                    if (draftStart != null) {
-                        TextButton(onClick = onQuickAdd) {
-                            Text(stringResource(R.string.common_quick_add), fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.home_draft_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (draftStart == null) {
+                            stringResource(R.string.home_draft_empty)
+                        } else {
+                            val startText = stringResource(
+                                R.string.home_draft_start,
+                                draftStart.x.toInt(),
+                                draftStart.y.toInt()
+                            )
+                            val endText = draftEnd?.let {
+                                "  " + stringResource(
+                                    R.string.home_draft_end,
+                                    it.x.toInt(),
+                                    it.y.toInt()
+                                ).trimStart()
+                            } ?: ""
+                            startText + endText
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (draftStart == null) FontWeight.Normal else FontWeight.SemiBold
+                    )
                 }
             }
 
@@ -441,10 +435,15 @@ fun HomeScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Text(
+                    text = stringResource(R.string.home_macro_long_press_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 orderedGroups.forEach { group ->
                     val groupBindings = bindingsByGroup[group.id]
                         .orEmpty()
-                        .sortedBy { it.targetLabel ?: "" }
+                        .sortedBy { it.firstTargetLabel ?: "" }
                     val collapsed = group.id in collapsedGroupIds
                     GroupHeader(
                         group = group,
@@ -458,6 +457,7 @@ fun HomeScreen(
                             MacroCard(
                                 binding = binding,
                                 onEdit = { onEditMacro(binding) },
+                                onDuplicate = { onDuplicateMacro(binding) },
                                 onTest = { onTestMacro(binding) },
                                 onDelete = { onDelete(binding.id) }
                             )
@@ -512,6 +512,7 @@ private fun GroupHeader(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val isAutoByApp = group.autoToggleByApp && group.packageNames.isNotEmpty()
 
     Surface(
         shape = ButtonShape,
@@ -549,6 +550,21 @@ private fun GroupHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (isAutoByApp) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.group_auto_pill),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .background(
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                shape = PillShape
+                            )
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.home_group_count, macroCount),
@@ -889,10 +905,12 @@ private fun TileDivider() {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MacroCard(
     binding: MacroBinding,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     onTest: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -905,7 +923,10 @@ private fun MacroCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit),
+            .combinedClickable(
+                onClick = onEdit,
+                onLongClick = onDuplicate
+            ),
         shape = CardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -927,10 +948,12 @@ private fun MacroCard(
                         PillTag("$buttonText · $pressText")
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = binding.targetLabel ?: stringResource(R.string.common_all_apps),
+                            text = targetSummaryText(binding),
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(Modifier.height(6.dp))

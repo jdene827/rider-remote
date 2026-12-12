@@ -172,6 +172,7 @@ class MacroStore(context: Context) {
 
     // ----------------------------------------------------------------
     // 1.1.2: 매크로 그룹(프로필)
+    // 1.1.3: 그룹별 앱 인식 자동 ON/OFF
     // ----------------------------------------------------------------
 
     fun groups(): List<MacroGroup> {
@@ -222,6 +223,57 @@ class MacroStore(context: Context) {
 
     fun setGroupEnabled(id: String, enabled: Boolean) {
         saveGroups(groups().map { if (it.id == id) it.copy(enabled = enabled) else it })
+    }
+
+    fun setGroupApps(id: String, packageNames: List<String>, packageLabels: List<String>) {
+        val count = minOf(packageNames.size, packageLabels.size)
+        val pkgs = ArrayList<String>(count)
+        val labels = ArrayList<String>(count)
+        for (i in 0 until count) {
+            val pkg = packageNames[i].trim()
+            if (pkg.isNotEmpty() && pkg != "null") {
+                pkgs.add(pkg)
+                labels.add(packageLabels[i].trim().ifEmpty { pkg })
+            }
+        }
+        saveGroups(
+            groups().map {
+                if (it.id == id) it.copy(packageNames = pkgs, packageLabels = labels) else it
+            }
+        )
+    }
+
+    fun setGroupAutoToggle(id: String, auto: Boolean) {
+        saveGroups(
+            groups().map {
+                if (it.id == id) it.copy(autoToggleByApp = auto) else it
+            }
+        )
+    }
+
+    /**
+     * 1.1.3: 포그라운드 앱 변화에 따라 `autoToggleByApp && packageNames.isNotEmpty()` 인
+     * 그룹의 ON/OFF 상태를 갱신합니다. 실제로 달라진 그룹이 있을 때만 저장하고 true 를 반환합니다.
+     */
+    fun applyForegroundPackage(packageName: String?): Boolean {
+        val current = groups()
+        var changed = false
+        val updated = current.map { group ->
+            if (group.autoToggleByApp && group.packageNames.isNotEmpty()) {
+                val nextEnabled = packageName != null && packageName in group.packageNames
+                if (group.enabled != nextEnabled) {
+                    changed = true
+                    group.copy(enabled = nextEnabled)
+                } else {
+                    group
+                }
+            } else {
+                group
+            }
+        }
+        if (!changed) return false
+        saveGroups(updated)
+        return true
     }
 
     fun isGroupEnabled(groupId: String): Boolean {
@@ -302,7 +354,7 @@ class MacroStore(context: Context) {
                 groupEnabled(it.groupId) &&
                 it.button.keyCode == keyCode &&
                 it.pressType == pressType &&
-                (it.targetPackage == null || it.targetPackage == foregroundPackage)
+                it.matchesForeground(foregroundPackage)
         }
     }
 
@@ -320,7 +372,7 @@ class MacroStore(context: Context) {
             it.enabled &&
                 groupEnabled(it.groupId) &&
                 it.button.keyCode == keyCode &&
-                (it.targetPackage == null || it.targetPackage == foregroundPackage)
+                it.matchesForeground(foregroundPackage)
         }
     }
 
@@ -334,10 +386,11 @@ class MacroStore(context: Context) {
             it.enabled &&
                 groupEnabled(it.groupId) &&
                 it.button.keyCode == keyCode &&
-                it.pressType == pressType
+                it.pressType == pressType &&
+                it.matchesForeground(foregroundPackage)
         }
-        return candidates.firstOrNull { it.targetPackage != null && it.targetPackage == foregroundPackage }
-            ?: candidates.firstOrNull { it.targetPackage == null }
+        return candidates.firstOrNull { !it.isAllApps }
+            ?: candidates.firstOrNull { it.isAllApps }
     }
 
     private fun readPoint(xKey: String, yKey: String): ScreenPoint? {

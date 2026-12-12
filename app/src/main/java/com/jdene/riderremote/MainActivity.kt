@@ -13,15 +13,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.KeyLearn
@@ -30,9 +31,7 @@ import com.jdene.riderremote.data.MacroBackup
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
-import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
-import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.ExecutionVisual
@@ -99,6 +98,12 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val lastKey by KeyDiagnostics.last.collectAsState()
+            val groupRevision by GroupStateBus.revisions.collectAsState()
+            LaunchedEffect(groupRevision) {
+                if (groupRevision > 0L) {
+                    refreshState()
+                }
+            }
             RiderTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -129,11 +134,11 @@ class MainActivity : ComponentActivity() {
                             editingMacro.value = null
                             showAddEditDialog.value = true
                         },
-                        onQuickAdd = ::quickAddMacro,
                         onEditMacro = {
                             editingMacro.value = it
                             showAddEditDialog.value = true
                         },
+                        onDuplicateMacro = ::duplicateMacro,
                         onTestMacro = ::testMacro,
                         onDelete = ::deleteMacro,
                         onToggleRemote = { enabled ->
@@ -186,453 +191,4 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (showGroupManagerDialog.value) {
-                        MacroGroupDialog(
-                            groups = groups.value,
-                            bindings = bindings.value,
-                            onAddGroup = { name ->
-                                store.addGroup(name)
-                                refreshState()
-                            },
-                            onRenameGroup = { id, name ->
-                                store.renameGroup(id, name)
-                                refreshState()
-                            },
-                            onDeleteGroup = { id ->
-                                store.deleteGroup(id)
-                                refreshState()
-                            },
-                            onDismiss = { showGroupManagerDialog.value = false }
-                        )
-                    }
-
-                    if (showAddEditDialog.value) {
-                        MacroEditDialog(
-                            initialBinding = editingMacro.value,
-                            draftStart = draftStart.value,
-                            draftEnd = draftEnd.value,
-                            existingBindings = bindings.value,
-                            groups = groups.value,
-                            onPickAim = { start, end, slot ->
-                                startAimOverlay(slot = slot, seedStart = start, seedEnd = end)
-                            },
-                            onDismiss = {
-                                KeyLearn.stop()
-                                showAddEditDialog.value = false
-                                editingMacro.value = null
-                            },
-                            onSave = ::handleSaveMacro
-                        )
-                    }
-
-                    // 1.1.0: 백업 파일을 읽은 뒤, 기존 매크로를 바꿀지 한 번 묻습니다.
-                    pendingImport.value?.let { parsed ->
-                        BackupImportDialog(
-                            parsed = parsed,
-                            currentMacroCount = bindings.value.size,
-                            onConfirm = ::applyPendingImport,
-                            onDismiss = { pendingImport.value = null }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        refreshState()
-        replayAimCaptureIfNeeded()
-    }
-
-    /**
-     * 조준점을 찍고 돌아왔는데 앱이 다시 만들어져 편집 화면이 옛 좌표를 들고 있으면,
-     * 기억해 둔 찍기 결과를 다시 채워 줍니다.
-     */
-    private fun replayAimCaptureIfNeeded() {
-        if (store.aimSeq <= consumedAimSeq) return
-        consumedAimSeq = store.aimSeq
-        if (!showAddEditDialog.value) return
-        val slot = runCatching { AimSlot.valueOf(store.aimSlotName) }.getOrDefault(AimSlot.BOTH)
-        AimBus.publish(
-            AimCapture(
-                slot = slot,
-                start = if (slot != AimSlot.END) store.draftStart else null,
-                end = if (slot != AimSlot.START) store.draftEnd else null
-            )
-        )
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean(STATE_SHOW_EDIT, showAddEditDialog.value)
-        outState.putString(STATE_EDITING_ID, editingMacro.value?.id)
-    }
-
-    override fun onDestroy() {
-        // 화면을 떠날 때 학습 모드가 켜진 채로 남아 키 입력을 막는 일이 없게 합니다.
-        KeyLearn.stop()
-        super.onDestroy()
-    }
-
-    @Suppress("DEPRECATION")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (KeyLearn.isActive) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                val device = event.device
-                val isExternal = when {
-                    device == null -> false
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> device.isExternal
-                    else -> device.id != 0
-                }
-                KeyLearn.publish(
-                    LearnedKey(
-                        keyCode = event.keyCode,
-                        deviceName = device?.name,
-                        isExternal = isExternal
-                    )
-                )
-            }
-            return true
-        }
-        return super.dispatchKeyEvent(event)
-    }
-
-    private fun refreshState() {
-        accessibilityEnabled.value = isAccessibilityServiceEnabled()
-        overlayAllowed.value = Settings.canDrawOverlays(this)
-        remoteEnabled.value = store.enabled
-        showExecutionVisual.value = store.showExecutionVisual
-        visualStyle.value = store.visualStyle
-        remoteDeviceName.value = store.remoteDeviceName
-        keyFilterMode.value = store.keyFilterMode
-
-        // 예전 스와이프 기본 좌표나 대각선으로 어긋난 세로 스와이프 좌표를
-        // 수직 중앙선 기본값으로 한 번 정리합니다.
-        val (width, height) = DisplayGeometry.sizeOf(this)
-        store.migrateSwipePresetDefaults(width, height)
-
-        bindings.value = store.bindings()
-        groups.value = store.groups()
-        collapsedGroupIds.value = store.collapsedGroupIds()
-        draftStart.value = store.draftStart
-        draftEnd.value = store.draftEnd
-        lastBackupAtMillis.value = store.lastBackupAtMillis
-    }
-
-    private fun openAccessibilitySettings() {
-        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-    }
-
-    private fun openOverlaySettings() {
-        val intent = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:$packageName")
-        )
-        startActivity(intent)
-    }
-
-    /**
-     * 조준점 오버레이를 띄웁니다.
-     *
-     * 1.1.1: 편집 화면에서 부를 때는 그 칸에 있는 좌표(기존 매크로의 **저장된 좌표**)를 씨앗으로
-     * 인텐트에 실어 보내, 조준점이 저장된 자리에서 열리게 합니다. 씨앗이 없으면 서비스가
-     * [MacroStore]에 남아 있는 마지막 좌표를 씁니다.
-     */
-    private fun startAimOverlay(
-        slot: AimSlot,
-        seedStart: ScreenPoint? = null,
-        seedEnd: ScreenPoint? = null
-    ) {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, getString(R.string.toast_overlay_permission), Toast.LENGTH_SHORT).show()
-            openOverlaySettings()
-            return
-        }
-
-        val intent = Intent(this, AimOverlayService::class.java)
-            .putExtra(AimOverlayService.EXTRA_SLOT, slot.name)
-        if (seedStart != null) {
-            intent.putExtra(AimOverlayService.EXTRA_SEED_START_X, seedStart.x)
-            intent.putExtra(AimOverlayService.EXTRA_SEED_START_Y, seedStart.y)
-        }
-        if (seedEnd != null) {
-            intent.putExtra(AimOverlayService.EXTRA_SEED_END_X, seedEnd.x)
-            intent.putExtra(AimOverlayService.EXTRA_SEED_END_Y, seedEnd.y)
-        }
-        startService(intent)
-        Toast.makeText(
-            this,
-            getString(R.string.toast_aim_guide),
-            Toast.LENGTH_LONG
-        ).show()
-    }
-
-    private fun quickAddMacro() {
-        val start = store.draftStart ?: return
-        val end = store.draftEnd ?: start
-        val isSwipe = end.x != start.x || end.y != start.y
-        val binding = MacroBinding(
-            id = UUID.randomUUID().toString(),
-            button = TriggerButton.MEDIA_PLAY,
-            pressType = PressType.SINGLE,
-            targetPackage = null,
-            targetLabel = null,
-            actionType = if (isSwipe) ActionType.SWIPE else ActionType.TAP,
-            start = start,
-            end = end,
-            durationMs = if (isSwipe) 300 else 60
-        )
-        store.upsert(binding)
-        refreshState()
-        val triggerRes = triggerLabelRes(TriggerButton.MEDIA_PLAY)
-        val triggerName = if (triggerRes != 0) getString(triggerRes) else TriggerButton.MEDIA_PLAY.label
-        val pressName = getString(pressLabelRes(PressType.SINGLE))
-        Toast.makeText(
-            this,
-            getString(R.string.toast_macro_added, triggerName, pressName),
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    private fun handleSaveMacro(binding: MacroBinding, overwriteDuplicate: Boolean) {
-        KeyLearn.stop()
-        if (overwriteDuplicate) {
-            val currentList = store.bindings()
-            val cleaned = currentList.filterNot {
-                it.id != binding.id &&
-                    it.button.keyCode == binding.button.keyCode &&
-                    it.pressType == binding.pressType &&
-                    it.targetPackage == binding.targetPackage
-            }
-            val mutable = cleaned.toMutableList()
-            val index = mutable.indexOfFirst { it.id == binding.id }
-            if (index >= 0) mutable[index] = binding else mutable.add(binding)
-            store.saveBindings(mutable)
-            store.lastSavedBindingId = binding.id
-        } else {
-            store.upsert(binding)
-        }
-        showAddEditDialog.value = false
-        refreshState()
-        Toast.makeText(this, getString(R.string.toast_macro_saved), Toast.LENGTH_SHORT).show()
-    }
-
-    private fun handleSelectRemoteDevice(name: String) {
-        store.remoteDeviceName = name
-        remoteDeviceName.value = name
-        showRemoteDeviceDialog.value = false
-        val message = if (name.isBlank()) {
-            getString(R.string.toast_remote_all)
-        } else {
-            getString(R.string.toast_remote_named, name)
-        }
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun handleSelectKeyFilterMode(mode: KeyFilterMode) {
-        store.keyFilterMode = mode
-        keyFilterMode.value = mode
-        showKeyFilterDialog.value = false
-        Toast.makeText(
-            this,
-            getString(R.string.toast_filter_range, getString(keyFilterLabelRes(mode))),
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    /** 시각화 꾸미기 결과를 저장하고 홈 화면 요약을 바로 갱신합니다. */
-    private fun handleSaveVisualStyle(style: VisualStyle) {
-        store.saveVisualStyle(style)
-        visualStyle.value = store.visualStyle
-        showVisualStyleDialog.value = false
-        Toast.makeText(
-            this,
-            getString(R.string.toast_visual_saved, visualSummary(this, visualStyle.value)),
-            Toast.LENGTH_SHORT
-        ).show()
-    }
-
-    /**
-     * 다이얼로그에서 고른(아직 저장 전일 수 있는) 모양으로 탭 리플을 한 번 띄웁니다.
-     * 화면 전체 기준 정중앙에 그리고, 오버레이 권한이 없으면 권한 안내만 합니다.
-     */
-    private fun testVisualStyle(style: VisualStyle) {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, getString(R.string.toast_overlay_permission), Toast.LENGTH_SHORT).show()
-            return
-        }
-        val (width, height) = DisplayGeometry.sizeOf(this)
-        ExecutionVisual.testTap(
-            this,
-            width / 2f,
-            height / 2f,
-            getString(R.string.toast_preview_label),
-            style
-        )
-    }
-
-    private fun testMacro(binding: MacroBinding) {
-        if (!isAccessibilityServiceEnabled()) {
-            Toast.makeText(this, getString(R.string.toast_service_needed), Toast.LENGTH_SHORT).show()
-            return
-        }
-        val service = RiderAccessibilityService.instance
-        if (service != null) {
-            val success = service.executeBinding(binding)
-            if (success) {
-                Toast.makeText(this, getString(R.string.toast_ran), Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, getString(R.string.toast_run_failed), Toast.LENGTH_SHORT).show()
-            }
-        } else {
-            Toast.makeText(this, getString(R.string.toast_disconnected), Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    private fun deleteMacro(id: String) {
-        store.remove(id)
-        refreshState()
-        Toast.makeText(this, getString(R.string.toast_macro_deleted), Toast.LENGTH_SHORT).show()
-    }
-
-    // ----------------------------------------------------------------
-    // 1.1.0: 매크로 설정 백업 / 복원
-    // ----------------------------------------------------------------
-
-    /** 내보내기: 파일 저장 위치 선택기를 엽니다. 기본 이름은 날짜·시각을 붙입니다. */
-    private fun startExportBackup() {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-        runCatching {
-            exportBackupLauncher.launch("remote-switch-settings-$stamp.json")
-        }.onFailure {
-            Toast.makeText(this, getString(R.string.toast_backup_export_failed), Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /** 불러오기: 파일 선택기를 엽니다(내보낸 JSON). */
-    private fun startImportBackup() {
-        runCatching {
-            importBackupLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-        }.onFailure {
-            Toast.makeText(this, getString(R.string.toast_backup_read_failed), Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    /**
-     * 고른 위치에 백업 JSON 을 씁니다.
-     *
-     * 파일 쓰기는 저장소·SD 카드에서 느릴 수 있어 백그라운드 스레드에서 하고, 끝나면 메인에서 알립니다.
-     */
-    private fun writeBackupTo(uri: Uri) {
-        val count = store.bindings().size
-        val json = runCatching {
-            MacroBackup.buildJson(
-                store = store,
-                versionName = BuildConfig.VERSION_NAME.removeSuffix("-debug"),
-                versionCode = BuildConfig.VERSION_CODE
-            )
-        }.getOrNull()
-
-        if (json == null) {
-            Toast.makeText(this, getString(R.string.toast_backup_export_failed), Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        Thread {
-            val ok = runCatching {
-                contentResolver.openOutputStream(uri, "wt")?.use { out ->
-                    out.write(json.toByteArray(Charsets.UTF_8))
-                    out.flush()
-                } ?: error("no output stream")
-            }.isSuccess
-
-            runOnUiThread {
-                if (ok) {
-                    store.lastBackupAtMillis = System.currentTimeMillis()
-                    refreshState()
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.toast_backup_exported, count),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                } else {
-                    Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.toast_backup_export_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            }
-        }.start()
-    }
-
-    /**
-     * 고른 백업 파일을 읽습니다. 읽기만 하고 저장은 사용자 확인 뒤에 합니다.
-     */
-    private fun readBackupFrom(uri: Uri) {
-        Thread {
-            val text = runCatching {
-                contentResolver.openInputStream(uri)
-                    ?.bufferedReader(Charsets.UTF_8)
-                    ?.use { it.readText() }
-            }.getOrNull()
-
-            val result = text?.let { MacroBackup.parse(it) }
-
-            runOnUiThread {
-                when (result) {
-                    null -> Toast.makeText(
-                        this@MainActivity,
-                        getString(R.string.toast_backup_read_failed),
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    is MacroBackup.Result.Failure -> Toast.makeText(
-                        this@MainActivity,
-                        getString(backupFailureRes(result.reason)),
-                        Toast.LENGTH_SHORT
-                    ).show()
-
-                    is MacroBackup.Result.Ok -> pendingImport.value = result.parsed
-                }
-            }
-        }.start()
-    }
-
-    private fun backupFailureRes(reason: MacroBackup.Reason): Int = when (reason) {
-        MacroBackup.Reason.NOT_JSON -> R.string.toast_backup_not_backup
-        MacroBackup.Reason.WRONG_FORMAT -> R.string.toast_backup_not_backup
-        MacroBackup.Reason.NO_MACROS -> R.string.toast_backup_no_macros
-    }
-
-    /** 확인을 받은 백업을 적용하고 화면을 바로 갱신합니다. */
-    private fun applyPendingImport() {
-        val parsed = pendingImport.value ?: return
-        pendingImport.value = null
-
-        val count = MacroBackup.applyTo(store, parsed)
-        refreshState()
-
-        var message = getString(R.string.toast_backup_imported, count)
-        if (parsed.skipped > 0) {
-            message += "\n" + getString(R.string.toast_backup_import_skipped, parsed.skipped)
-        }
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-    }
-
-    private companion object {
-        const val STATE_SHOW_EDIT = "show_edit_dialog"
-        const val STATE_EDITING_ID = "editing_macro_id"
-    }
-
-    /** 접근성 서비스가 켜져 있는지 확인 */
-    private fun isAccessibilityServiceEnabled(): Boolean {
-        val expected = "$packageName/${RiderAccessibilityService::class.java.name}"
-        val enabledServices = Settings.Secure.getString(
-            contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
-        ) ?: return false
-        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
-    }
-}
+                    if (

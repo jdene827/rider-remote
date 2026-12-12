@@ -86,8 +86,40 @@ data class MacroBinding(
     val preset: String? = null,
     val launchPackage: String? = null,
     val launchLabel: String? = null,
-    val groupId: String = MacroGroup.DEFAULT_ID
+    val groupId: String = MacroGroup.DEFAULT_ID,
+    val extraTargetPackages: List<String> = emptyList(),
+    val extraTargetLabels: List<String> = emptyList()
 ) {
+    val allTargetPackages: List<String>
+        get() = buildList {
+            targetPackage?.trim()?.takeIf { it.isNotEmpty() && it != "null" }?.let { add(it) }
+            extraTargetPackages.forEach { raw ->
+                val pkg = raw.trim()
+                if (pkg.isNotEmpty() && pkg != "null" && pkg !in this) {
+                    add(pkg)
+                }
+            }
+        }
+
+    val isAllApps: Boolean
+        get() = allTargetPackages.isEmpty()
+
+    val firstTargetLabel: String?
+        get() = targetLabel?.takeIf { it.isNotBlank() && it != "null" }
+            ?: targetPackage?.takeIf { it.isNotBlank() && it != "null" }
+
+    val targetSummary: String
+        get() {
+            val pkgs = allTargetPackages
+            if (pkgs.isEmpty()) return "모든 앱"
+            val first = firstTargetLabel ?: pkgs.first()
+            val extraCount = pkgs.size - 1
+            return if (extraCount <= 0) first else "$first 외 ${extraCount}개"
+        }
+
+    fun matchesForeground(pkg: String?): Boolean =
+        isAllApps || (pkg != null && allTargetPackages.contains(pkg))
+
     val launchDisplayName: String
         get() = launchLabel?.takeIf { it.isNotBlank() }
             ?: launchPackage?.takeIf { it.isNotBlank() }
@@ -113,6 +145,10 @@ data class MacroBinding(
         put("launchPackage", launchPackage ?: JSONObject.NULL)
         put("launchLabel", launchLabel ?: JSONObject.NULL)
         put("groupId", groupId)
+        if (extraTargetPackages.isNotEmpty()) {
+            put("extraTargetPackages", JSONArray(extraTargetPackages))
+            put("extraTargetLabels", JSONArray(extraTargetLabels))
+        }
     }
 
     companion object {
@@ -131,10 +167,24 @@ data class MacroBinding(
             val keywordsArray = json.optJSONArray("keywords")
             val keywords = if (keywordsArray != null) {
                 (0 until keywordsArray.length()).mapNotNull { index ->
-                    keywordsArray.optString(index).trim().takeIf { it.isNotEmpty() }
+                    keywordsArray.optString(index).trim().takeIf { it.isNotEmpty() && it != "null" }
                 }
             } else {
                 emptyList()
+            }
+
+            val rawExtraPkgs = readStringArray(json.optJSONArray("extraTargetPackages"))
+            val rawExtraLabels = readStringArray(json.optJSONArray("extraTargetLabels"))
+            val pairCount = minOf(rawExtraPkgs.size, rawExtraLabels.size)
+            val extraPkgs = ArrayList<String>(pairCount)
+            val extraLabels = ArrayList<String>(pairCount)
+            for (i in 0 until pairCount) {
+                val pkg = rawExtraPkgs[i].trim()
+                val lbl = rawExtraLabels[i].trim()
+                if (pkg.isNotEmpty() && pkg != "null") {
+                    extraPkgs.add(pkg)
+                    extraLabels.add(if (lbl.isEmpty() || lbl == "null") pkg else lbl)
+                }
             }
 
             return MacroBinding(
@@ -168,8 +218,17 @@ data class MacroBinding(
                     .takeIf { it.isNotBlank() && it != "null" },
                 groupId = json.optString("groupId")
                     .takeIf { it.isNotBlank() && it != "null" }
-                    ?: MacroGroup.DEFAULT_ID
+                    ?: MacroGroup.DEFAULT_ID,
+                extraTargetPackages = extraPkgs,
+                extraTargetLabels = extraLabels
             )
+        }
+
+        private fun readStringArray(array: JSONArray?): List<String> {
+            if (array == null) return emptyList()
+            return (0 until array.length()).map { index ->
+                if (array.isNull(index)) "" else array.optString(index, "")
+            }
         }
     }
 }
