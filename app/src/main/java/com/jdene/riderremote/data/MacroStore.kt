@@ -116,6 +116,14 @@ class MacroStore(context: Context) {
     val aimSlotName: String
         get() = prefs.getString(KEY_AIM_SLOT, AimSlot.BOTH.name) ?: AimSlot.BOTH.name
 
+    /**
+     * 1.1.5: 편집 화면이 마지막으로 적용한 조준점 결과 번호([aimSeq]).
+     * 앱 프로세스가 다시 떠도 "이 조준점은 이미 편집창에 넣었다"를 알 수 있게 저장해 둡니다.
+     */
+    var appliedAimSeq: Int
+        get() = prefs.getInt(KEY_APPLIED_AIM_SEQ, 0)
+        set(value) = prefs.edit().putInt(KEY_APPLIED_AIM_SEQ, value).apply()
+
     fun recordAimCapture(slot: AimSlot) {
         prefs.edit()
             .putInt(KEY_AIM_SEQ, aimSeq + 1)
@@ -503,6 +511,7 @@ class MacroStore(context: Context) {
         const val KEY_SWIPE_DEFAULT_VERSION = "swipe_default_version"
         const val KEY_AIM_SEQ = "aim_seq"
         const val KEY_AIM_SLOT = "aim_slot"
+        const val KEY_APPLIED_AIM_SEQ = "applied_aim_seq"
         const val KEY_LAST_BACKUP_AT = "last_backup_at"
         const val KEY_LAST_SAVED_ID = "last_saved_binding_id"
 

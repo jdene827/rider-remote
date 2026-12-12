@@ -86,13 +86,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = MacroStore(this)
-        consumedAimSeq = store.aimSeq
+        consumedAimSeq = store.appliedAimSeq
 
         // 다른 앱 화면에 가서 좌표를 찍고 돌아올 때 앱이 다시 만들어져도 편집 중이던 매크로를 되살립니다.
         if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_SHOW_EDIT, false)) {
             val editingId = savedInstanceState.getString(STATE_EDITING_ID)
-            editingMacro.value = editingId?.let { id -> store.bindings().firstOrNull { it.id == id } }
-            showAddEditDialog.value = true
+            val restored = editingId?.let { id -> store.bindings().firstOrNull { it.id == id } }
+            if (editingId == null || restored != null) {
+                editingMacro.value = restored
+                showAddEditDialog.value = true
+            }
         }
 
         setContent {
@@ -124,12 +127,18 @@ class MainActivity : ComponentActivity() {
                         onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
                         onClearLastKey = { KeyDiagnostics.clear() },
                         onAddNewMacro = {
+                            AimBus.consume()
+                            consumedAimSeq = store.aimSeq
+                            store.appliedAimSeq = store.aimSeq
                             editingMacro.value = null
                             showAddEditDialog.value = true
                         },
                         onQuickAdd = {},
-                        onEditMacro = {
-                            editingMacro.value = it
+                        onEditMacro = { binding ->
+                            AimBus.consume()
+                            consumedAimSeq = store.aimSeq
+                            store.appliedAimSeq = store.aimSeq
+                            editingMacro.value = binding
                             showAddEditDialog.value = true
                         },
                         onDuplicate = ::duplicateMacro,
@@ -229,6 +238,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDismiss = {
                                     KeyLearn.stop()
+                                    AimBus.consume()
                                     showAddEditDialog.value = false
                                     editingMacro.value = null
                                 },
@@ -263,8 +273,13 @@ class MainActivity : ComponentActivity() {
      */
     private fun replayAimCaptureIfNeeded() {
         if (store.aimSeq <= consumedAimSeq) return
+        if (!showAddEditDialog.value) {
+            // 편집 화면이 없을 때 찍은 좌표는 다음에 여는 편집창을 덮어쓰지 않도록 버립니다.
+            AimBus.consume()
+            return
+        }
         consumedAimSeq = store.aimSeq
-        if (!showAddEditDialog.value) return
+        store.appliedAimSeq = consumedAimSeq
         val slot = runCatching { AimSlot.valueOf(store.aimSlotName) }.getOrDefault(AimSlot.BOTH)
         AimBus.publish(
             AimCapture(
@@ -372,7 +387,11 @@ class MainActivity : ComponentActivity() {
             intent.putExtra(AimOverlayService.EXTRA_SEED_END_X, seedEnd.x)
             intent.putExtra(AimOverlayService.EXTRA_SEED_END_Y, seedEnd.y)
         }
-        startService(intent)
+        val started = runCatching { startService(intent) }.isSuccess
+        if (!started) {
+            Toast.makeText(this, getString(R.string.toast_aim_open_failed), Toast.LENGTH_LONG).show()
+            return
+        }
         Toast.makeText(
             this,
             getString(R.string.toast_aim_guide),
