@@ -238,7 +238,10 @@ class RiderAccessibilityService : AccessibilityService() {
         val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return false
         GestureRunner.run(this, binding)
         val pLabel = getString(pressLabelRes(pressType))
-        val execVerdict = getString(R.string.diag_verdict_executed_format, pLabel, actionText(binding))
+        val note = GestureRunner.lastAutoTextNote
+        var execVerdict = getString(R.string.diag_verdict_executed_format, pLabel, actionText(binding))
+        if (!note.isNullOrBlank()) execVerdict = "$execVerdict · $note"
+        GestureRunner.lastAutoTextNote = null
         KeyDiagnostics.updateVerdict(execVerdict)
         return true
     }

@@ -520,6 +520,12 @@ class MainActivity : ComponentActivity() {
         val service = RiderAccessibilityService.instance
         if (service != null) {
             val success = service.executeBinding(binding)
+            val note = com.jdene.riderremote.service.GestureRunner.lastAutoTextNote
+            if (!note.isNullOrBlank()) {
+                val label = getString(R.string.home_macro_run_now)
+                KeyDiagnostics.updateVerdict("$label · $note")
+            }
+            com.jdene.riderremote.service.GestureRunner.lastAutoTextNote = null
             if (success) {
                 Toast.makeText(this, getString(R.string.toast_ran), Toast.LENGTH_SHORT).show()
             } else {

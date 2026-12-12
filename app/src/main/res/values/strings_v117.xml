@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_autotext_clicked">Text found → tapped</string>
+    <string name="diag_autotext_fallback">Text not found → tapped saved point (%1$d, %2$d)</string>
+    <string name="diag_autotext_fallback_off">Text not found · coordinate fallback off</string>
+    <string name="diag_autotext_fallback_outside">Text not found · saved point is off-screen</string>
+</resources>

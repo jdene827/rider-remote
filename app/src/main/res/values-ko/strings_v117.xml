@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diag_autotext_clicked">글자 찾음 → 눌렀음</string>
+    <string name="diag_autotext_fallback">글자 못 찾음 → 저장 좌표(%1$d, %2$d) 탭</string>
+    <string name="diag_autotext_fallback_off">글자 못 찾음 · 좌표 폴백 꺼짐</string>
+    <string name="diag_autotext_fallback_outside">글자 못 찾음 · 저장 좌표가 화면 밖</string>
+</resources>
