@@ -284,3 +284,34 @@
   `extraTargetPackages`·`extraTargetLabels` 를 저장하고, 1·2(1.1.0~1.1.2) 파일은 필드가 없으면 기본값으로 복원합니다.
 - 새 문자열은 `res/values/strings_v113.xml`·`res/values-ko/strings_v113.xml` 에 모아 두었습니다.
 - 버전은 `1.1.3` (versionCode 15)입니다.
+
+## 15. 카드 메뉴(복사·편집·삭제) · 손잡이 드래그 순서 이동 · 복사 안전화 (1.1.4)
+
+- **카드 롱프레스 메뉴** — `ui/HomeScreen.kt` 의 `MacroCard` 를 `Box { Card + DropdownMenu }` 로 감싸고
+  `combinedClickable(onClick = 편집, onLongClick = { showMenu = true })` 로 바꿨습니다. 메뉴 항목은
+  `home_macro_menu_copy`(복사) · `common_edit`(편집) · `common_delete`(삭제) 이고, 각 항목은 메뉴를 닫은 뒤
+  콜백(`onDuplicate`·`onEdit`·`onDelete`)을 부릅니다. 1.1.3의 "길게 누르면 곧바로 복사"는 없앴습니다.
+- **복사 안전화** — `MainActivity.duplicateMacro()` 는 `store.duplicateAfter(binding)` 만 부르고
+  `refreshState()` + 토스트로 끝냅니다. **롱프레스 제스처 콜백 안에서 다이얼로그를 열지 않습니다**
+  (1.1.3에서 복사 중 앱이 종료되던 원인). `MacroStore.duplicateAfter()` 는 원본 **바로 뒤**에
+  `binding.copy(id = UUID.randomUUID().toString())` 를 넣어 저장하고, 원본을 찾지 못하면 맨 뒤에 넣으며,
+  예외가 나면 `null` 을 돌려줍니다. 호출부는 `runCatching` 으로 감싸 실패 시 `toast_macro_copy_failed` 만 보여 줍니다.
+- **손잡이 드래그 순서 이동** — 카드 오른쪽에 34×48dp 손잡이(막대 3개, `DragHandleBars`)를 두고
+  `pointerInput { detectDragGestures(...) }` 로 `change.consume()` 하며 `dragOffsetY` 를 쌓습니다.
+  카드에는 `.onSizeChanged { cardHeightPx }` · `.graphicsLayer { translationY }` · `.zIndex` 를 적용하고,
+  드래그가 끝나면 `steps = (dragOffsetY / 카드높이).roundToInt()`, `target = (indexInGroup + steps).coerceIn(0, groupSize-1)`
+  로 목표 위치를 계산해 `onMove(from, to)` → `HomeScreen.onMoveMacro(groupId, from, to)` →
+  `MainActivity.handleMoveMacro()` → `MacroStore.moveWithinGroup()` 으로 저장합니다.
+  손잡이는 클릭 핸들러가 없어 롱프레스 메뉴와 겹치지 않습니다.
+- **저장소** — `MacroStore.moveWithinGroup(groupId, fromIndex, toIndex): Boolean` 은 그룹 판정을 홈 화면과 같게
+  정규화(비었거나 없는 그룹 id → `MacroGroup.DEFAULT_ID`)하고, 그 그룹 항목들만 새 순서로 채우며 다른 그룹 항목의
+  위치는 그대로 둡니다. 스키마(JSON order 필드)는 바꾸지 않고 **배열 순서 = 표시 순서 = 실행 우선순위**입니다.
+- **정렬 제거** — 홈 화면의 `groupBindings` 는 `sortedBy { it.targetLabel }` 를 하지 않고 저장 순서대로 표시합니다.
+- **편집 창 상태 분리** — `MainActivity` 에서 `key(editing?.id ?: "new") { MacroEditDialog(...) }` 로 감싸,
+  다른 매크로(복사본)를 열 때 `rememberSaveable` 값이 되살아나지 않게 했습니다.
+- **실패 처리** — `handleSaveMacro`·`deleteMacro` 도 `runCatching` 으로 감싸 실패 시
+  `toast_macro_save_failed`·`toast_macro_delete_failed` 만 보여 주고 앱을 종료시키지 않습니다.
+- 새 문자열은 `res/values/strings_v114.xml`·`res/values-ko/strings_v114.xml`(`home_macro_menu_copy`,
+  `home_macro_drag_handle`, `home_macro_drag_hint`, `home_macro_hint_long_press`, `toast_macro_copy_failed`,
+  `toast_macro_save_failed`, `toast_macro_delete_failed`).
+- 버전은 `1.1.4` (versionCode 16)입니다.
