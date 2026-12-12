@@ -212,4 +212,47 @@
   그대로 읽힙니다. `groups` 배열이 없거나 비어 있으면 기본 그룹 하나로 채우고, 매크로의 `groupId` 가
   읽은 그룹 목록에 없으면 기본 그룹으로 맞춥니다. `macros`/`bindings` 배열 또는 배열만 있는 파일 허용.
   `keyCode` 가 없거나 0 이하인 항목, 파싱이 깨진 항목은 건너뛰고 개수를 사용자에게 알립니다.
-  `
+  `id` 가 비어 있으면 새 UUID 를 붙입니다.
+- 적용: 매크로 목록은 통째로 교체(`saveBindings`). 설정은 `enabled`·`keyFilterMode`·
+  `showExecutionVisual`·`visualStyle` 만 적용하고, **`remoteDeviceName` 은 이 폰 값을 그대로 둡니다**
+  (다른 폰의 리모콘 이름을 덮어쓰면 키를 하나도 못 받는 상태가 될 수 있음). 그룹 목록(`groups`)은
+  함께 저장하고, 매크로의 `groupId` 가 그 목록에 없으면 기본 그룹으로 맞춥니다.
+- 적용·내보내기 성공 시 `MacroStore.lastBackupAtMillis` 를 남기고 홈 화면에 "마지막 백업"으로 보여 줍니다.
+- UI: 홈 화면 매크로 목록 아래 **매크로 백업** 카드 — `설정 내보내기` / `설정 불러오기` 버튼,
+  파일 형식 안내(패키지명 등 기기 정보가 JSON 에 들어간다는 점 포함). 흐름: `MainActivity` 의
+  런처·핸들러, 다이얼로그는 `ui/BackupImportDialog.kt`.
+
+## 12. 필수 안내 문구와 저장 좌표 조준점 (1.1.1)
+
+- **외부 블루투스 리모콘 필수 안내**: 홈 화면 상단(상태 칩 바로 아래)에 안내 카드를 둡니다.
+  - 한국어(`res/values-ko/`): "이 앱은 외부 블루투스 리모콘/스위치 기기와 연결해야 작동합니다."
+  - 영어(`res/values/`, 기본): "An external Bluetooth remote or switch device is required for this app to work."
+  - 문구는 `strings_home.xml` 의 `home_required_remote_title`·`home_required_remote_message`·`home_required_remote_hint`
+    세 개로 나누어 두고, 모든 값은 `stringResource` 로만 읽습니다. 조건부 숨김·닫기 버튼은 두지 않습니다.
+- **매크로 편집 시 조준점 위치**: 조준점은 그 매크로에 저장된 좌표에서 열립니다(4장·6장 참고).
+  새 매크로이거나 저장된 좌표가 `(0, 0)`·화면 밖이면 마지막으로 찍은 좌표 → 화면 중앙 순서로 대체합니다.
+- **조준점 Y좌표 상태바 오차 수정**: 조준점 창을 화면 전체 기준으로 펼쳐 저장 좌표와 픽셀 단위로 맞춥니다
+  (4장 "좌표 기준" 참고). 저장 좌표를 넘겨 열었을 때 조준점 중심·좌표 라벨이 그 좌표와 같고, 다시 열어도
+  같은 픽셀에 놓입니다.
+- `MacroStore.lastSavedBindingId`(키 `last_saved_binding_id`)로 마지막으로 저장한 매크로를 기억하고,
+  `MacroStore.lastSavedBinding()` 으로 그 매크로를 읽습니다. 이 값이 비어 있거나 지워진 매크로를
+  가리키면 목록의 마지막 항목을, 그것도 없으면 `null` 을 돌려줍니다.
+
+## 13. 매크로 그룹 — 접기/펼치기 · 그룹 ON/OFF (1.1.2)
+
+- 모델: `data/MacroGroup.kt` 의 `MacroGroup(id, name = "", enabled = true)`. 기본 그룹 `id = "default"` 는
+  항상 존재하고 삭제할 수 없으며, `name` 이 비어 있으면 `R.string.group_name_default`(`기본` / `Default`)로
+  표시합니다. `MacroBinding.groupId` 가 비어 있거나 `"null"` 이면 기본 그룹으로 읽습니다(1.0·1.1.0·1.1.1 저장본 호환).
+- 저장: `MacroStore` 의 `macro_groups`(JSON 배열), 접힘 상태는 `collapsed_groups`(문자열 집합).
+  `addGroup`·`renameGroup`·`deleteGroup`(삭제 시 그 그룹 매크로는 기본 그룹으로 이동)·`setGroupEnabled`·
+  `isGroupEnabled`·`collapsedGroupIds`·`setGroupCollapsed` 를 둡니다.
+- 홈 화면(`ui/HomeScreen.kt`): 매크로 목록은 그룹별 묶음이고, 그룹 헤더(`GroupHeader`)에 이름·
+  개수(`home_group_count`)·접기/펼치기 화살표(`home_group_expand`·`home_group_collapse`)·그룹 ON/OFF
+  `Switch`(`home_group_toggle`)를 놓습니다. 접힌 그룹은 매크로 카드를 그리지 않습니다. 목록 제목 줄의
+  `home_group_manage`(`그룹 관리`) 버튼으로 `ui/MacroGroupDialog.kt`(추가·이름 변경·삭제 확인)를 엽니다.
+- 편집: `ui/MacroEditDialog.kt` 의 `그룹` 구역에서 `FilterChip` 으로 그룹을 고르고, 저장 시
+  `MacroBinding.groupId` 에 들어갑니다.
+- 실행 차단: 접근성 서비스가 쓰는 `MacroStore.find`·`hasBindingFor`·`hasPressBinding` 이 그룹이 꺼진
+  매크로를 후보에서 제외합니다(`isGroupEnabled`). 그룹을 끄면 매크로를 지우지 않고 그 그룹만 실행에서 빠집니다.
+- 백업: 11장 참고 — `formatVersion` 2, `groups` 배열 추가, 1(1.1.0·1.1.1) 파일도 그대로 복원.
+- 버전은 `1.1.2` (versionCode 14)입니다.
