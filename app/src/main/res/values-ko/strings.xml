@@ -167,8 +167,7 @@
 
     <!-- Overwrite Confirm -->
     <string name="macro_overwrite_title">기존 매크로를 바꿀까요?</string>
-    <string name="macro_overwrite_message">동일한 버튼(%1$s · %2$s · %3$s)으로 등록된 매크로가 이미 있습니다.
-기존 매크로를 덮어쓰시겠습니까?</string>
+    <string name="macro_overwrite_message">같은 그룹(%4$s)에 동일한 버튼(%1$s · %2$s · %3$s) 매크로가 이미 있습니다.\n기존 매크로를 덮어쓰시겠습니까?</string>
     <string name="macro_overwrite_button">덮어쓰기</string>
 
     <!-- App Picker -->
