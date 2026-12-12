@@ -2,9 +2,11 @@ package com.jdene.riderremote.ui
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +49,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +67,7 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.data.MacroBinding
@@ -98,8 +104,9 @@ fun HomeScreen(
     onOpenKeyFilterPicker: () -> Unit,
     onClearLastKey: () -> Unit,
     onAddNewMacro: () -> Unit,
-    onQuickAdd: () -> Unit,
+    onQuickAdd: () -> Unit = {},
     onEditMacro: (MacroBinding) -> Unit,
+    onDuplicate: (MacroBinding) -> Unit,
     onTestMacro: (MacroBinding) -> Unit,
     onDelete: (String) -> Unit,
     onToggleRemote: (Boolean) -> Unit,
@@ -111,7 +118,12 @@ fun HomeScreen(
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit
 ) {
-    val orderedGroups = remember(groups) {
+    val groupRevision by GroupStateBus.revision.collectAsState()
+    LaunchedEffect(groupRevision) {
+        // GroupStateBus 갱신 시 recomposition 유도
+    }
+
+    val orderedGroups = remember(groups, groupRevision) {
         val distinct = groups.ifEmpty { listOf(MacroGroup.default()) }.distinctBy { it.id }
         val defaultGroup = distinct.firstOrNull { it.id == MacroGroup.DEFAULT_ID }
             ?: MacroGroup.default()
@@ -377,11 +389,6 @@ fun HomeScreen(
                             fontWeight = if (draftStart == null) FontWeight.Normal else FontWeight.SemiBold
                         )
                     }
-                    if (draftStart != null) {
-                        TextButton(onClick = onQuickAdd) {
-                            Text(stringResource(R.string.common_quick_add), fontWeight = FontWeight.SemiBold)
-                        }
-                    }
                 }
             }
 
@@ -437,6 +444,11 @@ fun HomeScreen(
                 }
             } else {
                 Text(
+                    text = stringResource(R.string.home_macro_long_press_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
                     text = stringResource(R.string.home_macro_guide_apps),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -458,6 +470,7 @@ fun HomeScreen(
                             MacroCard(
                                 binding = binding,
                                 onEdit = { onEditMacro(binding) },
+                                onDuplicate = { onDuplicate(binding) },
                                 onTest = { onTestMacro(binding) },
                                 onDelete = { onDelete(binding.id) }
                             )
@@ -549,6 +562,21 @@ private fun GroupHeader(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (group.autoToggleByApp && group.packageNames.isNotEmpty()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.group_auto_pill),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .background(
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
+                                PillShape
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.home_group_count, macroCount),
@@ -889,10 +917,12 @@ private fun TileDivider() {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MacroCard(
     binding: MacroBinding,
     onEdit: () -> Unit,
+    onDuplicate: () -> Unit,
     onTest: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -901,11 +931,15 @@ private fun MacroCard(
     val presetText = presetLabel(preset).takeIf { it.isNotEmpty() }
     val buttonText = triggerLabel(binding.button)
     val pressText = pressLabel(binding.pressType)
+    val targetSummary = targetSummaryText(binding)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onEdit),
+            .combinedClickable(
+                onClick = onEdit,
+                onLongClick = onDuplicate
+            ),
         shape = CardShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -927,7 +961,7 @@ private fun MacroCard(
                         PillTag("$buttonText · $pressText")
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = binding.targetLabel ?: stringResource(R.string.common_all_apps),
+                            text = targetSummary,
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
                             fontWeight = FontWeight.SemiBold
