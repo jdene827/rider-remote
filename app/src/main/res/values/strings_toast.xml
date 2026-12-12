@@ -18,4 +18,11 @@
     <string name="toast_app_not_found">Could not find %1$s. Please check if it is installed</string>
     <string name="toast_launch_failed">Could not launch %1$s</string>
     <string name="toast_exec_launch">Launch App · %1$s</string>
+    <string name="toast_backup_exported">Saved %1$d macros to the file</string>
+    <string name="toast_backup_export_failed">Could not save the file</string>
+    <string name="toast_backup_imported">Loaded %1$d macros</string>
+    <string name="toast_backup_import_skipped">Skipped %1$d invalid entries</string>
+    <string name="toast_backup_read_failed">Could not read that file</string>
+    <string name="toast_backup_not_backup">Not a Remote Switch backup file</string>
+    <string name="toast_backup_no_macros">That file has no macros</string>
 </resources>

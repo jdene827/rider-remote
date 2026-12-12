@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
+import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyFilterMode
@@ -79,6 +80,7 @@ fun HomeScreen(
     bindings: List<MacroBinding>,
     draftStart: ScreenPoint?,
     draftEnd: ScreenPoint?,
+    lastBackupAtMillis: Long,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onShowAim: () -> Unit,
@@ -92,10 +94,18 @@ fun HomeScreen(
     onDelete: (String) -> Unit,
     onToggleRemote: (Boolean) -> Unit,
     onToggleExecutionVisual: (Boolean) -> Unit,
-    onOpenVisualStyle: () -> Unit
+    onOpenVisualStyle: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
 ) {
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            // 1.1.0: 홈 화면 맨 아래 배너 광고.
+            // 스크롤되는 본문과 분리된 독립 영역이라 매크로 카드·버튼 배치와 조준점 좌표에 영향을 주지 않고,
+            // 광고를 못 받으면 높이가 0이 되어 빈 자리도 남기지 않습니다.
+            HomeBannerAd()
+        },
         topBar = {
             TopAppBar(
                 title = {
@@ -406,6 +416,12 @@ fun HomeScreen(
             HorizontalDivider(
                 modifier = Modifier.padding(top = 4.dp),
                 color = MaterialTheme.colorScheme.outlineVariant
+            )
+            BackupCard(
+                macroCount = bindings.size,
+                lastBackupAtMillis = lastBackupAtMillis,
+                onExport = onExportBackup,
+                onImport = onImportBackup
             )
             Text(
                 text = stringResource(R.string.home_macro_guide_aim),
@@ -900,3 +916,83 @@ private fun PillTag(text: String) {
             .padding(horizontal = 9.dp, vertical = 3.dp)
     )
 }
+
+/**
+ * 1.1.0: 매크로 목록 아래 백업 카드.
+ *
+ * 매크로·화면 설정을 JSON 파일 하나로 내보내고, 새 폰에서 그대로 불러올 수 있게 합니다.
+ * 파일이 기기에만 남으므로 서버·계정이 필요 없습니다.
+ */
+@Composable
+private fun BackupCard(
+    macroCount: Int,
+    lastBackupAtMillis: Long,
+    onExport: () -> Unit,
+    onImport: () -> Unit
+) {
+    Card(
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.home_backup_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = stringResource(R.string.home_backup_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = if (lastBackupAtMillis > 0L) {
+                    stringResource(
+                        R.string.home_backup_last,
+                        backupTimeText(lastBackupAtMillis),
+                        macroCount
+                    )
+                } else {
+                    stringResource(R.string.home_backup_never, macroCount)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    shape = ButtonShape,
+                    onClick = onExport
+                ) {
+                    Text(stringResource(R.string.home_backup_export), fontWeight = FontWeight.SemiBold)
+                }
+                OutlinedButton(
+                    modifier = Modifier.weight(1f),
+                    shape = ButtonShape,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
+                    onClick = onImport
+                ) {
+                    Text(stringResource(R.string.home_backup_import), fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Text(
+                text = stringResource(R.string.home_backup_file_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun backupTimeText(atMillis: Long): String =
+    DateFormat.format("MM-dd HH:mm", atMillis).toString()

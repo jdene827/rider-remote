@@ -13,8 +13,8 @@ android {
         minSdk = 26
         @Suppress("OldTargetApi")
         targetSdk = 36
-        versionCode = 11
-        versionName = "1.0.0"
+        versionCode = 12
+        versionName = "1.1.0"
 
         vectorDrawables { useSupportLibrary = true }
     }
@@ -76,6 +76,10 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+
+    // 1.1.0: 홈 화면 맨 아래 배너 광고(Google Mobile Ads).
+    // 광고는 홈 화면 한 곳에서만 부르고, 접근성 서비스·오버레이·매크로 실행 흐름에는 넣지 않습니다.
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
 
     debugImplementation(libs.androidx.ui.tooling)
 

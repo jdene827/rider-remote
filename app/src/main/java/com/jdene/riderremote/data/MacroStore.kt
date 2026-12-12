@@ -85,6 +85,14 @@ class MacroStore(context: Context) {
             .apply()
     }
 
+    /**
+     * 1.1.0: 마지막으로 백업을 내보내거나 불러온 시각(ms). 0 이면 아직 없음.
+     * 홈 화면 백업 카드에 "마지막 백업"으로 보여 줍니다.
+     */
+    var lastBackupAtMillis: Long
+        get() = prefs.getLong(KEY_LAST_BACKUP_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_BACKUP_AT, value).apply()
+
     /** 조준점으로 마지막에 찍은 시작 좌표 */
     var draftStart: ScreenPoint?
         get() = readPoint(KEY_DRAFT_START_X, KEY_DRAFT_START_Y)
@@ -248,6 +256,7 @@ class MacroStore(context: Context) {
         const val KEY_SWIPE_DEFAULT_VERSION = "swipe_default_version"
         const val KEY_AIM_SEQ = "aim_seq"
         const val KEY_AIM_SLOT = "aim_slot"
+        const val KEY_LAST_BACKUP_AT = "last_backup_at"
 
         /**
          * 1 = 0.2.0 기본값(72% ↔ 30%)

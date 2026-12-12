@@ -9,6 +9,7 @@ import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +27,7 @@ import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.KeyLearn
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
+import com.jdene.riderremote.data.MacroBackup
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.ScreenPoint
@@ -36,6 +38,9 @@ import com.jdene.riderremote.service.ExecutionVisual
 import com.jdene.riderremote.service.RiderAccessibilityService
 import com.jdene.riderremote.ui.*
 import com.jdene.riderremote.ui.theme.RiderTheme
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
@@ -52,6 +57,20 @@ class MainActivity : ComponentActivity() {
     private val bindings = mutableStateOf<List<MacroBinding>>(emptyList())
     private val draftStart = mutableStateOf<ScreenPoint?>(null)
     private val draftEnd = mutableStateOf<ScreenPoint?>(null)
+    private val lastBackupAtMillis = mutableStateOf(0L)
+
+    /** 1.1.0: 파일을 읽어 두고 사용자 확인을 기다리는 백업 */
+    private val pendingImport = mutableStateOf<MacroBackup.Parsed?>(null)
+
+    /** 1.1.0: 매크로 설정 내보내기 — 저장할 파일 이름과 위치를 사용자가 고릅니다. */
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> if (uri != null) writeBackupTo(uri) }
+
+    /** 1.1.0: 매크로 설정 불러오기 — 기기에 있는 JSON 파일을 사용자가 고릅니다. */
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) readBackupFrom(uri) }
 
     private val editingMacro = mutableStateOf<MacroBinding?>(null)
     private val showAddEditDialog = mutableStateOf(false)
@@ -93,6 +112,7 @@ class MainActivity : ComponentActivity() {
                         bindings = bindings.value,
                         draftStart = draftStart.value,
                         draftEnd = draftEnd.value,
+                        lastBackupAtMillis = lastBackupAtMillis.value,
                         onOpenAccessibility = ::openAccessibilitySettings,
                         onOpenOverlayPermission = ::openOverlaySettings,
                         onShowAim = { startAimOverlay(AimSlot.BOTH) },
@@ -118,7 +138,9 @@ class MainActivity : ComponentActivity() {
                             showExecutionVisual.value = enabled
                             store.showExecutionVisual = enabled
                         },
-                        onOpenVisualStyle = { showVisualStyleDialog.value = true }
+                        onOpenVisualStyle = { showVisualStyleDialog.value = true },
+                        onExportBackup = ::startExportBackup,
+                        onImportBackup = ::startImportBackup
                     )
 
                     if (showRemoteDeviceDialog.value) {
@@ -163,6 +185,16 @@ class MainActivity : ComponentActivity() {
                                 editingMacro.value = null
                             },
                             onSave = ::handleSaveMacro
+                        )
+                    }
+
+                    // 1.1.0: 백업 파일을 읽은 뒤, 기존 매크로를 바꿀지 한 번 묻습니다.
+                    pendingImport.value?.let { parsed ->
+                        BackupImportDialog(
+                            parsed = parsed,
+                            currentMacroCount = bindings.value.size,
+                            onConfirm = ::applyPendingImport,
+                            onDismiss = { pendingImport.value = null }
                         )
                     }
                 }
@@ -246,6 +278,7 @@ class MainActivity : ComponentActivity() {
         bindings.value = store.bindings()
         draftStart.value = store.draftStart
         draftEnd.value = store.draftEnd
+        lastBackupAtMillis.value = store.lastBackupAtMillis
     }
 
     private fun openAccessibilitySettings() {
@@ -414,6 +447,131 @@ class MainActivity : ComponentActivity() {
         store.remove(id)
         refreshState()
         Toast.makeText(this, getString(R.string.toast_macro_deleted), Toast.LENGTH_SHORT).show()
+    }
+
+    // ----------------------------------------------------------------
+    // 1.1.0: 매크로 설정 백업 / 복원
+    // ----------------------------------------------------------------
+
+    /** 내보내기: 파일 저장 위치 선택기를 엽니다. 기본 이름은 날짜·시각을 붙입니다. */
+    private fun startExportBackup() {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+        runCatching {
+            exportBackupLauncher.launch("remote-switch-settings-$stamp.json")
+        }.onFailure {
+            Toast.makeText(this, getString(R.string.toast_backup_export_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** 불러오기: 파일 선택기를 엽니다(내보낸 JSON). */
+    private fun startImportBackup() {
+        runCatching {
+            importBackupLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+        }.onFailure {
+            Toast.makeText(this, getString(R.string.toast_backup_read_failed), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 고른 위치에 백업 JSON 을 씁니다.
+     *
+     * 파일 쓰기는 저장소·SD 카드에서 느릴 수 있어 백그라운드 스레드에서 하고, 끝나면 메인에서 알립니다.
+     */
+    private fun writeBackupTo(uri: Uri) {
+        val count = store.bindings().size
+        val json = runCatching {
+            MacroBackup.buildJson(
+                store = store,
+                versionName = BuildConfig.VERSION_NAME.removeSuffix("-debug"),
+                versionCode = BuildConfig.VERSION_CODE
+            )
+        }.getOrNull()
+
+        if (json == null) {
+            Toast.makeText(this, getString(R.string.toast_backup_export_failed), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        Thread {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: error("no output stream")
+            }.isSuccess
+
+            runOnUiThread {
+                if (ok) {
+                    store.lastBackupAtMillis = System.currentTimeMillis()
+                    refreshState()
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_backup_exported, count),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_backup_export_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }.start()
+    }
+
+    /**
+     * 고른 백업 파일을 읽습니다. 읽기만 하고 저장은 사용자 확인 뒤에 합니다.
+     */
+    private fun readBackupFrom(uri: Uri) {
+        Thread {
+            val text = runCatching {
+                contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+            }.getOrNull()
+
+            val result = text?.let { MacroBackup.parse(it) }
+
+            runOnUiThread {
+                when (result) {
+                    null -> Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.toast_backup_read_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    is MacroBackup.Result.Failure -> Toast.makeText(
+                        this@MainActivity,
+                        getString(backupFailureRes(result.reason)),
+                        Toast.LENGTH_SHORT
+                    ).show()
+
+                    is MacroBackup.Result.Ok -> pendingImport.value = result.parsed
+                }
+            }
+        }.start()
+    }
+
+    private fun backupFailureRes(reason: MacroBackup.Reason): Int = when (reason) {
+        MacroBackup.Reason.NOT_JSON -> R.string.toast_backup_not_backup
+        MacroBackup.Reason.WRONG_FORMAT -> R.string.toast_backup_not_backup
+        MacroBackup.Reason.NO_MACROS -> R.string.toast_backup_no_macros
+    }
+
+    /** 확인을 받은 백업을 적용하고 화면을 바로 갱신합니다. */
+    private fun applyPendingImport() {
+        val parsed = pendingImport.value ?: return
+        pendingImport.value = null
+
+        val count = MacroBackup.applyTo(store, parsed)
+        refreshState()
+
+        var message = getString(R.string.toast_backup_imported, count)
+        if (parsed.skipped > 0) {
+            message += "\n" + getString(R.string.toast_backup_import_skipped, parsed.skipped)
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private companion object {

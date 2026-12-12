@@ -6,4 +6,10 @@
     <string name="visual_color_chip_desc">%1$s</string>
     <string name="visual_color_chip_desc_selected">%1$s (선택됨)</string>
     <string name="visual_open_overlay_permission">권한 켜기</string>
+    <string name="backup_import_title">이 백업을 불러올까요?</string>
+    <string name="backup_import_message">이 파일에는 매크로 %1$d개가 있습니다. 이 폰에 저장된 매크로 %2$d개를 모두 바꿉니다.</string>
+    <string name="backup_import_message_dated">이 파일에는 매크로 %1$d개가 있습니다(%2$s 저장). 이 폰에 저장된 매크로 %3$d개를 모두 바꿉니다.</string>
+    <string name="backup_import_skipped">잘못된 항목 %1$d개는 건너뜁니다.</string>
+    <string name="backup_import_note">권한 설정과 리모콘 기기 선택은 바꾸지 않습니다.</string>
+    <string name="backup_import_confirm">불러오기</string>
 </resources>

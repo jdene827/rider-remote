@@ -6,4 +6,10 @@
     <string name="visual_color_chip_desc">%1$s</string>
     <string name="visual_color_chip_desc_selected">%1$s (selected)</string>
     <string name="visual_open_overlay_permission">Grant permission</string>
+    <string name="backup_import_title">Load this backup?</string>
+    <string name="backup_import_message">This file has %1$d macros. The %2$d macros saved on this phone will be replaced.</string>
+    <string name="backup_import_message_dated">This file has %1$d macros (saved %2$s). The %3$d macros on this phone will be replaced.</string>
+    <string name="backup_import_skipped">%1$d invalid entries will be skipped.</string>
+    <string name="backup_import_note">Permissions and the selected remote are not changed.</string>
+    <string name="backup_import_confirm">Load</string>
 </resources>
