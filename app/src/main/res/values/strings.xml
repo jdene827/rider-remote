@@ -158,11 +158,11 @@ Connect your remote via Bluetooth and reopen.</string>
     <string name="macro_diagonal_warning">Coordinates are diagonal — X changed from %1$d to %2$d which causes horizontal sliding. Use button below to reset to vertical center line.</string>
     <string name="macro_skewed_warning">Coordinates do not match right slide format — Must slide horizontally at same height. Use button below to reset to preset defaults.</string>
     <string name="macro_preset_reset_button">Reset to Preset Default Coordinates</string>
-    <string name="macro_preset_reset_vertical">Vertical Center Line · (%1$d, %2$d) → (%3$d, %4$d) · Height 84% ↔ 38%</string>
-    <string name="macro_preset_reset_horizontal">Horizontal Line · (%1$d, %2$d) → (%3$d, %4$d) · Width 18% → 86%, Height 88%</string>
+    <string name="macro_preset_reset_vertical">Vertical Center Line · (%1$d, %2$d) → (%3$d, %4$d) · Height 84%% ↔ 38%%</string>
+    <string name="macro_preset_reset_horizontal">Horizontal Line · (%1$d, %2$d) → (%3$d, %4$d) · Width 18%% → 86%%, Height 88%%</string>
     <string name="macro_load_recent_button">Load Recent Point (%1$d, %2$d)</string>
     <string name="macro_coord_status_swipe">Current: Start %1$s → End %2$s
-Swipe Up moves from bottom (84%) to top (38%).</string>
+Swipe Up moves from bottom (84%%) to top (38%%).</string>
     <string name="macro_coord_status_tap">Current: %1$s</string>
 
     <!-- Overwrite Confirm -->

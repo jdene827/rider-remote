@@ -158,11 +158,11 @@
     <string name="macro_diagonal_warning">지금 좌표는 대각선입니다 — X가 %1$d → %2$d 로 달라져서 세로로 밀지 않고 옆으로도 밀립니다. 아래 버튼으로 되돌리면 화면 가운데 세로선에 맞춰집니다.</string>
     <string name="macro_skewed_warning">지금 좌표는 오른쪽밀기에 맞지 않습니다 — 같은 높이에서 왼쪽 → 오른쪽으로 밀어야 슬라이드가 풀립니다. 아래 버튼으로 되돌리면 프리셋 기본값에 맞춰집니다.</string>
     <string name="macro_preset_reset_button">프리셋 기본 좌표로 되돌리기</string>
-    <string name="macro_preset_reset_vertical">화면 가운데 세로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 높이 84% ↔ 38%</string>
-    <string name="macro_preset_reset_horizontal">같은 높이 가로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 너비 18% → 86%, 높이 88%</string>
+    <string name="macro_preset_reset_vertical">화면 가운데 세로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 높이 84%% ↔ 38%%</string>
+    <string name="macro_preset_reset_horizontal">같은 높이 가로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 너비 18%% → 86%%, 높이 88%%</string>
     <string name="macro_load_recent_button">최근 찍은 좌표 불러오기 (%1$d, %2$d)</string>
     <string name="macro_coord_status_swipe">지금: 시작 %1$s → End %2$s
-위로 밀기는 아래(84%)에서 위(38%)로 미는 것이 기본입니다.</string>
+위로 밀기는 아래(84%%)에서 위(38%%)로 미는 것이 기본입니다.</string>
     <string name="macro_coord_status_tap">지금: %1$s</string>
 
     <!-- Overwrite Confirm -->

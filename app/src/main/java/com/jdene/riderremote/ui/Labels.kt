@@ -1,7 +1,10 @@
 package com.jdene.riderremote.ui
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
@@ -100,7 +103,7 @@ fun keyFilterSummary(mode: KeyFilterMode): String {
 
 @Composable
 fun visualSummary(style: VisualStyle): String {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     return visualSummary(context, style)
 }
 
@@ -125,5 +128,18 @@ fun targetSummaryText(binding: MacroBinding): String {
         firstLabel
     } else {
         stringResource(R.string.macro_target_summary_more, firstLabel, packages.size - 1)
+    }
+}
+
+/**
+ * 1.1.5: 문자열 리소스의 포맷이 깨져 있어도(예: 번역에 리터럴 `%` 가 들어간 경우)
+ * 앱이 종료되지 않도록 `String.format` 예외를 잡고 인자 없는 원문을 돌려줍니다.
+ */
+@Composable
+fun safeString(@StringRes id: Int, vararg args: Any): String {
+    val context = LocalContext.current
+    val key = args.toList()
+    return remember(id, key) {
+        runCatching { context.getString(id, *args) }.getOrElse { context.getString(id) }
     }
 }
