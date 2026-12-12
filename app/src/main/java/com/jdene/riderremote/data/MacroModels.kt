@@ -93,7 +93,7 @@ data class MacroBinding(
     val launchDisplayName: String
         get() = launchLabel?.takeIf { it.isNotBlank() }
             ?: launchPackage?.takeIf { it.isNotBlank() }
-            ?: "No app selected"
+            ?: "앱 미지정"
 
     val allTargetPackages: List<String>
         get() = buildList {

@@ -323,3 +323,10 @@
 - **조준점 전달 안정화**: `MacroStore.appliedAimSeq` 로 이미 적용한 조준점 결과를 기억해 앱 프로세스 재시작 뒤에도 이어받고, 편집창이 닫혀 있을 때 찍은 조준점은 다른 편집창을 덮어쓰지 않고 비웁니다.
 - **앱 판정 안정화**: `RiderAccessibilityService` 가 `TYPE_WINDOW_STATE_CHANGED` 에서 마지막 화면 패키지(`lastForegroundPackage`)를 기억해 `foregroundPackage()` 에서 우선 참조함으로써 화면 전환 직후 `rootInActiveWindow` 누락으로 매크로가 안 먹던 문제를 해결했습니다.
 - 버전은 `1.1.5` (versionCode 17)입니다.
+
+## 17. 1.1.6 — 자동 텍스트 실행 진단 세분화 · 그룹 앱 대상 적용 · 영문 리소스 보완
+
+- **자동 텍스트 실행 진단 세분화**: 화면 버튼 자동 클릭 시 성공(`diag_autotext_clicked`), 좌표 폴백 실행(`diag_autotext_fallback`), 폴백 꺼짐(`diag_autotext_fallback_off`), 좌표 화면 밖(`diag_autotext_fallback_outside`) 상태를 최근 키 진단 카드에 명확하게 표시합니다.
+- **그룹 앱 대상 적용**: 매크로 편집 창의 세부 설정에서 선택한 그룹에 지정된 앱이 있을 경우, 안내 문구와 함께 한 번의 터치로 매크로 대상 앱으로 복사해 채워 넣는 버튼을 제공합니다(`macro_group_apps_apply`).
+- **영문 리소스(`res/values/`) 정상화**: `strings_v117.xml` 및 `strings_v117_editor.xml`의 기본 언어(영문) 문자열을 올바르게 번역하여 영문 환경에서도 정상 표시되도록 보완했습니다.
+- 버전은 `1.1.6` (versionCode 18)입니다.
