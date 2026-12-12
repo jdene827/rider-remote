@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
@@ -25,9 +26,21 @@ import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.isUsableOnScreen
+import kotlin.math.roundToInt
 
 /**
  * 화면 위에 반투명 조준점(원)을 표시하는 오버레이 서비스.
+ *
+ * 1.1.1 수정 — 조준점이 저장 좌표보다 상태바 높이만큼 아래에서 열리던 문제
+ *  - 저장 좌표(`(x, y)`)는 `getLocationOnScreen`이 읽는 **화면 전체 절대 픽셀**입니다.
+ *  - 그런데 `TYPE_APPLICATION_OVERLAY` 창은 `FLAG_LAYOUT_IN_SCREEN` 없이 붙이면
+ *    창의 (0,0)이 화면 (0,0)이 아니라 **상태바 아래(앱 영역)** 라서, `params.y`에 저장 좌표를
+ *    그대로 넣으면 상태바 높이만큼 아래에 그려집니다(실기기: `403` → `532`, 차이 129px).
+ *  - 그래서 조준점 창도 `ExecutionVisual`(0.2.8)과 같은 방식으로 화면 전체 기준에 맞춥니다:
+ *    `FLAG_LAYOUT_IN_SCREEN` + `layoutInDisplayCutoutMode`로 창을 화면 위쪽 끝까지 펼치고,
+ *    창을 붙인 뒤 `getLocationOnScreen`으로 실제 화면 원점 차이를 재서 그 차이만큼 `params`를
+ *    한 번 더 옮깁니다. 두 장치가 모두 있어도 조준점 중심은 저장 좌표와 1px도 어긋나지 않고,
+ *    그 자리에서 다시 저장하면 같은 좌표가 그대로 남습니다.
  */
 class AimOverlayService : Service() {
 
@@ -146,12 +159,23 @@ class AimOverlayService : Service() {
             markerSize,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (initial.x - markerSize / 2f).toInt()
             y = (initial.y - markerSize / 2f).toInt()
+            // 1.1.1: 상태바·컷아웃 영역까지 창을 펼칩니다. 지정하지 않으면 창의 y 원점이
+            // 상태바 아래에서 시작해 저장 좌표가 그 높이만큼 어긋납니다.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+            }
         }
 
         var downRawX = 0f
@@ -198,16 +222,28 @@ class AimOverlayService : Service() {
         windowManager.addView(marker, params)
         views.add(marker)
         marker.position = initial
+        marker.setCoords(initial.x.roundToInt(), initial.y.roundToInt())
 
         marker.post {
             val location = IntArray(2)
             marker.getLocationOnScreen(location)
             offsetX = location[0] - params.x
             offsetY = location[1] - params.y
-            marker.setCoords(
-                params.x + offsetX + markerSize / 2,
-                params.y + offsetY + markerSize / 2
-            )
+
+            // 1.1.1: 창 원점이 화면 (0,0)과 다르면(상태바 인셋·컷아웃) 그 차이만큼 `params`를
+            // 되돌려, 조준점 중심이 넘겨받은 저장 좌표에 정확히 오게 합니다.
+            // (`FLAG_LAYOUT_IN_SCREEN` 이 먹는 기기에서는 차이가 0이라 아무 일도 하지 않습니다.)
+            val wantX = (initial.x - markerSize / 2f).roundToInt()
+            val wantY = (initial.y - markerSize / 2f).roundToInt()
+            val correctedX = wantX - offsetX
+            val correctedY = wantY - offsetY
+            if (correctedX != params.x || correctedY != params.y) {
+                params.x = correctedX
+                params.y = correctedY
+                runCatching { windowManager.updateViewLayout(marker, params) }
+            }
+            marker.position = initial
+            marker.setCoords(initial.x.roundToInt(), initial.y.roundToInt())
         }
         return marker
     }
