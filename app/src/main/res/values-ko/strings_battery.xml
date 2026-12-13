@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_battery_on">배터리 제한 없음 켜짐</string>
+    <string name="home_battery_off_title">배터리 절전 중 (끊김 원인)</string>
+    <string name="home_battery_off_desc">절전으로 접근성 서비스가 잠들면 리모콘이 먹통이 됩니다. 열린 앱 정보 화면에서 배터리를 눌러 제한 없음을 골라 주세요.</string>
+    <string name="home_battery_action">제한 없음 설정</string>
+</resources>

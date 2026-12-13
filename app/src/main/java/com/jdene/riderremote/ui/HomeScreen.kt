@@ -95,6 +95,7 @@ private val ButtonShape = RoundedCornerShape(14.dp)
 fun HomeScreen(
     accessibilityEnabled: Boolean,
     overlayAllowed: Boolean,
+    batteryOptimizationExempt: Boolean,
     remoteEnabled: Boolean,
     showExecutionVisual: Boolean,
     visualStyle: VisualStyle,
@@ -109,6 +110,7 @@ fun HomeScreen(
     lastBackupAtMillis: Long,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onShowAim: () -> Unit,
     onOpenRemoteDevicePicker: () -> Unit,
     onOpenKeyFilterPicker: () -> Unit,
@@ -206,6 +208,12 @@ fun HomeScreen(
             } else {
                 CompactPermissionRow(onOpenSettings = onOpenAccessibility)
             }
+
+            // 배터리 최적화 제외('제한 없음') — 절전으로 접근성 서비스가 잠들면 리모콘이 끊깁니다.
+            BatteryOptimizationCard(
+                exempt = batteryOptimizationExempt,
+                onOpenSettings = onOpenBatterySettings
+            )
 
             // 빠른 제어 — 스위치·기기 지정을 한 카드에 타일 형태로
             Card(
