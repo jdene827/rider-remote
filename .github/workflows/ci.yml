@@ -56,6 +56,10 @@ jobs:
           AI_FALLBACK_MODELS: ${{ secrets.AI_FALLBACK_MODELS }}
           DISPATCH_ISSUE: ${{ inputs.issue_number }}
           DISPATCH_BUILD_ONLY: ${{ inputs.build_only }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: bash scripts/ci.sh
 
       - name: Debug APK 업로드
@@ -64,4 +68,12 @@ jobs:
         with:
           name: rider-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          retention-days: 14
+
+      - name: 릴리즈 AAB 업로드
+        if: always() && hashFiles('app/build/outputs/bundle/release/*.aab') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: rider-release-aab
+          path: app/build/outputs/bundle/release/*.aab
           retention-days: 14
