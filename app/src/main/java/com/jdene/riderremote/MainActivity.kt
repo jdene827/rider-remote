@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
 
     private val accessibilityEnabled = mutableStateOf(false)
     private val overlayAllowed = mutableStateOf(false)
+    /** 배터리 최적화 제외('제한 없음') 여부 — 화면으로 돌아올 때마다 다시 확인합니다. */
+    private val batteryOptimizationExempt = mutableStateOf(false)
     private val remoteEnabled = mutableStateOf(true)
     private val showExecutionVisual = mutableStateOf(true)
     private val visualStyle = mutableStateOf(VisualStyle())
@@ -108,6 +110,7 @@ class MainActivity : ComponentActivity() {
                     HomeScreen(
                         accessibilityEnabled = accessibilityEnabled.value,
                         overlayAllowed = overlayAllowed.value,
+                        batteryOptimizationExempt = batteryOptimizationExempt.value,
                         remoteEnabled = remoteEnabled.value,
                         showExecutionVisual = showExecutionVisual.value,
                         visualStyle = visualStyle.value,
@@ -122,6 +125,7 @@ class MainActivity : ComponentActivity() {
                         lastBackupAtMillis = lastBackupAtMillis.value,
                         onOpenAccessibility = ::openAccessibilitySettings,
                         onOpenOverlayPermission = ::openOverlaySettings,
+                        onOpenBatterySettings = ::openBatterySettings,
                         onShowAim = { startAimOverlay(AimSlot.BOTH) },
                         onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
                         onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
@@ -328,6 +332,7 @@ class MainActivity : ComponentActivity() {
     private fun refreshState() {
         accessibilityEnabled.value = isAccessibilityServiceEnabled()
         overlayAllowed.value = Settings.canDrawOverlays(this)
+        batteryOptimizationExempt.value = isIgnoringBatteryOptimizations(this)
         remoteEnabled.value = store.enabled
         showExecutionVisual.value = store.showExecutionVisual
         visualStyle.value = store.visualStyle
@@ -357,6 +362,11 @@ class MainActivity : ComponentActivity() {
             Uri.parse("package:$packageName")
         )
         startActivity(intent)
+    }
+
+    /** 배터리 최적화 제외('제한 없음') 설정 화면을 엽니다. */
+    private fun openBatterySettings() {
+        openBatteryOptimizationSettings(this, packageName)
     }
 
     /**

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_battery_on">Battery unrestricted</string>
+    <string name="home_battery_off_title">Battery optimization on (can drop keys)</string>
+    <string name="home_battery_off_desc">If the system puts the accessibility service to sleep, the remote stops responding. On the screen that opens, open Battery and choose Unrestricted.</string>
+    <string name="home_battery_action">Set unrestricted</string>
+</resources>
