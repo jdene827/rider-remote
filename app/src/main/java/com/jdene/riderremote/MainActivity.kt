@@ -79,6 +79,8 @@ class MainActivity : ComponentActivity() {
     private val showKeyFilterDialog = mutableStateOf(false)
     private val showVisualStyleDialog = mutableStateOf(false)
     private val showGroupManagerDialog = mutableStateOf(false)
+    /** 1.1.8: 접근성 설정을 열기 전에 보여 주는 명시적 동의 화면 */
+    private val showAccessibilityDisclosure = mutableStateOf(false)
 
     /** 앱이 기억하는 마지막 조준점 저장 횟수 (이미 편집 화면에 적용한 것인지 판단) */
     private var consumedAimSeq = 0
@@ -223,6 +225,25 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // 1.1.8: 접근성 설정으로 넘어가기 전에 동의를 먼저 받습니다.
+                    if (showAccessibilityDisclosure.value) {
+                        AccessibilityDisclosureDialog(
+                            onAccept = {
+                                showAccessibilityDisclosure.value = false
+                                AccessibilityConsent.accept(this@MainActivity)
+                                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                            },
+                            onDecline = {
+                                showAccessibilityDisclosure.value = false
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.disclosure_declined_toast),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+
                     if (showAddEditDialog.value) {
                         val editing = editingMacro.value
                         // 1.1.4: 여는 매크로가 바뀌면 편집창 상태(rememberSaveable)를 새로 시작합니다.
@@ -347,7 +368,15 @@ class MainActivity : ComponentActivity() {
         lastBackupAtMillis.value = store.lastBackupAtMillis
     }
 
+    /**
+     * 1.1.8: 접근성 설정을 열기 전에 반드시 명시적 동의 화면을 먼저 띄웁니다.
+     * 동의를 한 번 받은 뒤에는 바로 설정 화면으로 갑니다.
+     */
     private fun openAccessibilitySettings() {
+        if (!AccessibilityConsent.isAccepted(this)) {
+            showAccessibilityDisclosure.value = true
+            return
+        }
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
