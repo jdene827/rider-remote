@@ -34,6 +34,33 @@ build_apk() {
   ./gradlew --no-daemon :app:assembleDebug --stacktrace
 }
 
+# 업로드 키스토어 시크릿(KEYSTORE_BASE64·KEYSTORE_PASSWORD)이 준비된 실행에서만
+# Play Console 제출용 릴리즈 서명 AAB를 함께 만듭니다. 시크릿이 없으면 조용히 건너뜁니다.
+build_release_bundle() {
+  if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ]; then
+    echo "ℹ️  업로드 키스토어 시크릿이 없어 릴리즈 서명 AAB 빌드를 건너뜁니다."
+    return 0
+  fi
+
+  echo "🔐 릴리즈 서명 AAB 빌드"
+  local keystore_dir
+  keystore_dir="$(mktemp -d)"
+  trap 'rm -rf "${keystore_dir}"' EXIT
+  printf '%s' "${KEYSTORE_BASE64}" | base64 -d > "${keystore_dir}/upload.jks"
+
+  export KEYSTORE_PATH="${keystore_dir}/upload.jks"
+  export KEY_ALIAS="${KEY_ALIAS:-rider-remote}"
+  export KEY_PASSWORD="${KEY_PASSWORD:-${KEYSTORE_PASSWORD}}"
+
+  ./gradlew --no-daemon :app:bundleRelease --stacktrace
+
+  local aab
+  aab="$(ls app/build/outputs/bundle/release/*.aab)"
+  ls -l "${aab}"
+  echo "✅ AAB 서명 확인 (업로드 인증서):"
+  keytool -printcert -jarfile "${aab}" | grep -E "Owner|SHA256" || true
+}
+
 if [ "$should_ai" = true ]; then
   echo "🤖 AI Coder 실행 — 이슈 #${issue_number} (이벤트: ${event})"
   jq -r '.issue.title // ""' "$payload" > /tmp/issue_title.txt
@@ -47,3 +74,4 @@ fi
 
 echo "🔨 Android Debug APK 빌드 (이벤트: ${event})"
 build_apk
+build_release_bundle
