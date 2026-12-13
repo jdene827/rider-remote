@@ -60,12 +60,10 @@ fun openBatteryOptimizationSettings(context: Context, packageName: String) {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val allSettings = Intent(Settings.ACTION_SETTINGS)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    // Android 11+ 패키지 가시성 때문에 resolveActivity() 가 null 로 나올 수 있어
+    // 미리 확인하지 않고 바로 열어 보고, 안 열리면 다음 후보로 넘어갑니다.
     for (intent in listOf(details, optimizationList, allSettings)) {
-        if (intent.resolveActivity(context.packageManager) != null &&
-            runCatching { context.startActivity(intent) }.isSuccess
-        ) {
-            return
-        }
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
     }
 }
 
