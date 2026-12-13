@@ -32,6 +32,30 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+
+        /**
+         * 1.1.8 Play 스토어 제출용 업로드 서명.
+         *
+         * 저장소에는 키를 넣지 않고, CI 실행 환경에 KEYSTORE_PATH·KEYSTORE_PASSWORD·KEY_ALIAS·KEY_PASSWORD
+         * 네 값이 모두 준비된 때에만 release 서명 설정을 만듭니다. 값이 없으면 이 설정이 아예 생기지 않으므로
+         * 지금까지의 debug APK 빌드는 예전과 똑같이 동작합니다.
+         */
+        val uploadKeystorePath = System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() && file(it).exists() }
+        val uploadStorePassword = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+        val uploadKeyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() }
+        val uploadKeyPassword = System.getenv("KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+        if (uploadKeystorePath != null &&
+            uploadStorePassword != null &&
+            uploadKeyAlias != null &&
+            uploadKeyPassword != null
+        ) {
+            create("release") {
+                storeFile = file(uploadKeystorePath)
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -47,6 +71,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // 업로드 키가 준비된 실행에서만 릴리즈 서명을 붙입니다(없으면 지금처럼 서명 없는 번들).
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
