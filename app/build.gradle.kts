@@ -90,6 +90,16 @@ android {
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     }
+
+    lint {
+        /**
+         * Play 업로드용 release 번들은 :app:lintVitalRelease 를 거칩니다.
+         * 이 앱은 Fragment 를 쓰지 않는데도, androidx.activity 린트가 "Fragment 버전을 확인할 수 없다"는
+         * 이유로 InvalidFragmentVersionForActivityResult 를 fatal 로 올려 릴리즈 빌드가 실패합니다(알려진 오탐).
+         * 그래서 그 검사 하나만 끄고 나머지 fatal 검사는 그대로 둡니다.
+         */
+        disable += "InvalidFragmentVersionForActivityResult"
+    }
 }
 
 dependencies {
