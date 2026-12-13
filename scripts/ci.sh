@@ -37,17 +37,24 @@ build_apk() {
 # 업로드 키스토어 시크릿(KEYSTORE_BASE64·KEYSTORE_PASSWORD)이 준비된 실행에서만
 # Play Console 제출용 릴리즈 서명 AAB를 함께 만듭니다. 시크릿이 없으면 조용히 건너뜁니다.
 build_release_bundle() {
-  if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ]; then
-    echo "ℹ️  업로드 키스토어 시크릿이 없어 릴리즈 서명 AAB 빌드를 건너뜁니다."
+  if [ -z "${KEYSTORE_BASE64:-}" ]; then
+    echo "ℹ️  업로드 키스토어 시크릿(KEYSTORE_BASE64)이 없어 릴리즈 서명 AAB 빌드를 건너뜁니다."
+    return 0
+  fi
+
+  local keystore_dir
+  keystore_dir="$(mktemp -d)"
+  # 큰따옴표: 경로를 지금 펼쳐 두어야 함수가 끝난 뒤 EXIT 트랩에서도 살아 있습니다.
+  trap "rm -rf '${keystore_dir}'" EXIT
+  printf '%s' "${KEYSTORE_BASE64}" | base64 -d > "${keystore_dir}/upload.jks"
+  echo "🔑 업로드 키스토어 sha256: $(sha256sum "${keystore_dir}/upload.jks" | cut -d' ' -f1) ($(stat -c%s "${keystore_dir}/upload.jks") bytes)"
+
+  if [ -z "${KEYSTORE_PASSWORD:-}" ]; then
+    echo "ℹ️  KEYSTORE_PASSWORD 시크릿이 아직 없어 릴리즈 서명 AAB 빌드는 건너뜁니다."
     return 0
   fi
 
   echo "🔐 릴리즈 서명 AAB 빌드"
-  local keystore_dir
-  keystore_dir="$(mktemp -d)"
-  trap 'rm -rf "${keystore_dir}"' EXIT
-  printf '%s' "${KEYSTORE_BASE64}" | base64 -d > "${keystore_dir}/upload.jks"
-
   export KEYSTORE_PATH="${keystore_dir}/upload.jks"
   export KEY_ALIAS="${KEY_ALIAS:-rider-remote}"
   export KEY_PASSWORD="${KEY_PASSWORD:-${KEYSTORE_PASSWORD}}"
