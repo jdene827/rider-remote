@@ -323,3 +323,10 @@
 - **조준점 전달 안정화**: `MacroStore.appliedAimSeq` 로 이미 적용한 조준점 결과를 기억해 앱 프로세스 재시작 뒤에도 이어받고, 편집창이 닫혀 있을 때 찍은 조준점은 다른 편집창을 덮어쓰지 않고 비웁니다.
 - **앱 판정 안정화**: `RiderAccessibilityService` 가 `TYPE_WINDOW_STATE_CHANGED` 에서 마지막 화면 패키지(`lastForegroundPackage`)를 기억해 `foregroundPackage()` 에서 우선 참조함으로써 화면 전환 직후 `rootInActiveWindow` 누락으로 매크로가 안 먹던 문제를 해결했습니다.
 - 버전은 `1.1.5` (versionCode 17)입니다.
+
+## 17. 1.1.11 — Remote Switch 전면 실행 시 매크로 터치 차단 (AdMob 무효 클릭 방지)
+
+- **자체 앱 전면 차단**: `RiderAccessibilityService.isOwnAppForeground()` 로 Remote Switch 앱이 화면 전면에 떠 있는지 확인합니다.
+- `onKeyEvent`(단, `KeyLearn.isActive` 키 학습 모드는 정상 동작 유지), `RiderAccessibilityService.fire()`, `GestureRunner.run()` 의 3중 안전장치로, Remote Switch 화면이 전면에 있을 때는 모든 매크로 제스처 실행을 차단해 홈 화면 하단 AdMob 배너 광고가 접근성 제스처로 오클릭되는(무효 클릭) 상황을 방지합니다.
+- 진단 카드 문구: `diag_verdict_blocked_own_app` (한/영) 으로 차단 사유를 표시합니다.
+- 버전은 `1.1.11` (versionCode 23)입니다.
