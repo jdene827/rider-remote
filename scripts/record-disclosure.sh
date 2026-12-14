@@ -248,6 +248,12 @@ fi
 shot 01-app-home
 
 # ---------------------------------------------------------------- 1. 녹화 시작
+# 화면 크기의 2/3 로 녹화합니다 (예: 1080x2400 → 720x1600). 기기마다 화면이 달라도 맞도록 계산합니다.
+WM=$(adb shell wm size 2>/dev/null | tr -d '\r')
+WM=${WM##* }
+RECW=$(( ${WM%x*} / 3 * 2 ))
+RECH=$(( ${WM##*x} / 3 * 2 ))
+log "record size ${RECW}x${RECH} (device $WM)"
 # screenrecord 한 번은 최대 180초입니다. 느린 에뮬레이터에서는 흐름이 더 길어질 수 있으므로
 # 180초 조각을 끊임없이 이어 녹화한 뒤 한 파일로 합칩니다.
 adb shell rm -f /sdcard/seg_*.mp4 >/dev/null 2>&1
@@ -255,7 +261,7 @@ REC_STOP=/tmp/rec_stop; rm -f "$REC_STOP"
 (
   while [ ! -f "$REC_STOP" ]; do
     SEG="/sdcard/seg_$(date +%s%N).mp4"
-    adb shell screenrecord --time-limit 180 --bit-rate 4000000 --size 720x1280 "$SEG" >/dev/null 2>&1
+    adb shell screenrecord --time-limit 180 --bit-rate 4000000 --size "${RECW}x${RECH}" "$SEG" >/dev/null 2>&1
     sleep 0.3
   done
 ) &
