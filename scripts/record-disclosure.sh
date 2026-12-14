@@ -188,9 +188,32 @@ if [ -z "$APK" ]; then
 fi
 log "apk: $APK ($(stat -c%s "$APK") bytes)"
 
-adb install -r "$APK" >/dev/null 2>&1 || adb install "$APK" >/dev/null 2>&1
-if ! adb shell pm list packages | grep -q "$PKG"; then
+adb wait-for-device >/dev/null 2>&1 || true
+log "sdk=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r') size=$(adb shell wm size 2>/dev/null | tr -d '\r')"
+log "storage=$(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)"
+
+# 소프트웨어 에뮬레이션에서는 부팅 직후 패키지 관리자가 아직 준비되지 않을 수 있어,
+# 준비될 때까지 기다린 뒤 push + pm install 로 설치합니다 (진행·결과를 로그에 남깁니다).
+for _ in $(seq 1 30); do
+  if adb shell pm list packages >/dev/null 2>&1; then break; fi
+  sleep 4
+done
+
+adb push "$APK" /data/local/tmp/rider.apk 2>&1 | tail -2 >> "$SUMMARY"
+INSTALLED=0
+for attempt in 1 2 3; do
+  OUT=$(adb shell pm install -r -t /data/local/tmp/rider.apk 2>&1 | tr -d '\r')
+  log "pm install #$attempt: $(echo "$OUT" | tail -3 | tr '\n' ' ')"
+  if echo "$OUT" | grep -qi "success"; then INSTALLED=1; break; fi
+  sleep 15
+done
+if [ "$INSTALLED" != "1" ]; then
+  adb shell pm list packages -3 2>&1 | tr -d '\r' | head -20 >> "$SUMMARY"
   mark_fail "install failed"
+  exit 1
+fi
+if ! adb shell pm list packages 2>/dev/null | grep -q "$PKG"; then
+  mark_fail "package not listed after install"
   exit 1
 fi
 log "installed"
