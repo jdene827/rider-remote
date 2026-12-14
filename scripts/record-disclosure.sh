@@ -6,9 +6,12 @@
 #       (그 액션은 script 입력을 줄 단위로 쪼개 sh -c 로 실행하므로, 흐름 전체를 이 파일에 둡니다.)
 #
 # 남기는 것 (artifacts/):
-#   disclosure.mp4  녹화 영상 (720x1600, 최대 150초)
+#   disclosure.mp4  녹화 영상
 #   NN-*.png        단계별 화면 (실패 원인 확인용)
 #   summary.txt     단계 성공/실패 요약
+#
+# 화면 조작은 고정 대기 대신 "그 글자가 보일 때까지 기다렸다 누르기"로 합니다.
+# (KVM 없이 소프트웨어 에뮬레이션으로 도는 러너처럼 느린 환경에서도 같은 스크립트가 돌도록)
 set -uo pipefail
 
 PKG="com.jdene.riderremote"
@@ -34,14 +37,14 @@ import xml.etree.ElementTree as ET
 
 
 def raw_dump():
-    for _ in range(5):
+    for _ in range(3):
         subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"],
                        capture_output=True, text=True)
         out = subprocess.run(["adb", "shell", "cat", "/sdcard/ui.xml"],
                              capture_output=True, text=True).stdout
         if "<hierarchy" in out:
             return out
-        time.sleep(0.8)
+        time.sleep(0.5)
     return ""
 
 
@@ -114,35 +117,7 @@ ui() { python3 /tmp/ui.py "$@"; }
 
 tap_xy() { adb shell input tap "$1" "$2" >/dev/null 2>&1; log "tap $1,$2"; }
 
-# tap_any "영문문구" "한글문구" ... — 화면에서 처음 찾은 글자의 요소를 누릅니다.
-tap_any() {
-  local t out
-  for t in "$@"; do
-    if out=$(ui find "$t" 2>/dev/null) && [ -n "$out" ]; then
-      tap_xy $out
-      log "tapped [$t]"
-      sleep 0.7
-      return 0
-    fi
-  done
-  log "miss [$*]"
-  return 1
-}
-
-# 버튼(class에 Button)만 대상으로 누릅니다 — 제목·본문 오탭 방지
-tap_btn() {
-  local t out
-  for t in "$@"; do
-    if out=$(ui find "$t" button 2>/dev/null) && [ -n "$out" ]; then
-      tap_xy $out
-      log "tapped button [$t]"
-      sleep 0.7
-      return 0
-    fi
-  done
-  return 1
-}
-
+# has_any "영문" "한글" — 지금 화면에 그 글자가 있는지
 has_any() {
   local t
   for t in "$@"; do
@@ -151,7 +126,59 @@ has_any() {
   return 1
 }
 
-scroll_down() { adb shell input swipe 540 1900 540 1000 300 >/dev/null 2>&1; sleep 1.2; }
+# wait_any <초> "영문" "한글" — 그 글자가 화면에 나타날 때까지 기다립니다 (느린 에뮬레이터 대응)
+wait_any() {
+  local limit=$1; shift
+  local start=$SECONDS t
+  while [ $((SECONDS - start)) -lt "$limit" ]; do
+    for t in "$@"; do
+      if ui find "$t" >/dev/null 2>&1; then
+        log "보임 [$t] (+$((SECONDS - start))s)"
+        return 0
+      fi
+    done
+    sleep 1
+  done
+  log "대기 초과 [${*}] (${limit}s)"
+  return 1
+}
+
+# tap_any "영문" "한글" — 나타날 때까지 최대 60초 기다렸다 누릅니다
+tap_any() {
+  local limit=${TAP_WAIT:-60} t out start=$SECONDS
+  while [ $((SECONDS - start)) -lt "$limit" ]; do
+    for t in "$@"; do
+      if out=$(ui find "$t" 2>/dev/null) && [ -n "$out" ]; then
+        tap_xy $out
+        log "tapped [$t]"
+        sleep 0.8
+        return 0
+      fi
+    done
+    sleep 1
+  done
+  log "miss [$*]"
+  return 1
+}
+
+# 버튼(class에 Button)만 대상으로 누릅니다 — 제목·본문 오탭 방지
+tap_btn() {
+  local limit=${TAP_WAIT:-30} t out start=$SECONDS
+  while [ $((SECONDS - start)) -lt "$limit" ]; do
+    for t in "$@"; do
+      if out=$(ui find "$t" button 2>/dev/null) && [ -n "$out" ]; then
+        tap_xy $out
+        log "tapped button [$t]"
+        sleep 0.8
+        return 0
+      fi
+    done
+    sleep 1
+  done
+  return 1
+}
+
+scroll_down() { adb shell input swipe 540 1700 540 900 300 >/dev/null 2>&1; sleep 1.5; }
 
 # ---------------------------------------------------------------- 0. 설치·환경 준비
 APK=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -n1)
@@ -177,54 +204,59 @@ adb shell settings put system screen_off_timeout 1800000 >/dev/null 2>&1
 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1
 adb shell wm dismiss-keyguard >/dev/null 2>&1
 
-# ---------------------------------------------------------------- 1. 녹화 시작
-adb shell rm -f /sdcard/disclosure.mp4 >/dev/null 2>&1
-adb shell screenrecord --time-limit 150 --bit-rate 6000000 --size 720x1600 /sdcard/disclosure.mp4 &
-REC_PID=$!
-sleep 3
-
-# ---------------------------------------------------------------- 2. 앱 열기
+# 앱을 먼저 띄워 첫 화면이 뜬 다음에 녹화를 시작합니다 (녹화 시간을 흐름에만 씁니다).
 adb shell am start -W -n "$ACTIVITY" >/dev/null 2>&1
-sleep 5
-shot 01-app-home
-if has_any "remote switch" "블루투스 리모콘 스위치"; then
+if wait_any 180 "remote switch" "블루투스 리모콘 스위치"; then
   log "app home visible"
 else
+  shot 00-home-timeout
   mark_fail "app home not recognized"
 fi
+shot 01-app-home
 
-# ---------------------------------------------------------------- 3. '켜기' → 동의 안내 전체 문구
+# ---------------------------------------------------------------- 1. 녹화 시작
+adb shell rm -f /sdcard/disclosure.mp4 >/dev/null 2>&1
+adb shell screenrecord --time-limit 180 --bit-rate 4000000 --size 720x1280 /sdcard/disclosure.mp4 &
+REC_PID=$!
+sleep 4
+
+# ---------------------------------------------------------------- 2. '켜기' → 동의 안내 전체 문구
 tap_any "turn on" "켜기" || mark_fail "'Turn On' button not found on home"
-sleep 3
-shot 02-disclosure
-if has_any "agree and open settings" "동의하고 설정 열기"; then
+if wait_any 60 "agree and open settings" "동의하고 설정 열기"; then
   log "disclosure dialog shown"
 else
   mark_fail "disclosure dialog not shown"
 fi
-# 문구를 읽을 시간을 두고, 긴 문구가 잘려 있으면 안내문 안에서 한 번 내려 봅니다.
-sleep 5
-adb shell input swipe 540 1500 540 1150 400 >/dev/null 2>&1
-sleep 3
+shot 02-disclosure
+# 문구를 읽을 시간을 두고, 아래쪽 문구가 잘려 있으면 한 번 내려 확인합니다.
+sleep 6
+adb shell input swipe 540 1400 540 1000 400 >/dev/null 2>&1
+sleep 4
 shot 03-disclosure-scrolled
 
-# ---------------------------------------------------------------- 4. '거부'
+# ---------------------------------------------------------------- 3. '거부'
 tap_any "decline" "거부" || mark_fail "'Decline' not found"
-sleep 1
+sleep 2
 shot 04-declined
+if wait_any 60 "turn on" "켜기"; then
+  log "declined — back to home (service not turned on)"
+else
+  mark_fail "did not return to home after decline"
+fi
 sleep 3
 
-# ---------------------------------------------------------------- 5. 다시 열어 '동의하고 설정 열기'
+# ---------------------------------------------------------------- 4. 다시 열어 '동의하고 설정 열기'
 tap_any "turn on" "켜기" || mark_fail "'Turn On' not found on second visit"
-sleep 3
+wait_any 60 "agree and open settings" "동의하고 설정 열기" || mark_fail "disclosure not shown second time"
 shot 05-disclosure-again
 tap_any "agree and open settings" "동의하고 설정 열기" || mark_fail "'Agree and open settings' not found"
-sleep 5
+sleep 3
 shot 06-settings-accessibility
+wait_any 90 "accessibility" "접근성" || mark_fail "accessibility settings not opened"
 
-# ---------------------------------------------------------------- 6. 설정에서 이 앱의 접근성 서비스 찾기
+# ---------------------------------------------------------------- 5. 설정에서 이 앱의 접근성 서비스 찾기
 FOUND=0
-for _ in 1 2 3 4 5 6 7; do
+for _ in 1 2 3 4 5 6 7 8; do
   if out=$(ui find "remote switch" 2>/dev/null) && [ -n "$out" ]; then
     FOUND=1; tap_xy $out; log "tapped service row"; break
   fi
@@ -241,7 +273,7 @@ else
   mark_fail "service row not found in Settings > Accessibility"
 fi
 
-# ---------------------------------------------------------------- 7. 스위치 켜기 + 확인 대화상자
+# ---------------------------------------------------------------- 6. 스위치 켜기 + 확인 대화상자
 out=$(ui findcheckable 2>/dev/null) || out=""
 if [ -z "$out" ]; then out=$(ui findclass "android.widget.Switch" 2>/dev/null) || out=""; fi
 if [ -n "$out" ]; then
@@ -252,8 +284,12 @@ else
 fi
 sleep 2
 shot 08-allow-dialog
-tap_btn "allow" "허용" "ok" "확인" || log "no confirm dialog button (may auto-enable)"
-sleep 2
+if has_any "allow" "허용" "full control" "완전히 제어"; then
+  log "확인 대화상자 감지 — 화면 요소 기록:"
+  ui list 2>/dev/null | head -40 >> "$SUMMARY" || true
+fi
+tap_btn "allow" "허용" "ok" "확인" || log "확인 버튼 없음 (이미 켜졌을 수 있음)"
+sleep 3
 shot 09-service-enabled
 
 SVC=$(adb shell settings get secure enabled_accessibility_services 2>/dev/null | tr -d '\r')
@@ -263,32 +299,33 @@ if echo "$SVC" | grep -q "riderremote"; then
   UI_ENABLED=1
 else
   UI_ENABLED=0
-  log "WARN: UI 로 켜지 못했습니다 — 화면 상태만 남기고 앱 상태 확인을 위해 adb 로 켭니다"
+  log "WARN: 화면 조작으로 켜지 못했습니다 — 앱 활성 상태 확인용으로 adb 로 켭니다 (영상에는 설정 화면 그대로 남음)"
   adb shell settings put secure enabled_accessibility_services \
     "$PKG/$PKG.service.RiderAccessibilityService" >/dev/null 2>&1
   adb shell settings put secure accessibility_enabled 1 >/dev/null 2>&1
   sleep 2
 fi
 
-# ---------------------------------------------------------------- 8. 앱으로 복귀 → 활성 상태
+# ---------------------------------------------------------------- 7. 앱으로 복귀 → 활성 상태
 adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 2
-adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 3
+adb shell input keyevent KEYCODE_BACK >/dev/null 2>&1; sleep 2
 adb shell am start -n "$ACTIVITY" >/dev/null 2>&1
-sleep 4
+wait_any 90 "remote switch" "블루투스 리모콘 스위치" || log "앱 화면 확인 실패"
+sleep 3
 shot 10-app-active
 
-# ---------------------------------------------------------------- 9. 리모콘 키 입력 시연 (진단 카드)
+# ---------------------------------------------------------------- 8. 리모콘 키 입력 시연 (진단 카드)
 scroll_down
 scroll_down
 sleep 1
 shot 11-app-diagnostics
 adb shell input keyevent 85 >/dev/null 2>&1   # MEDIA_PLAY_PAUSE (실제 리모콘 버튼)
-sleep 2
+sleep 3
 adb shell input keyevent 87 >/dev/null 2>&1   # MEDIA_NEXT
-sleep 2
+sleep 3
 shot 12-key-received
 
-# ---------------------------------------------------------------- 10. 녹화 종료·회수
+# ---------------------------------------------------------------- 9. 녹화 종료·회수
 adb shell 'pidof screenrecord >/dev/null 2>&1 && kill -2 $(pidof screenrecord)' >/dev/null 2>&1 || true
 wait $REC_PID 2>/dev/null || true
 sleep 3
