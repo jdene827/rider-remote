@@ -59,10 +59,11 @@ jobs:
           arch: x86_64
           profile: Nexus 5X
           cores: 4
+          ram-size: 4096
           disable-animations: true
           disable-linux-hw-accel: ${{ steps.accel.outputs.hw }}
           emulator-boot-timeout: ${{ steps.accel.outputs.boot }}
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -prop ro.hw_timeout_multiplier=10
           script: bash scripts/record-disclosure.sh
 
       - name: 녹화 영상·스크린샷 업로드
