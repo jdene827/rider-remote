@@ -4,6 +4,7 @@
     <string name="diag_verdict_not_initialized">차단 — 설정을 아직 읽지 못했습니다(서비스 다시 켜기)</string>
     <string name="diag_verdict_blocked_reason">차단 — %1$s</string>
     <string name="diag_verdict_remote_disabled">차단 — \'리모콘 매크로 사용\'이 꺼져 있습니다</string>
+    <string name="diag_verdict_blocked_own_app">차단 — 앱 화면 오클릭(광고 보호) 방지를 위해 매크로가 실행되지 않습니다</string>
     <string name="diag_verdict_blocked_no_macro">차단 — %1$s · %2$s</string>
     <string name="diag_verdict_passed_has_macro">통과 — %1$s · 매크로 있음</string>
     <string name="diag_no_binding_format">이 버튼에 맞는 매크로가 없습니다 · 화면 앞 앱: %1$s</string>

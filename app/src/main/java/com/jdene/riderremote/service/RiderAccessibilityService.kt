@@ -107,6 +107,14 @@ class RiderAccessibilityService : AccessibilityService() {
             return false
         }
 
+        if (isOwnAppForeground()) {
+            if (startOfPress) {
+                val ownAppVerdict = getString(R.string.diag_verdict_blocked_own_app)
+                publishReport(event, passed = false, verdict = ownAppVerdict)
+            }
+            return false
+        }
+
         if (!store.hasBindingFor(event.keyCode, foregroundPackage())) {
             if (startOfPress) {
                 val noMacroVerdict = getString(R.string.diag_verdict_blocked_no_macro, decision.reason, noBindingText())
@@ -201,6 +209,15 @@ class RiderAccessibilityService : AccessibilityService() {
         return GestureRunner.run(this, binding)
     }
 
+    private fun isOwnAppForeground(): Boolean {
+        if (lastForegroundPackage == packageName) return true
+        return try {
+            rootInActiveWindow?.packageName?.toString() == packageName
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun foregroundPackage(): String? {
         val cached = lastForegroundPackage
         if (cached != null && cached.isNotBlank() && cached != packageName) return cached
@@ -235,6 +252,7 @@ class RiderAccessibilityService : AccessibilityService() {
 
     private fun fire(keyCode: Int, pressType: PressType): Boolean {
         if (!this::store.isInitialized) return false
+        if (isOwnAppForeground()) return false
         val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return false
         GestureRunner.run(this, binding)
         val pLabel = getString(pressLabelRes(pressType))

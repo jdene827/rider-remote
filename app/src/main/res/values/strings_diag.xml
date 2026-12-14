@@ -4,6 +4,7 @@
     <string name="diag_verdict_not_initialized">Blocked — Settings not loaded yet (restart service)</string>
     <string name="diag_verdict_blocked_reason">Blocked — %1$s</string>
     <string name="diag_verdict_remote_disabled">Blocked — Remote macro feature is disabled</string>
+    <string name="diag_verdict_blocked_own_app">Blocked — Macros are disabled while Remote Switch is open to prevent accidental ad clicks</string>
     <string name="diag_verdict_blocked_no_macro">Blocked — %1$s · %2$s</string>
     <string name="diag_verdict_passed_has_macro">Passed — %1$s · Macro exists</string>
     <string name="diag_no_binding_format">No macro matches this button · Foreground app: %1$s</string>

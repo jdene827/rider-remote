@@ -33,6 +33,14 @@ object GestureRunner {
     fun run(service: AccessibilityService, binding: MacroBinding): Boolean {
         lastAutoTextNote = null
 
+        // Remote Switch 앱 화면 위에서는 오클릭 및 광고 터치 방지를 위해 제스처를 실행하지 않습니다.
+        val currentActivePackage = runCatching {
+            service.rootInActiveWindow?.packageName?.toString()
+        }.getOrNull()
+        if (currentActivePackage == service.packageName) {
+            return false
+        }
+
         // 화면에 보여 줄 이름은 사용자가 고른 프리셋 이름(확인·위로 밀기 등)을 먼저 씁니다.
         val presetRes = presetLabelRes(DeliveryPreset.fromName(binding.preset))
         val visualLabel = if (presetRes != 0) {
