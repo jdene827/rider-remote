@@ -1,0 +1,64 @@
+name: Record Disclosure Video
+
+# Remote Switch 1.1.10 접근성 소명(prominent disclosure) 영상 자동 녹화.
+# 에뮬레이터에서 앱을 열어 ① 켜기 ② 안내 문구 전체 ③ 거부 ④ 동의하고 설정 열기
+# ⑤ 설정에서 접근성 켜기 ⑥ 앱으로 돌아와 활성 상태·리모콘 키 입력까지 녹화하고
+# artifacts/disclosure.mp4 로 남깁니다. 단계별 화면은 artifacts/*.png 로 함께 남습니다.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Debug APK 빌드
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+          ls -l app/build/outputs/apk/debug/
+
+      - name: 에뮬레이터에서 동의 흐름 녹화
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: bash scripts/record-disclosure.sh
+
+      - name: 녹화 영상·스크린샷 업로드
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: disclosure-video
+          path: |
+            artifacts/disclosure.mp4
+            artifacts/*.png
+            artifacts/summary.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: 결과 요약
+        if: always()
+        run: |
+          echo "--- summary.txt ---"
+          cat artifacts/summary.txt || true
+          echo "--- artifacts ---"
+          ls -l artifacts || true
+          ffprobe -v error -show_entries stream=width,height,codec_name -show_entries format=duration,size -of default=nw=1 artifacts/disclosure.mp4 || true
