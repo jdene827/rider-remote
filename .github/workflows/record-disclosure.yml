@@ -4,6 +4,9 @@ name: Record Disclosure Video
 # 에뮬레이터에서 앱을 열어 ① 켜기 ② 안내 문구 전체 ③ 거부 ④ 동의하고 설정 열기
 # ⑤ 설정에서 접근성 켜기 ⑥ 앱으로 돌아와 활성 상태·리모콘 키 입력까지 녹화하고
 # artifacts/disclosure.mp4 로 남깁니다. 단계별 화면은 artifacts/*.png 로 함께 남습니다.
+#
+# 러너에 KVM 이 없으면(소프트웨어 CPU 에뮬레이션만 가능) 자동으로 TCG 모드로 내려가
+# 부팅 대기 시간을 늘립니다. 흐름 자체는 scripts/record-disclosure.sh 에 있습니다.
 
 on:
   workflow_dispatch:
@@ -14,7 +17,7 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -31,14 +34,34 @@ jobs:
           ./gradlew --no-daemon :app:assembleDebug
           ls -l app/build/outputs/apk/debug/
 
+      - name: 에뮬레이터 가속 지원 확인
+        id: accel
+        run: |
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "hw=false" >> "$GITHUB_OUTPUT"
+            echo "tcg=" >> "$GITHUB_OUTPUT"
+            echo "boot=600" >> "$GITHUB_OUTPUT"
+            echo "KVM 사용 가능 — 하드웨어 가속으로 실행합니다."
+          else
+            echo "hw=true" >> "$GITHUB_OUTPUT"
+            echo "tcg=yes" >> "$GITHUB_OUTPUT"
+            echo "boot=2400" >> "$GITHUB_OUTPUT"
+            echo "KVM 없음 — 소프트웨어(TCG) 에뮬레이션으로 실행합니다. 부팅이 느립니다."
+          fi
+
       - name: 에뮬레이터에서 동의 흐름 녹화
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: ${{ steps.accel.outputs.tcg }}
         with:
-          api-level: 34
+          api-level: 30
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: Nexus 5X
+          cores: 4
           disable-animations: true
+          disable-linux-hw-accel: ${{ steps.accel.outputs.hw }}
+          emulator-boot-timeout: ${{ steps.accel.outputs.boot }}
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none
           script: bash scripts/record-disclosure.sh
 
