@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="disclosure_title">Accessibility Service disclosure</string>
-    <string name="disclosure_body_1">Remote Switch uses the Accessibility Service only to tap buttons (such as Accept) in the designated delivery apps on your behalf.</string>
-    <string name="disclosure_body_2">To do this, it reads the button text shown on those apps screens and the app package name, entirely on your device. It does not store this data, send it to any server or third party, or capture or record the screen. It does not collect other on-screen content such as passwords or messages.</string>
+    <string name="disclosure_body_1">Remote Switch uses the Accessibility Service only to turn button presses from a paired Bluetooth remote or external switch into touch actions such as screen taps and swipes.</string>
+    <string name="disclosure_body_2">To do this, it reads the on-screen text a macro looks for and the package name of the current app, entirely on your device. It does not store this data, send it to any server or third party, or capture or record the screen. It does not collect other on-screen content such as passwords or messages.</string>
     <string name="disclosure_body_3">The service runs only after you turn it on in Settings and can be turned off at any time.</string>
     <string name="disclosure_accept">Agree and open settings</string>
     <string name="disclosure_decline">Decline</string>
