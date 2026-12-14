@@ -194,10 +194,18 @@ log "storage=$(adb shell df -h /data 2>/dev/null | tr -d '\r' | tail -1)"
 
 # 소프트웨어 에뮬레이션에서는 부팅 직후 패키지 관리자가 아직 준비되지 않을 수 있어,
 # 준비될 때까지 기다린 뒤 push + pm install 로 설치합니다 (진행·결과를 로그에 남깁니다).
-for _ in $(seq 1 30); do
-  if adb shell pm list packages >/dev/null 2>&1; then break; fi
-  sleep 4
+READY=0
+for _ in $(seq 1 40); do
+  if adb shell service check package 2>/dev/null | grep -q "found"; then
+    READY=$((READY + 1))
+    if [ "$READY" -ge 3 ]; then break; fi
+  else
+    READY=0
+  fi
+  sleep 5
 done
+log "package service ready=$READY (3회 연속 확인)"
+sleep 20
 
 adb push "$APK" /data/local/tmp/rider.apk 2>&1 | tail -2 >> "$SUMMARY"
 INSTALLED=0
@@ -209,6 +217,8 @@ for attempt in 1 2 3; do
 done
 if [ "$INSTALLED" != "1" ]; then
   adb shell pm list packages -3 2>&1 | tr -d '\r' | head -20 >> "$SUMMARY"
+  adb logcat -d -b crash -t 80 2>&1 | tr -d '\r' | tail -30 >> "$SUMMARY"
+  adb logcat -d -t 120 2>&1 | tr -d '\r' | grep -i "watchdog\|system_server\|lowmemory\|fatal" | tail -20 >> "$SUMMARY"
   mark_fail "install failed"
   exit 1
 fi
@@ -238,9 +248,18 @@ fi
 shot 01-app-home
 
 # ---------------------------------------------------------------- 1. 녹화 시작
-adb shell rm -f /sdcard/disclosure.mp4 >/dev/null 2>&1
-adb shell screenrecord --time-limit 180 --bit-rate 4000000 --size 720x1280 /sdcard/disclosure.mp4 &
-REC_PID=$!
+# screenrecord 한 번은 최대 180초입니다. 느린 에뮬레이터에서는 흐름이 더 길어질 수 있으므로
+# 180초 조각을 끊임없이 이어 녹화한 뒤 한 파일로 합칩니다.
+adb shell rm -f /sdcard/seg_*.mp4 >/dev/null 2>&1
+REC_STOP=/tmp/rec_stop; rm -f "$REC_STOP"
+(
+  while [ ! -f "$REC_STOP" ]; do
+    SEG="/sdcard/seg_$(date +%s%N).mp4"
+    adb shell screenrecord --time-limit 180 --bit-rate 4000000 --size 720x1280 "$SEG" >/dev/null 2>&1
+    sleep 0.3
+  done
+) &
+REC_LOOP_PID=$!
 sleep 4
 
 # ---------------------------------------------------------------- 2. '켜기' → 동의 안내 전체 문구
@@ -349,10 +368,31 @@ sleep 3
 shot 12-key-received
 
 # ---------------------------------------------------------------- 9. 녹화 종료·회수
+touch "$REC_STOP"
 adb shell 'pidof screenrecord >/dev/null 2>&1 && kill -2 $(pidof screenrecord)' >/dev/null 2>&1 || true
-wait $REC_PID 2>/dev/null || true
+wait $REC_LOOP_PID 2>/dev/null || true
 sleep 3
-adb pull /sdcard/disclosure.mp4 "$ART/disclosure.mp4" >/dev/null 2>&1 || true
+
+mkdir -p "$ART/seg"
+SEGMENTS=$(adb shell 'ls /sdcard/seg_*.mp4 2>/dev/null' | tr -d '\r' | sort)
+log "segments: $(echo "$SEGMENTS" | tr '\n' ' ')"
+for s in $SEGMENTS; do
+  adb pull "$s" "$ART/seg/" >/dev/null 2>&1 || true
+done
+
+if [ -n "$SEGMENTS" ]; then
+  : > "$ART/seg/list.txt"
+  for f in $(ls "$ART/seg" | grep '\.mp4$' | sort); do
+    echo "file '$ART/seg/$f'" >> "$ART/seg/list.txt"
+  done
+  if ffmpeg -y -v error -f concat -safe 0 -i "$ART/seg/list.txt" -c copy "$ART/disclosure.mp4" >/dev/null 2>&1 && [ -s "$ART/disclosure.mp4" ]; then
+    log "video (concat): $ART/disclosure.mp4 ($(stat -c%s "$ART/disclosure.mp4") bytes)"
+  else
+    log "concat 실패 — 첫 조각을 그대로 씱니다"
+    cp "$ART/seg/$(ls "$ART/seg" | grep '\.mp4$' | sort | head -n1)" "$ART/disclosure.mp4" 2>/dev/null || true
+  fi
+fi
+
 if [ -s "$ART/disclosure.mp4" ]; then
   log "video: $ART/disclosure.mp4 ($(stat -c%s "$ART/disclosure.mp4") bytes)"
 else
