@@ -47,13 +47,13 @@
         android:theme="@style/Theme.RiderRemote">
 
         <!--
-          1.1.0: AdMob 앱 ID. Google 이 공개한 테스트 앱 ID 를 기본값으로 두었습니다.
-          출시용 앱 ID 는 AdMob 콘솔에서 이 앱을 등록한 뒤 이 값을 바꿉니다.
+          1.1.10: AdMob 앱 ID — AdMob 콘솔에 등록한 이 앱의 실제 앱 ID 입니다.
+          (1.1.0~1.1.9 는 Google 공개 테스트 앱 ID 였습니다)
           (이 meta-data 가 없으면 Google Mobile Ads SDK 가 초기화되지 않습니다)
         -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-1638720085697677~1875751960" />
 
         <activity
             android:name=".MainActivity"

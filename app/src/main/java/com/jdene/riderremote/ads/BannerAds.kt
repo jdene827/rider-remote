@@ -15,6 +15,7 @@ import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
+import com.jdene.riderremote.BuildConfig
 
 /**
  * 1.1.0: 홈 화면 맨 아래 배너 광고.
@@ -25,16 +26,20 @@ import com.google.android.gms.ads.LoadAdError
  */
 object AdUnits {
 
-    /** Google 이 공개한 테스트 배너 단위 ID — 개발·검증용으로 항상 테스트 광고가 나옵니다. */
+    /** Google 이 공개한 테스트 배너 단위 ID — 디버그 빌드에서 항상 테스트 광고가 나옵니다. */
     const val TEST_BANNER = "ca-app-pub-3940256099942544/6300978111"
 
+    /** 1.1.10: AdMob 콘솔에서 만든 실제 배너 단위 — `리모콘_하단배너`. */
+    const val PRODUCTION_BANNER = "ca-app-pub-1638720085697677/9984682989"
+
     /**
-     * 지금 쓰는 배너 단위 ID.
+     * 지금 빌드에서 쓸 배너 단위 ID.
      *
-     * 출시용 실제 광고 단위는 AdMob 콘솔에서 앱 등록 후 새로 만들어야 합니다. 그전까지는
-     * 테스트 단위를 그대로 씁니다(테스트 광고는 수익이 없고, 정책 위반도 아닙니다).
+     * - 디버그 빌드(직접 설치해 쓰는 APK): 테스트 단위. 내 기기에서 실제 광고를 눌러
+     *   무효 트래픽이 되는 일을 막습니다.
+     * - 릴리즈 빌드(Play 스토어 배포용): 실제 단위.
      */
-    const val BANNER = TEST_BANNER
+    val BANNER: String = if (BuildConfig.DEBUG) TEST_BANNER else PRODUCTION_BANNER
 }
 
 /** 배너 광고 영역의 높이 (AdSize.BANNER = 320x50dp) */
@@ -67,7 +72,7 @@ fun HomeBannerAd(modifier: Modifier = Modifier) {
                         loaded = false
                     }
                 }
-                // 테스트 단위 ID 라 기기 지정 없이도 테스트 광고가 나옵니다.
+                // 디버그 빌드는 테스트 단위 ID 라 기기 지정 없이도 테스트 광고가 나옵니다.
                 loadAd(AdRequest.Builder().build())
             }
         },
