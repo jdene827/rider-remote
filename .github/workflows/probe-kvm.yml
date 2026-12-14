@@ -1,0 +1,26 @@
+name: Probe KVM
+
+# 임시 진단 워크플로: 각 러너 라벨에 /dev/kvm(하드웨어 가속)이 있는지만 확인합니다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04, ubuntu-22.04]
+    steps:
+      - name: KVM 확인
+        run: |
+          echo "runner: ${{ matrix.os }}"
+          uname -a
+          nproc
+          free -g | head -2
+          ls -l /dev/kvm || echo "NO /dev/kvm"
+          grep -cE 'vmx|svm' /proc/cpuinfo || true
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then echo "KVM: usable"; else echo "KVM: absent"; fi
