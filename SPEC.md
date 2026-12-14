@@ -12,7 +12,7 @@
     매크로 실행 흐름에서의 광고 호출, 광고 시청을 조건으로 한 기능 잠금/제한.
   - 광고 로딩 실패·네트워크 단절이어도 앱의 리모콘·매크로 기능과 화면 배치는 그대로 동작해야 합니다.
     (광고를 못 받으면 배너 영역 높이가 0이 되어 빈 자리도 남기지 않습니다)
-  - 테스트 단계에서는 Google 공개 테스트 광고 단위만 씁니다. 출시 전 실제 광고 단위로 바꾸는 것은 별도 작업입니다.
+  - 1.1.10부터 디버그 빌드는 Google 공개 테스트 배너 단위, 릴리즈 빌드는 AdMob 콘솔에서 만든 실제 배너 단위(`리모콘_하단배너`)를 씁니다.
 - **새 권한**: 광고를 위한 `android.permission.INTERNET` 과 `ACCESS_NETWORK_STATE` 만 추가로 허용합니다
   (1.1.0). 기존의 `SYSTEM_ALERT_WINDOW`, 접근성 서비스, `BLUETOOTH_CONNECT`, `VIBRATE` 에 더해 이 둘만 씁니다.
   이 외의 새 권한은 추가하지 않습니다. 위치·연락처·저장소 권한 금지. 백업 파일은 SAF(문서 선택기)로만 다룹니다.
@@ -189,12 +189,12 @@
 - 위치: `HomeScreen` 의 `Scaffold(bottomBar = …)` — 홈 화면 맨 아래 고정 영역. 스크롤되는 본문과
   분리된 독립 레이아웃이라 매크로 카드·버튼·조준점 좌표 계산에 영향을 주지 않습니다.
 - `AndroidView` 로 `AdView` 하나만 부릅니다. `AdSize.BANNER`(320x50dp), 단위 ID 는
-  `AdUnits.BANNER`(현재 Google 공개 테스트 배너 `ca-app-pub-3940256099942544/6300978111`).
+  `AdUnits.BANNER`(디버그 빌드 = Google 공개 테스트 배너 `ca-app-pub-3940256099942544/6300978111`, 릴리즈 빌드 = 실제 배너 `ca-app-pub-1638720085697677/9984682989`).
 - 광고를 받으면 50dp, `onAdFailedToLoad` 면 0dp 로 접혀 빈 자리가 남지 않습니다.
 - `onRelease` 에서 `adListener = null` 후 `destroy()`. 컴포지션을 벗어나면 다시 부르지 않습니다.
 - `RiderRemoteApp.onCreate` 에서 `MobileAds.initialize(this)` 를 `runCatching` 으로 감싸 부릅니다.
   광고 SDK 초기화 실패가 앱 시작을 막지 않습니다.
-- 매니페스트: `com.google.android.gms.ads.APPLICATION_ID` meta-data 필수(현재 테스트 앱 ID).
+- 매니페스트: `com.google.android.gms.ads.APPLICATION_ID` meta-data 필수(1.1.10부터 실제 앱 ID `ca-app-pub-1638720085697677~1875751960`).
 - 접근성 서비스(`RiderAccessibilityService`)·조준점 오버레이(`AimOverlayService`)·실행 시각화
   (`ExecutionVisual`) 코드에는 광고 관련 import/호출을 두지 않습니다.
 
