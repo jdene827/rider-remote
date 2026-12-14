@@ -5,8 +5,9 @@ name: Record Disclosure Video
 # ⑤ 설정에서 접근성 켜기 ⑥ 앱으로 돌아와 활성 상태·리모콘 키 입력까지 녹화하고
 # artifacts/disclosure.mp4 로 남깁니다. 단계별 화면은 artifacts/*.png 로 함께 남습니다.
 #
-# 러너에 KVM 이 없으면(소프트웨어 CPU 에뮬레이션만 가능) 자동으로 TCG 모드로 내려가
-# 부팅 대기 시간을 늘립니다. 흐름 자체는 scripts/record-disclosure.sh 에 있습니다.
+# 이 러너는 /dev/kvm 이 root:kvm 660 이라 runner 사용자에게 쓰기 권한이 없습니다.
+# 그대로 두면 액션이 '가속 없음'으로 판단해 소프트웨어(TCG) 에뮬레이션으로 돌다
+# system_server 가 죽습니다. 그래서 먼저 KVM 권한을 열고, 정말 없을 때만 TCG 로 내려갑니다.
 
 on:
   workflow_dispatch:
@@ -17,7 +18,7 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -34,18 +35,24 @@ jobs:
           ./gradlew --no-daemon :app:assembleDebug
           ls -l app/build/outputs/apk/debug/
 
-      - name: 에뮬레이터 가속 지원 확인
+      - name: 에뮬레이터 가속 준비
         id: accel
         run: |
+          ls -l /dev/kvm || echo "/dev/kvm 없음"
+          sudo chmod 666 /dev/kvm 2>/dev/null || true
+          ls -l /dev/kvm || true
+          BASE="-no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none"
           if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
             echo "hw=false" >> "$GITHUB_OUTPUT"
             echo "tcg=" >> "$GITHUB_OUTPUT"
-            echo "boot=600" >> "$GITHUB_OUTPUT"
+            echo "boot=900" >> "$GITHUB_OUTPUT"
+            echo "opts=$BASE" >> "$GITHUB_OUTPUT"
             echo "KVM 사용 가능 — 하드웨어 가속으로 실행합니다."
           else
             echo "hw=true" >> "$GITHUB_OUTPUT"
             echo "tcg=yes" >> "$GITHUB_OUTPUT"
             echo "boot=2400" >> "$GITHUB_OUTPUT"
+            echo "opts=$BASE -prop ro.hw_timeout_multiplier=10" >> "$GITHUB_OUTPUT"
             echo "KVM 없음 — 소프트웨어(TCG) 에뮬레이션으로 실행합니다. 부팅이 느립니다."
           fi
 
@@ -57,13 +64,13 @@ jobs:
           api-level: 30
           target: google_apis
           arch: x86_64
-          profile: Nexus 5X
+          profile: pixel_6
           cores: 4
           ram-size: 4096
           disable-animations: true
           disable-linux-hw-accel: ${{ steps.accel.outputs.hw }}
           emulator-boot-timeout: ${{ steps.accel.outputs.boot }}
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -camera-front none -prop ro.hw_timeout_multiplier=10
+          emulator-options: ${{ steps.accel.outputs.opts }}
           script: bash scripts/record-disclosure.sh
 
       - name: 녹화 영상·스크린샷 업로드
