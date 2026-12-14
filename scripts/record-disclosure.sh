@@ -367,11 +367,24 @@ scroll_down
 scroll_down
 sleep 1
 shot 11-app-diagnostics
-adb shell input keyevent 85 >/dev/null 2>&1   # MEDIA_PLAY_PAUSE (실제 리모콘 버튼)
-sleep 3
-adb shell input keyevent 87 >/dev/null 2>&1   # MEDIA_NEXT
+# 리모콘 버튼과 같은 하드웨어 키를 에뮬레이터 콘솔로 커널 레벨에 주입합니다.
+# (adb shell input keyevent 는 미디어 세션 등에 먼저 소비되어 접근성 onKeyEvent 까지 오지 않을 수 있습니다)
+adb emu event send EV_KEY:KEY_PLAYPAUSE:1 >/dev/null 2>&1 || true
+sleep 1
+adb emu event send EV_KEY:KEY_PLAYPAUSE:0 >/dev/null 2>&1 || true
 sleep 3
 shot 12-key-received
+adb emu event send EV_KEY:KEY_MEDIA_NEXT:1 >/dev/null 2>&1 || true
+sleep 1
+adb emu event send EV_KEY:KEY_MEDIA_NEXT:0 >/dev/null 2>&1 || true
+sleep 3
+shot 13-key-received-2
+adb shell input keyevent 87 >/dev/null 2>&1   # MEDIA_NEXT
+sleep 2
+adb shell input keyevent 85 >/dev/null 2>&1   # MEDIA_PLAY_PAUSE
+sleep 3
+shot 14-key-received-3
+ui list 2>/dev/null | grep -i -A1 "recent key\|key received\|device" | head -12 >> "$SUMMARY" || true
 
 # ---------------------------------------------------------------- 9. 녹화 종료·회수
 touch "$REC_STOP"
