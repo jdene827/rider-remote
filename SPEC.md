@@ -21,7 +21,7 @@
 - **외부 라이브러리**: `gradle/libs.versions.toml` 의 현재 항목(Compose BOM, core-ktx, activity-compose,
   lifecycle-runtime-ktx)과 광고 SDK `com.google.android.gms:play-services-ads` 만 사용합니다(1.1.0).
   DataStore·Room·Hilt·Retrofit·WorkManager·OkHttp 등 다른 라이브러리는 금지합니다.
-  - 1.2.0 예외(제이든 님 승인): Firebase `firebase-analytics`·`firebase-crashlytics`(BoM 35.3.0)와
+  - 1.2.0 예외(제이든 님 승인): Firebase `firebase-analytics`·`firebase-crashlytics`(BoM 34.0.0)와
     Gradle 플러그인 `com.google.gms.google-services`·`com.google.firebase.crashlytics` 만 추가로 허용합니다.
     크래시·최소 사용 이벤트 수집 목적이며, 이 외의 Firebase 제품(Firestore·Auth·FCM·Remote Config 등)은 금지합니다.
 - 손대는 범위: `app/src/**`, `app/build.gradle.kts`, `README.md`, `SPEC.md`.
