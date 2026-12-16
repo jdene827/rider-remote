@@ -28,6 +28,24 @@ import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.isUsableOnScreen
 import kotlin.math.roundToInt
 
+/**
+ * 화면 위에 반투명 조준점(원)을 표시하는 오버레이 서비스.
+ *
+ * 1.1.1 수정 — 조준점이 저장 좌표보다 상태바 높이만큼 아래에서 열리던 문제
+ *  - 저장 좌표(`(x, y)`)는 `getLocationOnScreen`이 읽는 **화면 전체 절대 픽셀**입니다.
+ *  - 그런데 `TYPE_APPLICATION_OVERLAY` 창은 `FLAG_LAYOUT_IN_SCREEN` 없이 붙이면
+ *    창의 (0,0)이 화면 (0,0)이 아니라 **상태바 아래(앱 영역)** 라서, `params.y`에 저장 좌표를
+ *    그대로 넣으면 상태바 높이만큼 아래에 그려집니다(실기기: `403` → `532`, 차이 129px).
+ *  - 그래서 조준점 창도 `ExecutionVisual`(0.2.8)과 같은 방식으로 화면 전체 기준에 맞춥니다:
+ *    `FLAG_LAYOUT_IN_SCREEN` + `layoutInDisplayCutoutMode`로 창을 화면 위쪽 끝까지 펼치고,
+ *    창을 붙인 뒤 `getLocationOnScreen`으로 실제 화면 원점 차이를 재서 그 차이만큼 `params`를
+ *    한 번 더 옮깁니다. 두 장치가 모두 있어도 조준점 중심은 저장 좌표와 1px도 어긋나지 않고,
+ *    그 자리에서 다시 저장하면 같은 좌표가 그대로 남습니다.
+ *
+ * 1.2.0 추가 — 각 조준점 마커 옆에 `✓ 저장` 칩을 따로 띄웁니다.
+ *  - 마커 창의 크기·좌표 계산은 그대로 두고(위 1.1.1 보정 유지), 칩은 별도 창으로 붙여
+ *    드래그·원점 보정 때마다 마커 옆으로 따라 움직입니다. 누르는 동작은 위쪽 안내판 저장과 같습니다.
+ */
 class AimOverlayService : Service() {
 
     private lateinit var windowManager: WindowManager
@@ -42,6 +60,7 @@ class AimOverlayService : Service() {
     private var startMarker: MarkerView? = null
     private var endMarker: MarkerView? = null
 
+    /** 1.1.1: 편집 화면이 인텐트로 넘겨 준 씨앗 좌표 */
     private var seedStart: ScreenPoint? = null
     private var seedEnd: ScreenPoint? = null
 
@@ -64,6 +83,8 @@ class AimOverlayService : Service() {
         seedStart = intent?.readSeedPoint(EXTRA_SEED_START_X, EXTRA_SEED_START_Y)
         seedEnd = intent?.readSeedPoint(EXTRA_SEED_END_X, EXTRA_SEED_END_Y)
 
+        // 1.1.1: 조준점이 이미 떠 있는데 다시 부르면, 그 자리에 그대로 두지 않고
+        // 새로 넘어온(저장된) 좌표 자리로 옮겨 다시 그립니다.
         if (views.isNotEmpty()) clearViews()
         showOverlay()
         return START_NOT_STICKY
@@ -74,6 +95,7 @@ class AimOverlayService : Service() {
         super.onDestroy()
     }
 
+    /** 떠 있는 조준점·안내 창을 모두 걷어 냅니다. */
     private fun clearViews() {
         views.forEach { view ->
             runCatching { windowManager.removeView(view) }
@@ -90,6 +112,9 @@ class AimOverlayService : Service() {
         screenWidth = width
         screenHeight = height
 
+        // 1.1.1: 조준점은 "이번에 넘어온 씨앗(편집 중인 매크로에 저장된 좌표) → 마지막으로 찍어 둔 좌표
+        // → 마지막으로 저장한 매크로의 좌표" 순서로 실제 저장된 자리에 놓입니다.
+        // 쓸 수 있는 저장 좌표가 하나도 없을 때만 기본값을 씁니다.
         val lastSaved = store.lastSavedBinding()
         val savedStart = usablePoint(lastSaved?.start)
         val savedEnd = usablePoint(lastSaved?.end)
@@ -145,6 +170,8 @@ class AimOverlayService : Service() {
             gravity = Gravity.TOP or Gravity.START
             x = (initial.x - markerSize / 2f).toInt()
             y = (initial.y - markerSize / 2f).toInt()
+            // 1.1.1: 상태바·컷아웃 영역까지 창을 펼칩니다. 지정하지 않으면 창의 y 원점이
+            // 상태바 아래에서 시작해 저장 좌표가 그 높이만큼 어긋납니다.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -256,6 +283,10 @@ class AimOverlayService : Service() {
             offsetX = location[0] - params.x
             offsetY = location[1] - params.y
 
+            // 1.1.1: 창 원점이 화면 (0,0)과 다르면(상태바 인셋·컷아웃) 그 차이만큼 `params`를
+            // 되돌려, 조준점 중심이 넘겨받은 저장 좌표에 정확히 오게 합니다.
+            // (`FLAG_LAYOUT_IN_SCREEN` 이 먹는 기기에서는 차이가 0이라 아무 일도 하지 않습니다.)
+
             val wantX = (initial.x - markerSize / 2f).roundToInt()
             val wantY = (initial.y - markerSize / 2f).roundToInt()
             val correctedX = wantX - offsetX
@@ -283,6 +314,7 @@ class AimOverlayService : Service() {
 
     private fun clampChipY(y: Int, chipHeight: Int): Int = y.coerceIn(0, (screenHeight - chipHeight).toInt().coerceAtLeast(0))
 
+    /** 화면 안에 있는 실제 좌표만 씁니다. (0, 0) 이나 화면 밖 값은 "저장된 좌표 없음"으로 봅니다) */
     private fun usablePoint(point: ScreenPoint?): ScreenPoint? {
         if (point == null) return null
         if (!point.isUsableOnScreen(screenWidth, screenHeight)) return null
@@ -452,6 +484,7 @@ class AimOverlayService : Service() {
         const val ACTION_STOP = "com.jdene.riderremote.action.STOP_AIM"
         const val EXTRA_SLOT = "com.jdene.riderremote.extra.AIM_SLOT"
 
+        /** 1.1.1: 조준점을 미리 놓을 좌표(편집 중인 매크로에 저장된 값). 없으면 저장된 마지막 좌표를 씁니다. */
         const val EXTRA_SEED_START_X = "com.jdene.riderremote.extra.SEED_START_X"
         const val EXTRA_SEED_START_Y = "com.jdene.riderremote.extra.SEED_START_Y"
         const val EXTRA_SEED_END_X = "com.jdene.riderremote.extra.SEED_END_X"
@@ -462,6 +495,9 @@ class AimOverlayService : Service() {
     }
 }
 
+/**
+ * 1.1.1: 조준점을 미리 놓을 씨앗 좌표를 인텐트에서 읽습니다. 없으면 null.
+ */
 private fun Intent.readSeedPoint(xKey: String, yKey: String): ScreenPoint? {
     if (!hasExtra(xKey) || !hasExtra(yKey)) return null
     return ScreenPoint(getFloatExtra(xKey, 0f), getFloatExtra(yKey, 0f))

@@ -43,6 +43,14 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 
+/**
+ * 1.1.2: 매크로 그룹 관리 다이얼로그.
+ * 1.1.3: 그룹별 앱 지정(다중 선택)과 앱에 맞춰 자동 ON/OFF 스위치를 추가합니다.
+ * 1.2.0: 새 그룹 이름을 비워도 추가할 수 있습니다(빈 이름은 화면에서 `미지정`으로 보입니다).
+ *
+ * 그룹 목록(기본 그룹 포함)을 보여 주고, 새 그룹 추가·이름 변경·삭제·앱 지정·자동 ON/OFF를 처리합니다.
+ * 기본 그룹은 이름을 바꿀 수는 있지만 삭제할 수는 없습니다.
+ */
 @Composable
 fun MacroGroupDialog(
     groups: List<MacroGroup>,
@@ -55,7 +63,6 @@ fun MacroGroupDialog(
     onDismiss: () -> Unit
 ) {
     var newGroupName by remember { mutableStateOf("") }
-    var showAddEmptyError by remember { mutableStateOf(false) }
 
     var renamingGroup by remember { mutableStateOf<MacroGroup?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -222,12 +229,7 @@ fun MacroGroupDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedTextField(
                         value = newGroupName,
-                        onValueChange = {
-                            newGroupName = it
-                            if (showAddEmptyError && it.trim().isNotEmpty()) {
-                                showAddEmptyError = false
-                            }
-                        },
+                        onValueChange = { newGroupName = it },
                         placeholder = { Text(stringResource(R.string.group_add_hint)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -238,7 +240,6 @@ fun MacroGroupDialog(
                             val trimmed = newGroupName.trim()
                             onAddGroup(trimmed)
                             newGroupName = ""
-                            showAddEmptyError = false
                         }
                     ) {
                         Text(

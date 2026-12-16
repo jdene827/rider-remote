@@ -11,7 +11,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
- * 1.2.0: '바로(Baro)' 벤토 다크 / 라이트 톤 팔레트.
+ * 1.2.0 디자인: `바로(Baro)` 앱과 같은 벤토 그리드 다크 톤.
+ *  - 다크: 배경 #090D16, 카드 #131B2E, 올라온 면 #1E293B, 테두리 #334155,
+ *    포인트 시안 #00F0FF · 블루 #0A84FF · 스카이 #38BDF8, 본문 흰색 / 보조 #94A3B8
+ *  - 라이트: 같은 색 계열을 밝게 올려 낮에도 같은 인상이 나게 했습니다.
+ *  - `RiderPalette` 의 프로퍼티 이름(`Mint`·`Cyan` 등)은 다른 화면이 참조하므로 그대로 둡니다.
  */
 object RiderPalette {
     val Mint = Color(0xFF00F0FF)
@@ -39,7 +43,7 @@ private val DarkColors = darkColorScheme(
     onPrimary = Color(0xFF04121A),
     primaryContainer = Color(0xFF0B2A33),
     onPrimaryContainer = RiderPalette.MintSoft,
-    secondary = RiderPalette.Cyan,
+    secondary = Color(0xFF0A84FF),
     onSecondary = Color(0xFF04202D),
     secondaryContainer = Color(0xFF0E2544),
     onSecondaryContainer = Color(0xFFBAE6FD),
