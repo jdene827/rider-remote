@@ -212,8 +212,9 @@
 
 ## 10. 홈 화면 배너 광고 (1.1.0, `ads/BannerAds.kt`)
 
-- 위치(1.2.0): `MainActivity` 의 탭 바(`NavigationBar`) 아래, 앱 맨 아래 한 곳. 보드·설정 두 탭 모두에서 보입니다.
-  (`HomeScreen` 의 `Scaffold(bottomBar)` 에는 더 이상 배너를 넣지 않습니다 — 배너는 앱 전체에서 하나입니다.)
+- 위치(1.2.0): `MainActivity` 의 탭 바(`NavigationBar`) **바로 위**, 앱 전체에서 한 곳. 보드·설정 두 탭 모두에서 보입니다.
+  (시스템 내비게이션 바에 가리지 않게 탭 바 아래가 아니라 위에 둡니다. `HomeScreen` 의 `Scaffold(bottomBar)` 에는
+  더 이상 배너를 넣지 않습니다 — 배너는 앱 전체에서 하나입니다.)
   스크롤되는 본문과 분리된 독립 레이아웃이라 매크로 카드·버튼·조준점 좌표 계산에 영향을 주지 않습니다.
 - `AndroidView` 로 `AdView` 하나만 부릅니다. `AdSize.BANNER`(320x50dp), 단위 ID 는
   `AdUnits.BANNER`(디버그 빌드 = Google 공개 테스트 배너 `ca-app-pub-3940256099942544/6300978111`, 릴리즈 빌드 = 실제 배너 `ca-app-pub-1638720085697677/9984682989`).

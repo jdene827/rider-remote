@@ -226,6 +226,10 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        // 1.2.0: 광고 배너는 앱 전체에서 한 개, 보드·설정 두 탭 모두에서 보이는 자리(탭 바 바로 위)에 놓습니다.
+                        // 시스템 내비게이션 바에 가리지 않도록 탭 바 아래가 아니라 위에 둡니다.
+                        HomeBannerAd()
+
                         NavigationBar {
                             NavigationBarItem(
                                 selected = (currentTab == "board"),
@@ -240,9 +244,6 @@ class MainActivity : ComponentActivity() {
                                 label = { Text(stringResource(R.string.tab_settings)) }
                             )
                         }
-
-                        // 1.2.0: 광고 배너는 탭 바 아래 앱 맨 아래 한 곳에만 놓습니다.
-                        HomeBannerAd()
                     }
 
                     if (showRemoteDeviceDialog.value) {
