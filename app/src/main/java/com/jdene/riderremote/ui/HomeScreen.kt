@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
-import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.GroupStateBus
@@ -152,12 +151,9 @@ fun HomeScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            // 1.1.0: 홈 화면 맨 아래 배너 광고.
-            // 스크롤되는 본문과 분리된 독립 영역이라 매크로 카드·버튼 배치와 조준점 좌표에 영향을 주지 않고,
-            // 광고를 못 받으면 높이가 0이 되어 빈 자리도 남기지 않습니다.
-            HomeBannerAd()
-        },
+        // 1.2.0: 광고 배너는 MainActivity 의 탭 바 아래(앱 맨 아래) 한 곳으로 옮겼습니다.
+        // 이 화면(설정 탭)에서는 그리지 않아 배너가 두 번 불리지 않습니다.
+        bottomBar = {},
         topBar = {
             TopAppBar(
                 title = {

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board_title">Remote Board</string>
+    <string name="board_key_register">Key Register</string>
+    <string name="board_group_all">All</string>
+    <string name="board_add_tile">Add Macro</string>
+    <string name="board_empty_title">Board is empty. Press + to add a macro tile.</string>
+    <string name="board_hint">Long press tiles to reorder, tap to edit.</string>
+    <string name="board_menu_edit">Edit</string>
+    <string name="board_menu_duplicate">Duplicate</string>
+    <string name="board_menu_test">Test</string>
+    <string name="board_menu_delete">Delete</string>
+    <string name="board_off_badge">OFF</string>
+    <string name="board_move_earlier">Move Earlier</string>
+    <string name="board_move_later">Move Later</string>
+    <string name="board_group_off_warning">This group is turned OFF. Macros in this group will not run.</string>
+
+    <!-- Key Register Dialog -->
+    <string name="key_register_title">Registered Remote Keys</string>
+    <string name="key_register_desc">Register remote keys once and reuse them across macros.</string>
+    <string name="key_register_start_learn">Press Remote Button to Learn</string>
+    <string name="key_register_learning">Listening for Remote Key...</string>
+    <string name="key_register_learning_hint">Press any button on your remote device now.</string>
+    <string name="key_register_presets">Add 5 Preset Keys</string>
+    <string name="key_register_empty">No registered keys yet. Press above to learn one.</string>
+    <string name="key_register_unknown_device">Unknown Device</string>
+    <string name="key_register_badge_external">External</string>
+    <string name="key_register_badge_virtual">Virtual</string>
+    <string name="key_register_rename_title">Rename Key Label</string>
+    <string name="key_register_rename_hint">Enter custom label</string>
+</resources>

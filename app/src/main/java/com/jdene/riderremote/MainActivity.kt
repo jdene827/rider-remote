@@ -10,14 +10,29 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
@@ -82,6 +97,7 @@ class MainActivity : ComponentActivity() {
     private val showKeyFilterDialog = mutableStateOf(false)
     private val showVisualStyleDialog = mutableStateOf(false)
     private val showGroupManagerDialog = mutableStateOf(false)
+    private val showKeyRegisterDialog = mutableStateOf(false)
     /** 1.1.8: 접근성 설정을 열기 전에 보여 주는 명시적 동의 화면 */
     private val showAccessibilityDisclosure = mutableStateOf(false)
 
@@ -105,75 +121,130 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val lastKey by KeyDiagnostics.last.collectAsState()
+            var currentTab by rememberSaveable { mutableStateOf("board") }
+
             RiderTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    HomeScreen(
-                        accessibilityEnabled = accessibilityEnabled.value,
-                        overlayAllowed = overlayAllowed.value,
-                        batteryOptimizationExempt = batteryOptimizationExempt.value,
-                        remoteEnabled = remoteEnabled.value,
-                        showExecutionVisual = showExecutionVisual.value,
-                        visualStyle = visualStyle.value,
-                        remoteDeviceName = remoteDeviceName.value,
-                        keyFilterMode = keyFilterMode.value,
-                        lastKey = lastKey,
-                        bindings = bindings.value,
-                        groups = groups.value,
-                        collapsedGroupIds = collapsedGroupIds.value,
-                        draftStart = draftStart.value,
-                        draftEnd = draftEnd.value,
-                        lastBackupAtMillis = lastBackupAtMillis.value,
-                        onOpenAccessibility = ::openAccessibilitySettings,
-                        onOpenOverlayPermission = ::openOverlaySettings,
-                        onOpenBatterySettings = ::openBatterySettings,
-                        onShowAim = { startAimOverlay(AimSlot.BOTH) },
-                        onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
-                        onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
-                        onClearLastKey = { KeyDiagnostics.clear() },
-                        onAddNewMacro = {
-                            AimBus.consume()
-                            consumedAimSeq = store.aimSeq
-                            store.appliedAimSeq = store.aimSeq
-                            editingMacro.value = null
-                            showAddEditDialog.value = true
-                        },
-                        onQuickAdd = {},
-                        onEditMacro = { binding ->
-                            AimBus.consume()
-                            consumedAimSeq = store.aimSeq
-                            store.appliedAimSeq = store.aimSeq
-                            editingMacro.value = binding
-                            showAddEditDialog.value = true
-                        },
-                        onDuplicate = ::duplicateMacro,
-                        onTestMacro = ::testMacro,
-                        onDelete = ::deleteMacro,
-                        onToggleRemote = { enabled ->
-                            remoteEnabled.value = enabled
-                            store.enabled = enabled
-                        },
-                        onToggleExecutionVisual = { enabled ->
-                            showExecutionVisual.value = enabled
-                            store.showExecutionVisual = enabled
-                        },
-                        onOpenVisualStyle = { showVisualStyleDialog.value = true },
-                        onToggleGroup = { id, enabled ->
-                            store.setGroupEnabled(id, enabled)
-                            refreshState()
-                        },
-                        onToggleGroupCollapsed = { id ->
-                            val next = id !in collapsedGroupIds.value
-                            store.setGroupCollapsed(id, next)
-                            collapsedGroupIds.value = store.collapsedGroupIds()
-                        },
-                        onOpenGroupManager = { showGroupManagerDialog.value = true },
-                        onExportBackup = ::startExportBackup,
-                        onImportBackup = ::startImportBackup,
-                        onMoveMacro = ::handleMoveMacro
-                    )
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                        ) {
+                            if (currentTab == "board") {
+                                BoardScreen(
+                                    bindings = bindings.value,
+                                    groups = groups.value,
+                                    onAddNewMacro = {
+                                        AimBus.consume()
+                                        consumedAimSeq = store.aimSeq
+                                        store.appliedAimSeq = store.aimSeq
+                                        editingMacro.value = null
+                                        showAddEditDialog.value = true
+                                    },
+                                    onOpenKeyRegister = { showKeyRegisterDialog.value = true },
+                                    onEditMacro = { binding ->
+                                        AimBus.consume()
+                                        consumedAimSeq = store.aimSeq
+                                        store.appliedAimSeq = store.aimSeq
+                                        editingMacro.value = binding
+                                        showAddEditDialog.value = true
+                                    },
+                                    onDuplicate = ::duplicateMacro,
+                                    onTestMacro = ::testMacro,
+                                    onDelete = ::deleteMacro,
+                                    onMoveMacro = ::handleMoveMacro
+                                )
+                            } else {
+                                HomeScreen(
+                                    accessibilityEnabled = accessibilityEnabled.value,
+                                    overlayAllowed = overlayAllowed.value,
+                                    batteryOptimizationExempt = batteryOptimizationExempt.value,
+                                    remoteEnabled = remoteEnabled.value,
+                                    showExecutionVisual = showExecutionVisual.value,
+                                    visualStyle = visualStyle.value,
+                                    remoteDeviceName = remoteDeviceName.value,
+                                    keyFilterMode = keyFilterMode.value,
+                                    lastKey = lastKey,
+                                    bindings = bindings.value,
+                                    groups = groups.value,
+                                    collapsedGroupIds = collapsedGroupIds.value,
+                                    draftStart = draftStart.value,
+                                    draftEnd = draftEnd.value,
+                                    lastBackupAtMillis = lastBackupAtMillis.value,
+                                    onOpenAccessibility = ::openAccessibilitySettings,
+                                    onOpenOverlayPermission = ::openOverlaySettings,
+                                    onOpenBatterySettings = ::openBatterySettings,
+                                    onShowAim = { startAimOverlay(AimSlot.BOTH) },
+                                    onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
+                                    onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
+                                    onClearLastKey = { KeyDiagnostics.clear() },
+                                    onAddNewMacro = {
+                                        AimBus.consume()
+                                        consumedAimSeq = store.aimSeq
+                                        store.appliedAimSeq = store.aimSeq
+                                        editingMacro.value = null
+                                        showAddEditDialog.value = true
+                                    },
+                                    onQuickAdd = {},
+                                    onEditMacro = { binding ->
+                                        AimBus.consume()
+                                        consumedAimSeq = store.aimSeq
+                                        store.appliedAimSeq = store.aimSeq
+                                        editingMacro.value = binding
+                                        showAddEditDialog.value = true
+                                    },
+                                    onDuplicate = ::duplicateMacro,
+                                    onTestMacro = ::testMacro,
+                                    onDelete = ::deleteMacro,
+                                    onToggleRemote = { enabled ->
+                                        remoteEnabled.value = enabled
+                                        store.enabled = enabled
+                                    },
+                                    onToggleExecutionVisual = { enabled ->
+                                        showExecutionVisual.value = enabled
+                                        store.showExecutionVisual = enabled
+                                    },
+                                    onOpenVisualStyle = { showVisualStyleDialog.value = true },
+                                    onToggleGroup = { id, enabled ->
+                                        store.setGroupEnabled(id, enabled)
+                                        refreshState()
+                                    },
+                                    onToggleGroupCollapsed = { id ->
+                                        val next = id !in collapsedGroupIds.value
+                                        store.setGroupCollapsed(id, next)
+                                        collapsedGroupIds.value = store.collapsedGroupIds()
+                                    },
+                                    onOpenGroupManager = { showGroupManagerDialog.value = true },
+                                    onExportBackup = ::startExportBackup,
+                                    onImportBackup = ::startImportBackup,
+                                    onMoveMacro = ::handleMoveMacro
+                                )
+                            }
+                        }
+
+                        // 1.2.0: 광고 배너는 앱 전체에서 한 개, 보드·설정 두 탭 모두에서 보이는 자리(탭 바 바로 위)에 놓습니다.
+                        // 시스템 내비게이션 바에 가리지 않도록 탭 바 아래가 아니라 위에 둡니다.
+                        HomeBannerAd()
+
+                        NavigationBar {
+                            NavigationBarItem(
+                                selected = (currentTab == "board"),
+                                onClick = { currentTab = "board" },
+                                icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                                label = { Text(stringResource(R.string.tab_board)) }
+                            )
+                            NavigationBarItem(
+                                selected = (currentTab == "settings"),
+                                onClick = { currentTab = "settings" },
+                                icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                label = { Text(stringResource(R.string.tab_settings)) }
+                            )
+                        }
+                    }
 
                     if (showRemoteDeviceDialog.value) {
                         RemoteDeviceDialog(
@@ -199,6 +270,16 @@ class MainActivity : ComponentActivity() {
                             onTest = ::testVisualStyle,
                             onOpenOverlay = ::openOverlaySettings,
                             onDismiss = { showVisualStyleDialog.value = false }
+                        )
+                    }
+
+                    if (showKeyRegisterDialog.value) {
+                        KeyRegisterDialog(
+                            store = store,
+                            onDismiss = {
+                                showKeyRegisterDialog.value = false
+                                refreshState()
+                            }
                         )
                     }
 

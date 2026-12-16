@@ -22,6 +22,10 @@
     <string name="common_clear">지우기</string>
     <string name="common_all_apps">모든 앱</string>
 
+    <!-- Navigation Tabs (1.2.0) -->
+    <string name="tab_board">보드</string>
+    <string name="tab_settings">설정</string>
+
     <!-- Home -->
     <string name="home_title">블루투스 리모콘 스위치</string>
     <string name="home_status_accessibility">접근성</string>

@@ -143,13 +143,33 @@
   저장 좌표와 일치하며, 그 자리에서 다시 저장하면 같은 좌표가 그대로 남습니다.
   안내 칩·저장 버튼 창은 좌표와 무관하므로 상태바 아래에 그대로 둡니다.
 
-## 5. 홈 화면 (`MainActivity.kt`, `ui/HomeScreen.kt`)
+## 5. 화면 구조 · 설정 탭 (`MainActivity.kt`, `ui/HomeScreen.kt`)
 
-- 접근성/오버레이 권한 상태, 리모콘 매크로 스위치, 리모콘 키 인식 범위, 최근 키 입력 진단, 조준점 띄우기, 마지막 좌표 표시, 그룹별 매크로 목록(접기/펼치기·그룹 ON/OFF·그룹 관리).
+- 1.2.0: 하단 탭 두 개 — `보드`(기본, `ui/BoardScreen.kt`) / `설정`(`HomeScreen`). `MainActivity` 가
+  `Column { Box(weight 1f) { 보드 또는 설정 }, NavigationBar { 보드 / 설정 }, HomeBannerAd() }` 로 놓고
+  선택 탭은 `rememberSaveable` 로 기억합니다. 다이얼로그들은 탭 위에 뜨고 콜백은 그대로입니다.
+- 설정 탭(`HomeScreen`): 접근성/오버레이 권한 상태, 리모콘 매크로 스위치, 리모콘 키 인식 범위, 최근 키 입력 진단, 조준점 띄우기, 마지막 좌표 표시, 그룹별 매크로 목록(접기/펼치기·그룹 ON/OFF·그룹 관리).
 - **필수 안내(1.1.1)**: 상태 칩 바로 아래에 `home_required_remote_title`·`home_required_remote_message`·
   `home_required_remote_hint` 로 된 카드형 배너를 둡니다(한/영). 이 앱은 외부 블루투스 리모콘/스위치가
   있어야 동작한다는 사실을 첫 화면에서 알리는 것이 목적이라, 닫기 버튼이나 조건부 숨김을 두지 않습니다.
   동작을 가로막지 않도록 누를 수 없는 안내 전용입니다.
+
+## 5-1. 커스텀 리모콘 보드 (1.2.0, `ui/BoardScreen.kt`)
+
+- 상단: `리모콘 보드` 제목 + `키 등록` 버튼(`ui/KeyRegisterDialog.kt`), 그 아래 그룹 선택 칩 줄(`LazyRow`,
+  기본 그룹 `미지정` 포함). 선택 그룹은 `rememberSaveable` 로 기억하고, 삭제된 그룹이면 기본 그룹으로 돌아갑니다.
+- 본문: `LazyVerticalGrid(3열)`, 타일 높이 100dp. 저장 순서 그대로 놓고, 마지막에 `+` 타일(새 매크로).
+  - 타일 내용: 대상 앱 색 점(`RiderPalette.accentFor`), 리모콘 키 이름(`triggerLabel`), 동작 이름
+    (`presetLabel` 우선, 없으면 `actionLabel`), 누름 방식 배지(`pressLabel`, `SINGLE` 이 아닐 때),
+    대상 앱 요약(`targetSummaryText`), 꺼진 매크로·그룹은 알파 0.4 + `꺼짐` 배지(`board_off_badge`).
+  - 탭 = 편집, 길게 누르기 = 메뉴(`편집`·`복사`·`테스트`·`앞으로 이동`·`뒤로 이동`·`삭제`).
+  - 순서 바꾸기: 길게 누른 뒤 끌면 `MacroStore` 의 기존 순서 이동 API(`onMoveMacro(groupId, from, to)`)로
+    저장합니다. 3열이므로 세로 한 칸 = 3칸 이동, 가로로 타일 폭의 절반 이상 끌면 ±1칸입니다.
+- **리모콘 키 등록(1.2.0)**: `data/RegisteredKey.kt`(`keyCode`·`label`·`deviceName`·`isExternal`·`registeredAt`,
+  `displayLabel`)를 `MacroStore` 의 `registered_keys`(JSON 배열)에 저장합니다. `registeredKeys()`·
+  `addRegisteredKey()`(같은 keyCode 면 갱신, 중복 없음)·`renameRegisteredKey()`·`removeRegisteredKey()`.
+  `KeyLearn` 으로 감지한 키를 등록하고, `기본 5키 추가` 로 `TriggerButton.presets` 를 한 번에 넣을 수 있습니다.
+  매크로 JSON·백업 형식은 바뀌지 않습니다.
 
 ## 6. 매크로 편집 화면 (`ui/MacroEditDialog.kt`)
 
@@ -192,8 +212,10 @@
 
 ## 10. 홈 화면 배너 광고 (1.1.0, `ads/BannerAds.kt`)
 
-- 위치: `HomeScreen` 의 `Scaffold(bottomBar = …)` — 홈 화면 맨 아래 고정 영역. 스크롤되는 본문과
-  분리된 독립 레이아웃이라 매크로 카드·버튼·조준점 좌표 계산에 영향을 주지 않습니다.
+- 위치(1.2.0): `MainActivity` 의 탭 바(`NavigationBar`) **바로 위**, 앱 전체에서 한 곳. 보드·설정 두 탭 모두에서 보입니다.
+  (시스템 내비게이션 바에 가리지 않게 탭 바 아래가 아니라 위에 둡니다. `HomeScreen` 의 `Scaffold(bottomBar)` 에는
+  더 이상 배너를 넣지 않습니다 — 배너는 앱 전체에서 하나입니다.)
+  스크롤되는 본문과 분리된 독립 레이아웃이라 매크로 카드·버튼·조준점 좌표 계산에 영향을 주지 않습니다.
 - `AndroidView` 로 `AdView` 하나만 부릅니다. `AdSize.BANNER`(320x50dp), 단위 ID 는
   `AdUnits.BANNER`(디버그 빌드 = Google 공개 테스트 배너 `ca-app-pub-3940256099942544/6300978111`, 릴리즈 빌드 = 실제 배너 `ca-app-pub-1638720085697677/9984682989`).
 - 광고를 받으면 50dp, `onAdFailedToLoad` 면 0dp 로 접혀 빈 자리가 남지 않습니다.

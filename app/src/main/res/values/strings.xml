@@ -22,6 +22,10 @@
     <string name="common_clear">Clear</string>
     <string name="common_all_apps">All Apps</string>
 
+    <!-- Navigation Tabs (1.2.0) -->
+    <string name="tab_board">Board</string>
+    <string name="tab_settings">Settings</string>
+
     <!-- Home -->
     <string name="home_title">Remote Switch</string>
     <string name="home_status_accessibility">Accessibility</string>
