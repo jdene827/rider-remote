@@ -2,6 +2,11 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
+
+    // 1.2.0: Firebase — google-services 가 app/google-services.json 을 읽어 리소스로 바꿉니다.
+    //        Crashlytics 플러그인은 릴리즈 매핑 업로드용입니다(minify 를 켜지 않으면 그냥 건너뜁니다).
+    id("com.google.gms.google-services") version "4.4.4"
+    id("com.google.firebase.crashlytics") version "3.0.2"
 }
 
 android {
@@ -122,4 +127,9 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+
+    // 1.2.0: Firebase Analytics · Crashlytics (BoM 35.3.0 → analytics 24.0.0, crashlytics 21.1.1)
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-crashlytics")
 }
