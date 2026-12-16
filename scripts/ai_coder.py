@@ -345,6 +345,8 @@ def call_openai_compatible(provider, model, text):
             "Authorization": "Bearer " + provider["key"],
             "HTTP-Referer": "https://github.com/" + os.environ.get("GITHUB_REPOSITORY", "jdene827"),
             "X-Title": "ai-coder",
+            # api.groq.com 은 Cloudflare가 기본 Python-urllib UA를 403(1010)으로 막으므로 앱 이름을 밝힙니다.
+            "User-Agent": "rider-remote-ai-coder/1.0",
         },
     )
     with urllib.request.urlopen(request, timeout=240) as response:
