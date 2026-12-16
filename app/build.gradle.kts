@@ -128,8 +128,10 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 
-    // 1.2.0: Firebase Analytics · Crashlytics (BoM 35.3.0 → analytics 24.0.0, crashlytics 21.1.1)
-    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    // 1.2.0: Firebase Analytics · Crashlytics (BoM 34.0.0 → analytics 23.0.0, crashlytics 20.0.0)
+    //        BoM 35.3.0 은 play-services-measurement 24.0.0(Kotlin 2.4.0 메타데이터)을 끌어와
+    //        Kotlin 2.0.21 컴파일러에서 :app:compileDebugKotlin 이 실패합니다(main CI 런 49694477419).
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-crashlytics")
 }
