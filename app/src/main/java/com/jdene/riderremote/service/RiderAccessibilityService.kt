@@ -15,6 +15,7 @@ import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RemoteKeyFilter
 import com.jdene.riderremote.data.TriggerButton
@@ -209,14 +210,7 @@ class RiderAccessibilityService : AccessibilityService() {
         return GestureRunner.run(this, binding)
     }
 
-    private fun isOwnAppForeground(): Boolean {
-        if (lastForegroundPackage == packageName) return true
-        return try {
-            rootInActiveWindow?.packageName?.toString() == packageName
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun isOwnAppForeground(): Boolean = OwnAppState.isForeground
 
     private fun foregroundPackage(): String? {
         val cached = lastForegroundPackage
