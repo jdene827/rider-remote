@@ -68,7 +68,7 @@ jobs:
         with:
           name: rider-debug-apk
           path: app/build/outputs/apk/debug/*.apk
-          retention-days: 14
+          retention-days: 3
 
       - name: 릴리즈 AAB 업로드
         if: always() && hashFiles('app/build/outputs/bundle/release/*.aab') != ''
@@ -76,4 +76,4 @@ jobs:
         with:
           name: rider-release-aab
           path: app/build/outputs/bundle/release/*.aab
-          retention-days: 14
+          retention-days: 3

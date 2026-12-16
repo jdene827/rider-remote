@@ -83,7 +83,7 @@ jobs:
             artifacts/*.png
             artifacts/summary.txt
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 3
 
       - name: 결과 요약
         if: always()
