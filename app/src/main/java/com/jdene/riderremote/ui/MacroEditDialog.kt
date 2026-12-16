@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
@@ -30,7 +33,9 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +43,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -66,10 +73,13 @@ import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
+import com.jdene.riderremote.data.RegisteredKey
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.isUsableOnScreen
+import com.jdene.riderremote.ui.edit.PointEditor
+import com.jdene.riderremote.ui.edit.SectionTitle
 import com.jdene.riderremote.ui.theme.RiderPalette
 import java.util.UUID
 import kotlin.math.abs
@@ -85,7 +95,11 @@ fun MacroEditDialog(
     groups: List<MacroGroup>,
     onPickAim: (start: ScreenPoint, end: ScreenPoint, slot: AimSlot) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (binding: MacroBinding, overwriteDuplicate: Boolean) -> Unit
+    onSave: (binding: MacroBinding, overwriteDuplicate: Boolean) -> Unit,
+    // 1.2.0: 한 번 등록해 둔 리모콘 키를 매크로마다 골라 씁니다.
+    registeredKeys: List<RegisteredKey> = emptyList(),
+    onRegisterKeys: () -> Unit = {},
+    onLearnKey: (LearnedKey) -> Unit = {}
 ) {
     val context = LocalContext.current
     val screenSize = remember { DisplayGeometry.sizeOf(context) }
@@ -329,6 +343,8 @@ fun MacroEditDialog(
             learnedResult = key
             isLearning = false
             KeyLearn.stop()
+            // 1.2.0: 감지한 키를 등록 목록에도 남겨 다음 매크로부터 칩으로 고를 수 있게 합니다.
+            onLearnKey(key)
         }
     }
 
@@ -430,27 +446,54 @@ fun MacroEditDialog(
     val presetDefaults = DeliveryPreset.fromName(presetName.takeIf { it.isNotBlank() })
         ?.defaultSwipePoints(screenWidth, screenHeight)
 
-    AlertDialog(
-        onDismissRequest = {
-            KeyLearn.stop()
-            onDismiss()
-        },
-        title = {
-            Text(
-                text = if (initialBinding == null) stringResource(R.string.macro_add_title) else stringResource(R.string.macro_edit_title),
-                fontWeight = FontWeight.Bold
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(20.dp),
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 520.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+    val dismissEditor: () -> Unit = {
+        KeyLearn.stop()
+        onDismiss()
+    }
+
+    // 1.2.0: 큰 화면 다이얼로그 — 본문만 스크롤되고 취소/저장 버튼은 항상 아래에 고정입니다.
+    Dialog(
+        onDismissRequest = dismissEditor,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.9f),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (initialBinding == null) stringResource(R.string.macro_add_title) else stringResource(R.string.macro_edit_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = dismissEditor) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 // 1. 동작 프리셋
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionTitle(stringResource(R.string.macro_section_presets))
@@ -491,20 +534,49 @@ fun MacroEditDialog(
                     }
                 }
 
-                // 2. 리모콘 키
+                // 2. 리모콘 키 — 한 번 등록해 둔 키가 먼저 보이고, 고르면 그 키로 저장됩니다.
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SectionTitle(stringResource(R.string.macro_section_button))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            SectionTitle(stringResource(R.string.macro_section_button))
+                        }
+                        TextButton(onClick = onRegisterKeys) {
+                            Text(
+                                text = stringResource(R.string.editor_key_register),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        buttonChoices.forEach { btn ->
+                        // 1) 등록된 키
+                        registeredKeys.forEach { regKey ->
                             FilterChip(
-                                selected = (buttonKeyCode == btn.keyCode),
-                                onClick = { buttonKeyCode = btn.keyCode },
-                                label = { Text(triggerLabel(btn)) }
+                                selected = (buttonKeyCode == regKey.keyCode),
+                                onClick = { buttonKeyCode = regKey.keyCode },
+                                label = { Text(regKey.displayLabel) }
                             )
                         }
+                        // 2) 아직 등록하지 않은 기본 프리셋
+                        buttonChoices
+                            .filter { btn -> registeredKeys.none { it.keyCode == btn.keyCode } }
+                            .forEach { btn ->
+                                FilterChip(
+                                    selected = (buttonKeyCode == btn.keyCode),
+                                    onClick = { buttonKeyCode = btn.keyCode },
+                                    label = { Text(triggerLabel(btn)) }
+                                )
+                            }
+                    }
+                    if (registeredKeys.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.editor_key_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     OutlinedButton(
@@ -576,7 +648,222 @@ fun MacroEditDialog(
                     }
                 }
 
-                // 4. 대상 앱
+                // 4. 동작 — 고른 동작의 세부만 바로 아래에 보입니다.
+                // 세부: 동작 종류 직접 선택
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SectionTitle(stringResource(R.string.macro_section_action))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        ActionType.entries.forEach { at ->
+                            FilterChip(
+                                selected = (actionType == at),
+                                onClick = {
+                                    if (actionType != at) presetName = ""
+                                    actionTypeName = at.name
+                                    if (at == ActionType.SWIPE) {
+                                        if (endX == startX && endY == startY) {
+                                            endY = clampY(startY - (screenHeight * 0.4f).roundToInt())
+                                        }
+                                        if (durationMs < 120f) durationMs = 320f
+                                    }
+                                },
+                                label = { Text(actionLabel(at)) }
+                            )
+                        }
+                    }
+                }
+
+                // 세부: 스와이프 시간
+                if (actionType == ActionType.SWIPE) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.macro_swipe_duration, durationMs.toInt()),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Slider(
+                            value = durationMs,
+                            onValueChange = { durationMs = it },
+                            valueRange = 120f..800f,
+                            steps = 16
+                        )
+                    }
+                }
+
+                // 세부: 찾는 글자
+                if (actionType == ActionType.AUTO_TEXT) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.macro_autotext_keywords),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        val keywordPresets = listOf(
+                            stringResource(R.string.macro_keyword_confirm),
+                            stringResource(R.string.macro_keyword_cancel),
+                            stringResource(R.string.macro_keyword_select),
+                            stringResource(R.string.macro_keyword_ok)
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            keywordPresets.forEach { preset ->
+                                val selected = parsedKeywords.any { it.equals(preset, ignoreCase = true) }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        val updated = if (selected) {
+                                            parsedKeywords.filterNot { it.equals(preset, ignoreCase = true) }
+                                        } else {
+                                            parsedKeywords + preset
+                                        }
+                                        keywordsText = updated.joinToString(", ")
+                                    },
+                                    label = { Text(preset) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = keywordsText,
+                            onValueChange = { keywordsText = it },
+                            placeholder = { Text(stringResource(R.string.macro_autotext_input)) },
+                            label = { Text(stringResource(R.string.macro_autotext_input)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (parsedKeywords.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.macro_autotext_empty_warning),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { fallbackToCoordinate = !fallbackToCoordinate },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(
+                                checked = fallbackToCoordinate,
+                                onCheckedChange = { fallbackToCoordinate = it }
+                            )
+                            Text(
+                                text = stringResource(R.string.macro_autotext_fallback),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.macro_autotext_icon_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // 세부: 앱 실행 대상 선택
+                if (actionType == ActionType.LAUNCH_APP) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.macro_launch_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.macro_launch_desc_sub),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            LaunchApps.quick.forEach { app ->
+                                val appLabel = when (app.packageName) {
+                                    "com.skt.tmap.ku" -> stringResource(R.string.app_quick_tmap)
+                                    "com.locnall.KimGiSa" -> stringResource(R.string.app_quick_kakao)
+                                    "com.nhn.android.nmap" -> stringResource(R.string.app_quick_naver)
+                                    else -> app.label
+                                }
+                                FilterChip(
+                                    selected = (launchPackage == app.packageName),
+                                    onClick = {
+                                        if (launchPackage == app.packageName) {
+                                            launchPackage = ""
+                                            launchLabel = ""
+                                        } else {
+                                            launchPackage = app.packageName
+                                            launchLabel = appLabel
+                                            launchError = false
+                                        }
+                                    },
+                                    label = { Text(appLabel) }
+                                )
+                            }
+                        }
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showLaunchAppPicker = true },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = launchLabel.ifBlank { stringResource(R.string.macro_launch_empty) },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = launchPackage.ifBlank { stringResource(R.string.macro_launch_empty_desc) },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                OutlinedButton(onClick = { showLaunchAppPicker = true }) {
+                                    Text(stringResource(R.string.macro_launch_picker_button))
+                                }
+                            }
+                        }
+                        if (launchError && launchPackage.isBlank()) {
+                            Text(
+                                text = stringResource(R.string.macro_launch_error),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+
+                // 세부: 뒤로가기 안내
+                if (actionType == ActionType.BACK) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = stringResource(R.string.macro_back_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = stringResource(R.string.macro_back_detail),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+
+                // 5. 대상 앱
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     SectionTitle(stringResource(R.string.macro_section_target))
                     Card(
@@ -614,7 +901,7 @@ fun MacroEditDialog(
                     }
                 }
 
-                // 5. 좌표 요약
+                // 6. 좌표
                 if (actionType != ActionType.LAUNCH_APP && actionType != ActionType.BACK) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         SectionTitle(if (actionType == ActionType.SWIPE) stringResource(R.string.macro_section_coords_swipe) else stringResource(R.string.macro_section_coords))
@@ -793,219 +1080,6 @@ fun MacroEditDialog(
                             }
                         }
 
-                        // 세부: 동작 종류 직접 선택
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SectionTitle(stringResource(R.string.macro_section_action))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                ActionType.entries.forEach { at ->
-                                    FilterChip(
-                                        selected = (actionType == at),
-                                        onClick = {
-                                            if (actionType != at) presetName = ""
-                                            actionTypeName = at.name
-                                            if (at == ActionType.SWIPE) {
-                                                if (endX == startX && endY == startY) {
-                                                    endY = clampY(startY - (screenHeight * 0.4f).roundToInt())
-                                                }
-                                                if (durationMs < 120f) durationMs = 320f
-                                            }
-                                        },
-                                        label = { Text(actionLabel(at)) }
-                                    )
-                                }
-                            }
-                        }
-
-                        // 세부: 스와이프 시간
-                        if (actionType == ActionType.SWIPE) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = stringResource(R.string.macro_swipe_duration, durationMs.toInt()),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Slider(
-                                    value = durationMs,
-                                    onValueChange = { durationMs = it },
-                                    valueRange = 120f..800f,
-                                    steps = 16
-                                )
-                            }
-                        }
-
-                        // 세부: 찾는 글자
-                        if (actionType == ActionType.AUTO_TEXT) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = stringResource(R.string.macro_autotext_keywords),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                val keywordPresets = listOf(
-                                    stringResource(R.string.macro_keyword_confirm),
-                                    stringResource(R.string.macro_keyword_cancel),
-                                    stringResource(R.string.macro_keyword_select),
-                                    stringResource(R.string.macro_keyword_ok)
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    keywordPresets.forEach { preset ->
-                                        val selected = parsedKeywords.any { it.equals(preset, ignoreCase = true) }
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = {
-                                                val updated = if (selected) {
-                                                    parsedKeywords.filterNot { it.equals(preset, ignoreCase = true) }
-                                                } else {
-                                                    parsedKeywords + preset
-                                                }
-                                                keywordsText = updated.joinToString(", ")
-                                            },
-                                            label = { Text(preset) }
-                                        )
-                                    }
-                                }
-                                OutlinedTextField(
-                                    value = keywordsText,
-                                    onValueChange = { keywordsText = it },
-                                    placeholder = { Text(stringResource(R.string.macro_autotext_input)) },
-                                    label = { Text(stringResource(R.string.macro_autotext_input)) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                if (parsedKeywords.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.macro_autotext_empty_warning),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { fallbackToCoordinate = !fallbackToCoordinate },
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = fallbackToCoordinate,
-                                        onCheckedChange = { fallbackToCoordinate = it }
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.macro_autotext_fallback),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.macro_autotext_icon_hint),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        // 세부: 앱 실행 대상 선택
-                        if (actionType == ActionType.LAUNCH_APP) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = stringResource(R.string.macro_launch_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = stringResource(R.string.macro_launch_desc_sub),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    LaunchApps.quick.forEach { app ->
-                                        val appLabel = when (app.packageName) {
-                                            "com.skt.tmap.ku" -> stringResource(R.string.app_quick_tmap)
-                                            "com.locnall.KimGiSa" -> stringResource(R.string.app_quick_kakao)
-                                            "com.nhn.android.nmap" -> stringResource(R.string.app_quick_naver)
-                                            else -> app.label
-                                        }
-                                        FilterChip(
-                                            selected = (launchPackage == app.packageName),
-                                            onClick = {
-                                                if (launchPackage == app.packageName) {
-                                                    launchPackage = ""
-                                                    launchLabel = ""
-                                                } else {
-                                                    launchPackage = app.packageName
-                                                    launchLabel = appLabel
-                                                    launchError = false
-                                                }
-                                            },
-                                            label = { Text(appLabel) }
-                                        )
-                                    }
-                                }
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showLaunchAppPicker = true },
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = launchLabel.ifBlank { stringResource(R.string.macro_launch_empty) },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            Text(
-                                                text = launchPackage.ifBlank { stringResource(R.string.macro_launch_empty_desc) },
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        OutlinedButton(onClick = { showLaunchAppPicker = true }) {
-                                            Text(stringResource(R.string.macro_launch_picker_button))
-                                        }
-                                    }
-                                }
-                                if (launchError && launchPackage.isBlank()) {
-                                    Text(
-                                        text = stringResource(R.string.macro_launch_error),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-
-                        // 세부: 뒤로가기 안내
-                        if (actionType == ActionType.BACK) {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = stringResource(R.string.macro_back_desc),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Text(
-                                    text = stringResource(R.string.macro_back_detail),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
                         // 세부: 좌표 숫자 직접 입력 및 초기화/불러오기
                         if (actionType != ActionType.LAUNCH_APP && actionType != ActionType.BACK) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1151,11 +1225,22 @@ fun MacroEditDialog(
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = save@{
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = dismissEditor,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                    Button(
+                        onClick = save@{
                     val isSwipe = actionType == ActionType.SWIPE
                     val isLaunch = actionType == ActionType.LAUNCH_APP
                     if (isLaunch && launchPackage.isBlank()) {
@@ -1228,111 +1313,12 @@ fun MacroEditDialog(
                         onSave(bindingToSave, false)
                     }
                 }
-            ) {
-                Text(stringResource(R.string.common_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    KeyLearn.stop()
-                    onDismiss()
+                    ) {
+                        Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.SemiBold)
+                    }
                 }
-            ) {
-                Text(stringResource(R.string.common_cancel))
             }
         }
-    )
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .size(width = 3.dp, height = 14.dp)
-                .background(RiderPalette.Mint, RoundedCornerShape(2.dp))
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 
-@Composable
-private fun PointEditor(
-    title: String,
-    x: Int,
-    y: Int,
-    onX: (Int) -> Unit,
-    onY: (Int) -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodySmall,
-            fontWeight = FontWeight.Medium
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CoordinateField(label = "X", value = x, onChange = onX, modifier = Modifier.weight(1f))
-            NudgeButton("−10") { onX(x - 10) }
-            NudgeButton("+10") { onX(x + 10) }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CoordinateField(label = "Y", value = y, onChange = onY, modifier = Modifier.weight(1f))
-            NudgeButton("−10") { onY(y - 10) }
-            NudgeButton("+10") { onY(y + 10) }
-        }
-    }
-}
-
-@Composable
-private fun CoordinateField(
-    label: String,
-    value: Int,
-    onChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var text by rememberSaveable { mutableStateOf(value.toString()) }
-
-    LaunchedEffect(value) {
-        if (text.trim().toIntOrNull() != value) {
-            text = value.toString()
-        }
-    }
-
-    OutlinedTextField(
-        value = text,
-        onValueChange = { raw ->
-            val digits = raw.filter { it.isDigit() }.take(5)
-            text = digits
-            digits.toIntOrNull()?.let(onChange)
-        },
-        label = { Text(label) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        textStyle = MaterialTheme.typography.bodySmall,
-        modifier = modifier
-    )
-}
-
-@Composable
-private fun NudgeButton(label: String, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall)
-    }
-}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.0: 매크로 편집 화면 — 등록해 둔 리모콘 키 -->
+    <string name="editor_key_register">+ 키 등록</string>
+    <string name="editor_key_hint">키를 한 번 등록해 두면 매크로마다 다시 배우지 않아도 됩니다.</string>
+</resources>
