@@ -16,9 +16,14 @@
 - **새 권한**: 광고를 위한 `android.permission.INTERNET` 과 `ACCESS_NETWORK_STATE` 만 추가로 허용합니다
   (1.1.0). 기존의 `SYSTEM_ALERT_WINDOW`, 접근성 서비스, `BLUETOOTH_CONNECT`, `VIBRATE` 에 더해 이 둘만 씁니다.
   이 외의 새 권한은 추가하지 않습니다. 위치·연락처·저장소 권한 금지. 백업 파일은 SAF(문서 선택기)로만 다룹니다.
+  - Firebase SDK 가 라이브러리 매니페스트로 병합하는 권한(`WAKE_LOCK` 등)은 그대로 둡니다
+    (매니페스트에 직접 새 권한을 적지 않습니다).
 - **외부 라이브러리**: `gradle/libs.versions.toml` 의 현재 항목(Compose BOM, core-ktx, activity-compose,
   lifecycle-runtime-ktx)과 광고 SDK `com.google.android.gms:play-services-ads` 만 사용합니다(1.1.0).
   DataStore·Room·Hilt·Retrofit·WorkManager·OkHttp 등 다른 라이브러리는 금지합니다.
+  - 1.2.0 예외(제이든 님 승인): Firebase `firebase-analytics`·`firebase-crashlytics`(BoM 35.3.0)와
+    Gradle 플러그인 `com.google.gms.google-services`·`com.google.firebase.crashlytics` 만 추가로 허용합니다.
+    크래시·최소 사용 이벤트 수집 목적이며, 이 외의 Firebase 제품(Firestore·Auth·FCM·Remote Config 등)은 금지합니다.
 - 손대는 범위: `app/src/**`, `app/build.gradle.kts`, `README.md`, `SPEC.md`.
   `.github/`, `gradle.properties`, 서명 파일, `gradle/**`(`libs.versions.toml` 포함)는 수정 금지.
 - 새 파일은 `app/src/main/java/com/jdene/riderremote/` 아래에만 만듭니다.
@@ -330,3 +335,4 @@
 - `onKeyEvent`(단, `KeyLearn.isActive` 키 학습 모드는 정상 동작 유지), `RiderAccessibilityService.fire()`, `GestureRunner.run()` 의 3중 안전장치로, Remote Switch 화면이 전면에 있을 때는 모든 매크로 제스처 실행을 차단해 홈 화면 하단 AdMob 배너 광고가 접근성 제스처로 오클릭되는(무효 클릭) 상황을 방지합니다.
 - 진단 카드 문구: `diag_verdict_blocked_own_app` (한/영) 으로 차단 사유를 표시합니다.
 - 버전은 `1.1.11` (versionCode 23)입니다.
+- 1.2.0(작업 중): Firebase Analytics·Crashlytics 연결. 접근성·오버레이·매크로 실행 흐름에는 Firebase 호출을 넣지 않습니다.
