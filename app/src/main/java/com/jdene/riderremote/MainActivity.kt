@@ -46,6 +46,8 @@ import com.jdene.riderremote.data.MacroBackup
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.RegisteredKey
+import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
@@ -98,6 +100,8 @@ class MainActivity : ComponentActivity() {
     private val showVisualStyleDialog = mutableStateOf(false)
     private val showGroupManagerDialog = mutableStateOf(false)
     private val showKeyRegisterDialog = mutableStateOf(false)
+    /** 1.2.0: 한 번 등록해 둔 리모콘 키 목록(편집 화면 칩) */
+    private val registeredKeys = mutableStateOf<List<RegisteredKey>>(emptyList())
     /** 1.1.8: 접근성 설정을 열기 전에 보여 주는 명시적 동의 화면 */
     private val showAccessibilityDisclosure = mutableStateOf(false)
 
@@ -349,7 +353,19 @@ class MainActivity : ComponentActivity() {
                                     showAddEditDialog.value = false
                                     editingMacro.value = null
                                 },
-                                onSave = ::handleSaveMacro
+                                onSave = ::handleSaveMacro,
+                                // 1.2.0: 등록해 둔 리모콘 키를 편집 화면에서 골라 씁니다.
+                                registeredKeys = registeredKeys.value,
+                                onRegisterKeys = { showKeyRegisterDialog.value = true },
+                                onLearnKey = { key ->
+                                    store.addRegisteredKey(
+                                        keyCode = key.keyCode,
+                                        label = TriggerButton.labelFor(key.keyCode),
+                                        deviceName = key.deviceName,
+                                        isExternal = key.isExternal
+                                    )
+                                    registeredKeys.value = store.registeredKeys()
+                                }
                             )
                         }
                     }
@@ -460,6 +476,7 @@ class MainActivity : ComponentActivity() {
         draftStart.value = store.draftStart
         draftEnd.value = store.draftEnd
         lastBackupAtMillis.value = store.lastBackupAtMillis
+        registeredKeys.value = store.registeredKeys()
     }
 
     /**
