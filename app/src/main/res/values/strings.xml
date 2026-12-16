@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Remote Switch</string>
-    <string name="accessibility_service_label">Remote Switch · Remote key detection</string>
-    <string name="accessibility_description">An accessibility helper tool that executes saved screen actions (tap, swipe, screen text click, app launch) when pressing external Bluetooth remote buttons (Play, Previous, Next, Volume). Device body buttons are not affected.</string>
+    <string name="accessibility_service_label">Remote Switch · Remote Key Listener</string>
+    <string name="accessibility_description">An accessibility tool that executes screen gestures (tap, swipe, auto button click, app launch) when pressing external Bluetooth remote buttons (play, previous, next, volume). Phone hardware buttons are passed through normally.</string>
 
     <!-- Common -->
     <string name="common_confirm">Confirm</string>
@@ -22,28 +22,32 @@
     <string name="common_clear">Clear</string>
     <string name="common_all_apps">All Apps</string>
 
+    <!-- Navigation Tabs (1.2.0-B) -->
+    <string name="tab_board">Board</string>
+    <string name="tab_settings">Settings</string>
+
     <!-- Home -->
     <string name="home_title">Remote Switch</string>
     <string name="home_status_accessibility">Accessibility</string>
     <string name="home_status_overlay">Overlay</string>
     <string name="home_status_visual">Visual</string>
-    <string name="home_permissions_warning_title">Permissions required for macros to run</string>
+    <string name="home_permissions_warning_title">Permissions Required for Macros</string>
     <string name="home_permissions_accessibility_title">Accessibility Service</string>
-    <string name="home_permissions_accessibility_desc">Remote key detection · Tap &amp; swipe execution</string>
-    <string name="home_permissions_overlay_title">Display over other apps</string>
-    <string name="home_permissions_overlay_desc">Required for aim overlay · execution visual</string>
+    <string name="home_permissions_accessibility_desc">Detect remote keys &amp; execute gestures</string>
+    <string name="home_permissions_overlay_title">Draw Over Other Apps</string>
+    <string name="home_permissions_overlay_desc">Required for aim markers &amp; execution visual</string>
     <string name="home_permissions_turn_on">Turn On</string>
     <string name="home_permissions_all_on">All Permissions Granted</string>
     
-    <string name="home_tile_remote_enabled_title">Use Remote Macros</string>
-    <string name="home_tile_remote_enabled_desc">When turned off, remote buttons behave normally.</string>
+    <string name="home_tile_remote_enabled_title">Enable Remote Macros</string>
+    <string name="home_tile_remote_enabled_desc">When disabled, remote buttons operate normally.</string>
     <string name="home_tile_visual_enabled_title">Macro Execution Visual</string>
-    <string name="home_tile_visual_enabled_desc_allowed">Briefly displays touch position and swipe paths on screen when macros run.</string>
-    <string name="home_tile_visual_enabled_desc_denied">Displayed when display over other apps permission is granted.</string>
+    <string name="home_tile_visual_enabled_desc_allowed">Briefly shows touch position &amp; swipe path on screen when macro runs.</string>
+    <string name="home_tile_visual_enabled_desc_denied">Enable overlay permission to display.</string>
     <string name="home_visual_style_label">Visual Style</string>
     <string name="home_visual_style_customize">Customize</string>
     
-    <string name="home_tile_device_title">Target Remote Device</string>
+    <string name="home_tile_device_title">Remote Device Filter</string>
     <string name="home_tile_device_all">All Remotes (All External Devices)</string>
     <string name="home_tile_device_select">Select Device</string>
     
@@ -53,128 +57,125 @@
     <string name="home_aim_button">Show Aim Overlay</string>
     <string name="home_add_macro_button">Add Macro</string>
     
-    <string name="home_draft_title">Last Coordinates</string>
-    <string name="home_draft_empty">None yet — Show aim overlay and drag over target</string>
+    <string name="home_draft_title">Last Coordinate</string>
+    <string name="home_draft_empty">None yet — show aim overlay and drag markers over buttons</string>
     <string name="home_draft_start">Start %1$d, %2$d</string>
     <string name="home_draft_end">  ·  End %1$d, %2$d</string>
 
     <string name="home_macro_list_title">Macros</string>
-    <string name="home_macro_count">%1$d items</string>
+    <string name="home_macro_count">%1$d macros</string>
     <string name="home_macro_empty_title">No macros registered</string>
-    <string name="home_macro_empty_desc">Add macros with coordinates to trigger actions instantly with remote buttons.</string>
-    <string name="home_macro_guide_apps">Grouped by app. App-specific macros run only when that app is in the foreground.</string>
-    <string name="home_macro_guide_aim">Switching to target apps with aim overlay active lets you drag circles to tap/swipe.</string>
-    <string name="home_macro_guide_presets">Choosing presets like Confirm, Cancel, Select, Swipe Up, Swipe Down, Back fills settings instantly. Back executes system back without coordinates.</string>
+    <string name="home_macro_empty_desc">Capture coordinates and add macros to operate instantly with remote buttons.</string>
+    <string name="home_macro_guide_apps">Grouped by target apps. App-specific macros run only when that app is in the foreground.</string>
+    <string name="home_macro_guide_aim">With aim overlay active, switch to target app and drag circles to tap/swipe.</string>
+    <string name="home_macro_guide_presets">Select Confirm, Cancel, Select, Swipe Up, Swipe Down, or Back to auto-fill settings.</string>
 
     <!-- Diagnostics -->
-    <string name="diag_card_title">Recent Key Input (Remote Diagnostics)</string>
-    <string name="diag_empty">No keys received yet. Press your remote once.
-If this remains unchanged, accessibility service is not receiving remote events.</string>
+    <string name="diag_card_title">Recent Key Input (Diagnostics)</string>
+    <string name="diag_empty">No keys received yet. Press a remote button.\nIf this remains unchanged, the accessibility service is not receiving remote keys.</string>
     <string name="diag_key_format">%1$s · %2$s · %3$s</string>
     <string name="diag_device_external">External Device</string>
     <string name="diag_device_virtual">Virtual Device</string>
-    <string name="diag_device_unknown">External Unverified</string>
-    <string name="diag_device_none">No device name</string>
+    <string name="diag_device_unknown">External Unconfirmed</string>
+    <string name="diag_device_none">No Device Name</string>
     
     <!-- Key Filter -->
     <string name="keyfilter_dialog_title">Remote Key Filter Range</string>
-    <string name="keyfilter_dialog_desc">Some remotes are not recognized as \'external devices\'. The default mode includes virtual and media keys.</string>
+    <string name="keyfilter_dialog_desc">Some remotes do not register strictly as external devices. The default includes virtual &amp; media keys.</string>
     <string name="keyfilter_external_only_label">External Devices Only</string>
-    <string name="keyfilter_external_only_summary">Classic mode. Only accepts keys verified as external input devices by Android.</string>
+    <string name="keyfilter_external_only_summary">Strict mode. Only receives keys explicitly verified as external input devices.</string>
     <string name="keyfilter_include_virtual_label">Include Virtual &amp; Media (Default)</string>
-    <string name="keyfilter_include_virtual_summary">Accepts remote signals even without device info or as virtual/media keys. Device body buttons pass through.</string>
-    <string name="keyfilter_all_devices_label">All Keys Including Body Buttons</string>
-    <string name="keyfilter_all_devices_summary">Accepts all keys. Use only for diagnostics.</string>
+    <string name="keyfilter_include_virtual_summary">Receives remote signals arriving as virtual or media keys without device info. Hardware phone buttons are passed through.</string>
+    <string name="keyfilter_all_devices_label">All Keys Including Phone Buttons</string>
+    <string name="keyfilter_all_devices_summary">Receives all keys. Use only for debugging remote signal origin.</string>
 
     <!-- Remote Device Dialog -->
     <string name="remote_dialog_title">Select Remote Device</string>
-    <string name="remote_dialog_desc_1">Only keys from the selected remote trigger macros; device body buttons work normally.</string>
-    <string name="remote_dialog_desc_2">If your remote is not listed, choose \'All Remotes\'. Virtual and media keys are also supported.</string>
+    <string name="remote_dialog_desc_1">Only keys from the selected remote will trigger macros. Phone buttons operate normally.</string>
+    <string name="remote_dialog_desc_2">If your remote is not listed, choose 'All Remotes'.</string>
     <string name="remote_dialog_all">All Remotes (All External Devices)</string>
-    <string name="remote_dialog_empty">No external input devices currently connected.
-Connect your remote via Bluetooth and reopen.</string>
+    <string name="remote_dialog_empty">No external input devices currently connected.\nPair your remote via Bluetooth and reopen.</string>
 
     <!-- Visual Style Dialog -->
     <string name="visual_dialog_title">Customize Visual Style</string>
-    <string name="visual_dialog_desc">Duration, color, and transparency of the indicator shown when macros execute.</string>
-    <string name="visual_duration_label">Display Duration</string>
+    <string name="visual_dialog_desc">Duration, color, and opacity of execution visual indicators.</string>
+    <string name="visual_duration_label">Duration</string>
     <string name="visual_color_label">Color</string>
-    <string name="visual_alpha_label">Transparency</string>
+    <string name="visual_alpha_label">Opacity</string>
     <string name="visual_test_button">Test on Screen</string>
-    <string name="visual_test_desc">Displays a sample indicator at the center of the screen.</string>
-    <string name="visual_test_no_overlay">Cannot test on screen without overlay permission.</string>
-    <string name="visual_summary">%1$s · %2$d%% alpha</string>
+    <string name="visual_test_desc">Displays preview in screen center.</string>
+    <string name="visual_test_no_overlay">Overlay permission required for screen test.</string>
+    <string name="visual_summary">%1$s · %2$d%% opacity</string>
     <string name="visual_color_mint">Mint</string>
-    <string name="visual_color_sky">Sky</string> 
+    <string name="visual_color_sky">Sky</string>
     <string name="visual_color_lime">Lime</string>
     <string name="visual_color_yellow">Yellow</string>
     <string name="visual_color_orange">Orange</string>
     <string name="visual_color_red">Red</string>
     <string name="visual_color_white">White</string>
     <string name="visual_alpha_light">20% (Light)</string>
-    <string name="visual_alpha_dark">100% (Solid)</string>
+    <string name="visual_alpha_dark">100% (Dark)</string>
     <string name="visual_preview">Preview</string>
 
     <!-- Macro Edit Dialog -->
     <string name="macro_add_title">Add Macro</string>
     <string name="macro_edit_title">Edit Macro</string>
     <string name="macro_section_presets">Action Presets</string>
-    <string name="macro_preset_desc">Selecting a preset fills settings below. Custom coordinates are preserved except for vertical swipe presets which reset to center guidelines (84% ↔ 38%).</string>
+    <string name="macro_preset_desc">Select a preset to auto-fill settings.</string>
     <string name="macro_section_button">Remote Button</string>
-    <string name="macro_learn_button">Auto-Detect Button</string>
-    <string name="macro_learn_cancel">Cancel Detection</string>
-    <string name="macro_learn_hint">Please press your remote button once...</string>
+    <string name="macro_learn_button">Press Button to Auto-Detect</string>
+    <string name="macro_learn_cancel">Cancel Auto-Detect</string>
+    <string name="macro_learn_hint">Press a remote button once...</string>
     <string name="macro_learned_result">Detected: %1$s (%2$s)</string>
     <string name="macro_learned_device">Device: %1$s · %2$s</string>
-    <string name="macro_learned_warning">Key not verified as external device. Enabled if filter mode is set to \'Include Virtual\'.</string>
+    <string name="macro_learned_warning">Key not verified as external. Works if filter range is 'Include Virtual &amp; Media'.</string>
     <string name="macro_section_press">Press Type</string>
-    <string name="macro_section_target">Target App</string>
-    <string name="macro_target_any">Any App (No Restriction)</string>
-    <string name="macro_target_any_desc">Executes regardless of active screen.</string>
+    <string name="macro_section_target">Target Apps</string>
+    <string name="macro_target_any">All Apps (No Restriction)</string>
+    <string name="macro_target_any_desc">Runs regardless of foreground app.</string>
     <string name="macro_section_action">Action Type</string>
     <string name="macro_swipe_duration">Swipe Duration: %1$dms</string>
-    <string name="macro_autotext_keywords">Target Button Text</string>
-    <string name="macro_autotext_input">Direct Input (Comma-separated)</string>
-    <string name="macro_autotext_empty_warning">Select at least one keyword or coordinate fallback cannot be used.</string>
-    <string name="macro_autotext_fallback">Fallback to saved coordinates if text not found</string>
-    <string name="macro_autotext_icon_hint">For icon buttons without text, use \'Point with Aim Overlay\' below to record target location.</string>
-    <string name="macro_launch_desc">Opens the selected app immediately when remote button is pressed. No coordinates needed.</string>
+    <string name="macro_autotext_keywords">Target Keywords</string>
+    <string name="macro_autotext_input">Custom (comma separated)</string>
+    <string name="macro_autotext_empty_warning">Please specify at least one keyword.</string>
+    <string name="macro_autotext_fallback">Fallback to coordinate if not found</string>
+    <string name="macro_autotext_icon_hint">For icon buttons without text, use aim overlay to set fallback coordinate.</string>
+    <string name="macro_launch_desc">Launches selected app immediately.</string>
     <string name="macro_launch_empty">No app selected</string>
-    <string name="macro_launch_empty_desc">Choose from installed apps</string>
-    <string name="macro_launch_picker_button">Select App</string>
-    <string name="macro_launch_error">Please select an app to launch first.</string>
-    <string name="macro_back_desc">Executes Android system back. No coordinates needed.</string>
-    <string name="macro_back_detail">Works identically to system back in any app. Use to close popups or return to previous screen.</string>
+    <string name="macro_launch_empty_desc">Select from installed apps</string>
+    <string name="macro_launch_picker_button">Choose App</string>
+    <string name="macro_launch_error">Please select an app first.</string>
+    <string name="macro_back_desc">Executes system Back action.</string>
+    <string name="macro_back_detail">Acts as system Back button.</string>
     <string name="macro_section_coords">Execution Coordinates</string>
     <string name="macro_screen_res">Screen %1$d×%2$d pixels</string>
-    <string name="macro_coord_tap">Tap Location</string>
-    <string name="macro_coord_fallback">Fallback Tap Location</string>
-    <string name="macro_coord_start">Start Point (Handle/Bottom)</string>
-    <string name="macro_coord_end">End Point (Top)</string>
-    <string name="macro_aim_point_button">Point with Aim Overlay</string>
-    <string name="macro_aim_start_button">Point Start Only</string>
-    <string name="macro_aim_end_button">Point End Only</string>
-    <string name="macro_aim_both_button">Point Start &amp; End Together</string>
-    <string name="macro_diagonal_warning">Coordinates are diagonal — X changed from %1$d to %2$d which causes horizontal sliding. Use button below to reset to vertical center line.</string>
-    <string name="macro_skewed_warning">Coordinates do not match right slide format — Must slide horizontally at same height. Use button below to reset to preset defaults.</string>
-    <string name="macro_preset_reset_button">Reset to Preset Default Coordinates</string>
-    <string name="macro_preset_reset_vertical">Vertical Center Line · (%1$d, %2$d) → (%3$d, %4$d) · Height 84%% ↔ 38%%</string>
-    <string name="macro_preset_reset_horizontal">Horizontal Line · (%1$d, %2$d) → (%3$d, %4$d) · Width 18%% → 86%%, Height 88%%</string>
-    <string name="macro_load_recent_button">Load Recent Point (%1$d, %2$d)</string>
-    <string name="macro_coord_status_swipe">Current: Start %1$s → End %2$s
-Swipe Up moves from bottom (84%%) to top (38%%).</string>
+    <string name="macro_coord_tap">Tap Point</string>
+    <string name="macro_coord_fallback">Fallback Point</string>
+    <string name="macro_coord_start">Start Point</string>
+    <string name="macro_coord_end">End Point</string>
+    <string name="macro_aim_point_button">Capture Point with Aim</string>
+    <string name="macro_aim_start_button">Capture Start Point</string>
+    <string name="macro_aim_end_button">Capture End Point</string>
+    <string name="macro_aim_both_button">Capture Start &amp; End</string>
+    <string name="macro_diagonal_warning">Diagonal swipe detected. Reset to vertical center line if needed.</string>
+    <string name="macro_skewed_warning">Swipe is not aligned for right slide.</string>
+    <string name="macro_preset_reset_button">Reset to Preset Default</string>
+    <string name="macro_preset_reset_vertical">Vertical Center Line · (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="macro_preset_reset_horizontal">Horizontal Line · (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="macro_load_recent_button">Load Recent Coordinate (%1$d, %2$d)</string>
+    <string name="macro_coord_status_swipe">Current: Start %1$s → End %2$s</string>
     <string name="macro_coord_status_tap">Current: %1$s</string>
 
     <!-- Overwrite Confirm -->
     <string name="macro_overwrite_title">Overwrite Existing Macro?</string>
-    <string name="macro_overwrite_message">A macro with the same button (%1$s · %2$s · %3$s) already exists in this group (%4$s).\nDo you want to overwrite it?</string>
+    <string name="macro_overwrite_message">A macro for button (%1$s · %2$s · %3$s) already exists in group (%4$s). Overwrite?</string>
     <string name="macro_overwrite_button">Overwrite</string>
 
     <!-- App Picker -->
-    <string name="app_picker_title">Select Target App</string>
-    <string name="app_picker_search">Search App Name</string>
+    <string name="app_picker_title">Select Target Apps</string>
+    <string name="app_picker_search">Search app name</string>
     <string name="app_picker_all">All Apps (No Restriction)</string>
-    <string name="app_picker_all_desc">Executes regardless of foreground app.</string>
+    <string name="app_picker_all_desc">Runs regardless of foreground app.</string>
     <string name="app_picker_frequent">Frequent Navigation Apps</string>
     <string name="app_picker_all_section">All Apps</string>
 
@@ -199,7 +200,7 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
     <string name="press_single">Single</string>
     <string name="press_double">Double</string>
     <string name="press_triple">Triple</string>
-    <string name="press_long">Long Press</string>
+    <string name="press_long">Long</string>
 
     <!-- Trigger Buttons -->
     <string name="trigger_play">Play/Pause</string>

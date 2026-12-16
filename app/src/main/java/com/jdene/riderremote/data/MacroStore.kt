@@ -179,6 +179,75 @@ class MacroStore(context: Context) {
     }
 
     // ----------------------------------------------------------------
+    // 1.2.0: 등록된 리모콘 키(RegisteredKey) 관리
+    // ----------------------------------------------------------------
+
+    fun registeredKeys(): List<RegisteredKey> {
+        val raw = prefs.getString(KEY_REGISTERED_KEYS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { RegisteredKey.fromJson(it) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveRegisteredKeys(list: List<RegisteredKey>) {
+        val array = JSONArray()
+        list.forEach { array.put(it.toJson()) }
+        prefs.edit().putString(KEY_REGISTERED_KEYS, array.toString()).apply()
+    }
+
+    fun addRegisteredKey(
+        keyCode: Int,
+        label: String,
+        deviceName: String?,
+        isExternal: Boolean
+    ): RegisteredKey {
+        val current = registeredKeys().toMutableList()
+        val existingIndex = current.indexOfFirst { it.keyCode == keyCode }
+        val trimmedLabel = label.trim()
+        val finalLabel = if (trimmedLabel.isNotEmpty()) {
+            trimmedLabel
+        } else if (existingIndex >= 0) {
+            current[existingIndex].label
+        } else {
+            TriggerButton.labelFor(keyCode)
+        }
+        val dev = deviceName?.takeIf { it.isNotBlank() } ?: existingIndex.takeIf { it >= 0 }?.let { current[it].deviceName }
+
+        val regKey = RegisteredKey(
+            keyCode = keyCode,
+            label = finalLabel,
+            deviceName = dev,
+            isExternal = isExternal,
+            registeredAt = System.currentTimeMillis()
+        )
+        if (existingIndex >= 0) {
+            current[existingIndex] = regKey
+        } else {
+            current.add(regKey)
+        }
+        saveRegisteredKeys(current)
+        return regKey
+    }
+
+    fun renameRegisteredKey(keyCode: Int, label: String) {
+        val current = registeredKeys().toMutableList()
+        val index = current.indexOfFirst { it.keyCode == keyCode }
+        if (index >= 0) {
+            val item = current[index]
+            current[index] = item.copy(label = label.trim())
+            saveRegisteredKeys(current)
+        }
+    }
+
+    fun removeRegisteredKey(keyCode: Int) {
+        val current = registeredKeys().filterNot { it.keyCode == keyCode }
+        saveRegisteredKeys(current)
+    }
+
+    // ----------------------------------------------------------------
     // 1.1.4: 그룹 내 순서 이동 및 안전한 복제 API
     // ----------------------------------------------------------------
 
@@ -281,7 +350,6 @@ class MacroStore(context: Context) {
 
     fun addGroup(name: String): MacroGroup {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return groups().first()
         val created = MacroGroup(
             id = UUID.randomUUID().toString(),
             name = trimmed,
@@ -293,7 +361,6 @@ class MacroStore(context: Context) {
 
     fun renameGroup(id: String, name: String) {
         val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
         saveGroups(groups().map { if (it.id == id) it.copy(name = trimmed) else it })
     }
 
@@ -504,6 +571,7 @@ class MacroStore(context: Context) {
         const val KEY_BINDINGS = "bindings"
         const val KEY_MACRO_GROUPS = "macro_groups"
         const val KEY_COLLAPSED_GROUPS = "collapsed_groups"
+        const val KEY_REGISTERED_KEYS = "registered_keys"
         const val KEY_DRAFT_START_X = "draft_start_x"
         const val KEY_DRAFT_START_Y = "draft_start_y"
         const val KEY_DRAFT_END_X = "draft_end_x"
