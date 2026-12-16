@@ -9,6 +9,7 @@
     <string name="overlay_save_end">Save End &amp; Close</string>
     <string name="overlay_save_both">Save Start/End &amp; Close</string>
     <string name="overlay_dismiss">Discard</string>
+    <string name="overlay_save_chip">✓ Save</string>
     <string name="overlay_saved_both_format">Saved — Start (%1$d, %2$d) · End (%3$d, %4$d)</string>
     <string name="overlay_saved_start_format">Saved — Start (%1$d, %2$d)</string>
     <string name="overlay_saved_end_format">Saved — End (%1$d, %2$d)</string>

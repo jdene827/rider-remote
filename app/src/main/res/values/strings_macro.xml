@@ -19,7 +19,7 @@
     <string name="macro_section_coords_swipe">Swipe Coordinates</string>
     <string name="macro_aim_saved_hint">The aim overlay opens at the saved coordinates (%1$d, %2$d).</string>
     <string name="macro_aim_saved_hint_swipe">The aim overlay opens at the saved coordinates (%1$d, %2$d) → (%3$d, %4$d).</string>
-    <string name="group_name_default">Default</string>
+    <string name="group_name_default">Unassigned</string>
     <string name="macro_section_group">Group</string>
     <string name="group_manage_title">Macro groups</string>
     <string name="group_manage_desc">Turn a group off to skip its macros without deleting them.</string>

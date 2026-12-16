@@ -41,6 +41,10 @@ import kotlin.math.roundToInt
  *    창을 붙인 뒤 `getLocationOnScreen`으로 실제 화면 원점 차이를 재서 그 차이만큼 `params`를
  *    한 번 더 옮깁니다. 두 장치가 모두 있어도 조준점 중심은 저장 좌표와 1px도 어긋나지 않고,
  *    그 자리에서 다시 저장하면 같은 좌표가 그대로 남습니다.
+ *
+ * 1.2.0 추가 — 각 조준점 마커 옆에 `✓ 저장` 칩을 따로 띄웁니다.
+ *  - 마커 창의 크기·좌표 계산은 그대로 두고(위 1.1.1 보정 유지), 칩은 별도 창으로 붙여
+ *    드래그·원점 보정 때마다 마커 옆으로 따라 움직입니다. 누르는 동작은 위쪽 안내판 저장과 같습니다.
  */
 class AimOverlayService : Service() {
 
@@ -178,6 +182,50 @@ class AimOverlayService : Service() {
             }
         }
 
+        // 1.2.0: 각 조준점 마커 바로 옆(오른쪽 아래 모서리 근처)에 붙는 `✓ 저장` 칩 생성
+        val chipText = getString(R.string.overlay_save_chip)
+        val density = resources.displayMetrics.density
+        val chipWidth = (74 * density).toInt()
+        val chipHeight = (36 * density).toInt()
+        val chipView = TextView(this).apply {
+            text = chipText
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            isSoundEffectsEnabled = false
+            background = GradientDrawable().apply {
+                cornerRadius = 30f
+                setColor(Color.parseColor("#E61A1C1F"))
+                setStroke(2, Color.parseColor("#00F0FF"))
+            }
+            setOnClickListener { saveAndClose() }
+        }
+
+        val chipParams = WindowManager.LayoutParams(
+            chipWidth,
+            chipHeight,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = clampChipX(params.x + markerSize - 10, chipWidth)
+            y = clampChipY(params.y + (markerSize * 0.55f).toInt(), chipHeight)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+            }
+        }
+
+        windowManager.addView(chipView, chipParams)
+        views.add(chipView)
+
         var downRawX = 0f
         var downRawY = 0f
         var originX = 0
@@ -199,6 +247,11 @@ class AimOverlayService : Service() {
                     params.x = clampX(originX + (event.rawX - downRawX).toInt())
                     params.y = clampY(originY + (event.rawY - downRawY).toInt())
                     runCatching { windowManager.updateViewLayout(marker, params) }
+
+                    chipParams.x = clampChipX(params.x + markerSize - 10, chipWidth)
+                    chipParams.y = clampChipY(params.y + (markerSize * 0.55f).toInt(), chipHeight)
+                    runCatching { windowManager.updateViewLayout(chipView, chipParams) }
+
                     marker.setCoords(params.x + offsetX + markerSize / 2, params.y + offsetY + markerSize / 2)
                     true
                 }
@@ -233,6 +286,7 @@ class AimOverlayService : Service() {
             // 1.1.1: 창 원점이 화면 (0,0)과 다르면(상태바 인셋·컷아웃) 그 차이만큼 `params`를
             // 되돌려, 조준점 중심이 넘겨받은 저장 좌표에 정확히 오게 합니다.
             // (`FLAG_LAYOUT_IN_SCREEN` 이 먹는 기기에서는 차이가 0이라 아무 일도 하지 않습니다.)
+
             val wantX = (initial.x - markerSize / 2f).roundToInt()
             val wantY = (initial.y - markerSize / 2f).roundToInt()
             val correctedX = wantX - offsetX
@@ -242,6 +296,10 @@ class AimOverlayService : Service() {
                 params.y = correctedY
                 runCatching { windowManager.updateViewLayout(marker, params) }
             }
+            chipParams.x = clampChipX(params.x + markerSize - 10, chipWidth)
+            chipParams.y = clampChipY(params.y + (markerSize * 0.55f).toInt(), chipHeight)
+            runCatching { windowManager.updateViewLayout(chipView, chipParams) }
+
             marker.position = initial
             marker.setCoords(initial.x.roundToInt(), initial.y.roundToInt())
         }
@@ -251,6 +309,10 @@ class AimOverlayService : Service() {
     private fun clampX(x: Int): Int = x.coerceIn(-markerSize / 2, screenWidth.toInt() - markerSize / 2)
 
     private fun clampY(y: Int): Int = y.coerceIn(-markerSize / 2, screenHeight.toInt() - markerSize / 2)
+
+    private fun clampChipX(x: Int, chipWidth: Int): Int = x.coerceIn(0, (screenWidth - chipWidth).toInt().coerceAtLeast(0))
+
+    private fun clampChipY(y: Int, chipHeight: Int): Int = y.coerceIn(0, (screenHeight - chipHeight).toInt().coerceAtLeast(0))
 
     /** 화면 안에 있는 실제 좌표만 씁니다. (0, 0) 이나 화면 밖 값은 "저장된 좌표 없음"으로 봅니다) */
     private fun usablePoint(point: ScreenPoint?): ScreenPoint? {
@@ -317,7 +379,7 @@ class AimOverlayService : Service() {
         background = GradientDrawable().apply {
             cornerRadius = 60f
             setColor(Color.parseColor("#E61A1C1F"))
-            setStroke(3, Color.parseColor("#4FC3F7"))
+            setStroke(3, Color.parseColor("#00F0FF"))
         }
         setOnClickListener { onClick() }
     }
@@ -428,7 +490,7 @@ class AimOverlayService : Service() {
         const val EXTRA_SEED_END_X = "com.jdene.riderremote.extra.SEED_END_X"
         const val EXTRA_SEED_END_Y = "com.jdene.riderremote.extra.SEED_END_Y"
 
-        private val START_COLOR = 0xFF4FC3F7.toInt()
+        private val START_COLOR = 0xFF00F0FF.toInt()
         private val END_COLOR = 0xFFFFB74D.toInt()
     }
 }

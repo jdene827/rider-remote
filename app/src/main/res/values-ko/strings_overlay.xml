@@ -9,6 +9,7 @@
     <string name="overlay_save_end">끝점 저장하고 닫기</string>
     <string name="overlay_save_both">시작·끝 저장하고 닫기</string>
     <string name="overlay_dismiss">저장 안 함</string>
+    <string name="overlay_save_chip">✓ 저장</string>
     <string name="overlay_saved_both_format">저장했습니다 — 시작 (%1$d, %2$d) · 끝 (%3$d, %4$d)</string>
     <string name="overlay_saved_start_format">저장했습니다 — 시작 (%1$d, %2$d)</string>
     <string name="overlay_saved_end_format">저장했습니다 — 끝 (%1$d, %2$d)</string>
