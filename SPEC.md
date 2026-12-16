@@ -39,7 +39,7 @@
 - `PressType`: 한 번(`SINGLE`), 두 번(`DOUBLE`), 세 번(`TRIPLE`), 길게(`LONG`).
 - `ActionType`: `TAP("탭")`, `SWIPE("스와이프")`, `AUTO_TEXT("화면 버튼 자동")`, `LAUNCH_APP("앱 켜기")`, `BACK("뒤로가기")`.
 - `MacroGroup` (`data/MacroGroup.kt`, 1.1.2): `data class MacroGroup(val id: String, val name: String = "", val enabled: Boolean = true)`.
-  - 기본 그룹 상수 `MacroGroup.DEFAULT_ID = "default"`, 초기 `name = ""`(화면에서는 `R.string.group_name_default` 로 표시, 이름 변경 가능, 삭제 불가).
+  - 기본 그룹 상수 `MacroGroup.DEFAULT_ID = "default"`, 초기 `name = ""`(화면에서는 `R.string.group_name_default`(`미지정`/`Unassigned`)로 표시, 이름 변경 가능, 삭제 불가).
   - `toJson()` / `fromJson()` 은 `org.json` 사용.
 - `MacroBinding` 필드: `button: TriggerButton`, `pressType`, `targetPackage`/`targetLabel`(null이면 모든 앱), `actionType`, `start`/`end` 좌표, `durationMs`, `enabled`, 그리고 아래 다섯 개를 추가.
   - `keywords: List<String> = emptyList()` — AUTO_TEXT에서 찾을 글자. 쉼표로 여러 개.
@@ -82,7 +82,7 @@
 
 ## 1-3. 디자인 기준
 
-- `ui/theme/Theme.kt`의 `RiderPalette`: 다크 배경 `#11161E`, 카드 `#1A222E`, 테두리 `#273244`, 포인트 민트 `#2AC1BC` · 시안 `#38BDF8`. 라이트 모드는 같은 색 계열의 밝은 값.
+- `ui/theme/Theme.kt`의 `RiderPalette`: 배경 `#090D16`, 카드 `#131B2E`, 올라온 면 `#1E293B`, 테두리 `#334155`, 포인트 시안 `#00F0FF` · 블루 `#0A84FF` · 스카이 `#38BDF8`. 라이트 모드는 같은 색 계열의 밝은 값(`#F4F7FC`, `#FFFFFF`, 진한 시안 `#007A87` 등).
 - 홈 헤더: `Remote Switch` / `블루투스 리모콘 스위치` + `v<versionName>` 알약, 그 아래 `접근성/오버레이/시각화` 상태 칩.
 - 매크로 카드: 대상 앱 색 배지, 트리거 알약, 동작 제목, 구분선 아래 아이콘 액션.
 
@@ -132,6 +132,7 @@
   "저장된 좌표 없음"으로 보고 다음 후보로 넘어갑니다.
 - 이미 조준점이 떠 있는 상태에서 다시 부르면, 그 자리에 그대로 두지 않고 기존 창을 걷어 낸 뒤
   새 씨앗 좌표 자리로 다시 그립니다.
+- **조준점 옆 `✓ 저장` 칩(1.2.0)** — 각 조준점 마커 바로 옆(오른쪽 아래 모서리 근처)에 알약 모양의 `✓ 저장` 칩을 붙여, 드래그한 손가락에서 바로 저장할 수 있습니다. 마커와 함께 움직이며, 위쪽 안내판 저장 버튼과 동일한 동작(`saveAndClose()`)을 수행합니다.
 - **좌표 기준(1.1.1 수정)** — 저장 좌표는 `getLocationOnScreen`이 읽는 **화면 전체 절대 픽셀**입니다.
   `TYPE_APPLICATION_OVERLAY` 창은 `FLAG_LAYOUT_IN_SCREEN` 없이 붙이면 창의 y 원점이 상태바 아래에서
   시작해, `params.y`에 저장 좌표를 넣으면 상태바 높이만큼 아래에 그려집니다(실기기 S24 울트라 QHD+:
@@ -220,7 +221,7 @@
   `id` 가 비어 있으면 새 UUID 를 붙입니다.
 - 적용: 매크로 목록은 통째로 교체(`saveBindings`). 설정은 `enabled`·`keyFilterMode`·
   `showExecutionVisual`·`visualStyle` 만 적용하고, **`remoteDeviceName` 은 이 폰 값을 그대로 둡니다**
-  (다른 폰의 리모콘 이름을 덮어쓰면 키를 하나도 못 받는 상태가 될 수 있음). 그룹 목록(`groups`)은
+  (다른 폰의 리모콘 이름을 덮어쓰기하면 키를 하나도 못 받는 상태가 될 수 있음). 그룹 목록(`groups`)은
   함께 저장하고, 매크로의 `groupId` 가 그 목록에 없으면 기본 그룹으로 맞춥니다.
 - 적용·내보내기 성공 시 `MacroStore.lastBackupAtMillis` 를 남기고 홈 화면에 "마지막 백업"으로 보여 줍니다.
 - UI: 홈 화면 매크로 목록 아래 **매크로 백업** 카드 — `설정 내보내기` / `설정 불러오기` 버튼,
@@ -246,7 +247,7 @@
 ## 13. 매크로 그룹 — 접기/펼치기 · 그룹 ON/OFF (1.1.2)
 
 - 모델: `data/MacroGroup.kt` 의 `MacroGroup(id, name = "", enabled = true)`. 기본 그룹 `id = "default"` 는
-  항상 존재하고 삭제할 수 없으며, `name` 이 비어 있으면 `R.string.group_name_default`(`기본` / `Default`)로
+  항상 존재하고 삭제할 수 없으며, `name` 이 비어 있으면 `R.string.group_name_default`(`미지정` / `Unassigned`)로
   표시합니다. `MacroBinding.groupId` 가 비어 있거나 `"null"` 이면 기본 그룹으로 읽습니다(1.0·1.1.0·1.1.1 저장본 호환).
 - 저장: `MacroStore` 의 `macro_groups`(JSON 배열), 접힘 상태는 `collapsed_groups`(문자열 집합).
   `addGroup`·`renameGroup`·`deleteGroup`(삭제 시 그 그룹 매크로는 기본 그룹으로 이동)·`setGroupEnabled`·
@@ -297,7 +298,7 @@
   `home_macro_menu_copy`(복사) · `common_edit`(편집) · `common_delete`(삭제) 이고, 각 항목은 메뉴를 닫은 뒤
   콜백(`onDuplicate`·`onEdit`·`onDelete`)을 부릅니다. 1.1.3의 "길게 누르면 곧바로 복사"는 없앴습니다.
 - **복사 안전화** — `MainActivity.duplicateMacro()` 는 `store.duplicateAfter(binding)` 만 부르고
-  `refreshState()` + 토스트로 끝냅니다. **롱프레스 제스처 콜백 안에서 다이얼로그를 열지 않습니다**
+  `refreshState()` + 토스트로 끝납니다. **롱프레스 제스처 콜백 안에서 다이얼로그를 열지 않습니다**
   (1.1.3에서 복사 중 앱이 종료되던 원인). `MacroStore.duplicateAfter()` 는 원본 **바로 뒤**에
   `binding.copy(id = UUID.randomUUID().toString())` 를 넣어 저장하고, 원본을 찾지 못하면 맨 뒤에 넣으며,
   예외가 나면 `null` 을 돌려줍니다. 호출부는 `runCatching` 으로 감싸 실패 시 `toast_macro_copy_failed` 만 보여 줍니다.
@@ -335,4 +336,4 @@
 - `onKeyEvent`(단, `KeyLearn.isActive` 키 학습 모드는 정상 동작 유지), `RiderAccessibilityService.fire()`, `GestureRunner.run()` 의 3중 안전장치로, Remote Switch 화면이 전면에 있을 때는 모든 매크로 제스처 실행을 차단해 홈 화면 하단 AdMob 배너 광고가 접근성 제스처로 오클릭되는(무효 클릭) 상황을 방지합니다.
 - 진단 카드 문구: `diag_verdict_blocked_own_app` (한/영) 으로 차단 사유를 표시합니다.
 - 버전은 `1.1.11` (versionCode 23)입니다.
-- 1.2.0(작업 중): Firebase Analytics·Crashlytics 연결. 접근성·오버레이·매크로 실행 흐름에는 Firebase 호출을 넣지 않습니다.
+- 1.2.0: 바로 벤토 다크/라이트 색감, 그룹 기본 이름 `미지정`, 조준점 옆 `✓ 저장` 칩 추가, versionCode 25.
