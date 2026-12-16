@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "610863458469",
+    "project_id": "rider-remote-f37b1",
+    "storage_bucket": "rider-remote-f37b1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:610863458469:android:bb896fd1266c887608c54c",
+        "android_client_info": {
+          "package_name": "com.jdene.riderremote"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBNH-kKSBxYVrbvxAl6Ocw7T2DQzL_gqKs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
