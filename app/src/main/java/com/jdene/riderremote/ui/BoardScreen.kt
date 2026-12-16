@@ -67,7 +67,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.jdene.riderremote.R
-import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.MacroBinding
@@ -77,7 +76,7 @@ import kotlin.math.roundToInt
 
 private val TileShape = RoundedCornerShape(16.dp)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun BoardScreen(
     bindings: List<MacroBinding>,
@@ -110,6 +109,9 @@ fun BoardScreen(
     val groupBindings = bindingsByGroup[effectiveGroupId].orEmpty()
     val activeGroup = orderedGroups.firstOrNull { it.id == effectiveGroupId } ?: orderedGroups.first()
     val isGroupEnabled = activeGroup.enabled
+    // 드래그 거리 → 칸 수 계산은 컴포지션 밖 콜백에서도 쓰이므로 여기서 한 번 읽어 둡니다.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val tileSpacingPx = with(density) { 10.dp.toPx() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -239,11 +241,19 @@ fun BoardScreen(
                             indexInGroup = index,
                             groupSize = groupBindings.size,
                             onHeightMeasured = { h -> tileHeights[index] = h },
-                            onMoveOffset = { offset ->
+                            onMoveOffset = { dx, dy ->
+                                // 3열 그리드라서 "한 행" 이동은 3칸입니다. 타일 높이 + 간격을 한 칸으로 봅니다.
                                 val h = tileHeights[index] ?: 100f
                                 if (h > 10f) {
-                                    val steps = (offset / h).roundToInt()
-                                    val target = (index + steps).coerceIn(0, groupBindings.size - 1)
+                                    val step = h + tileSpacingPx
+                                    val rows = (dy / step).roundToInt()
+                                    // 가로로 절반 이상 끌었으면 같은 행에서 한 칸 옆으로
+                                    val cols = if (kotlin.math.abs(dx) > h / 2f) {
+                                        if (dx > 0f) 1 else -1
+                                    } else {
+                                        0
+                                    }
+                                    val target = (index + rows * 3 + cols).coerceIn(0, groupBindings.size - 1)
                                     if (target != index) {
                                         onMoveMacro(effectiveGroupId, index, target)
                                     }
@@ -311,7 +321,7 @@ private fun BoardTile(
     indexInGroup: Int,
     groupSize: Int,
     onHeightMeasured: (Float) -> Unit,
-    onMoveOffset: (Float) -> Unit,
+    onMoveOffset: (dx: Float, dy: Float) -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onTest: () -> Unit,
@@ -329,6 +339,7 @@ private fun BoardTile(
 
     var showMenu by remember(binding.id) { mutableStateOf(false) }
     var dragging by remember(binding.id) { mutableStateOf(false) }
+    var dragOffsetX by remember(binding.id) { mutableStateOf(0f) }
     var dragOffsetY by remember(binding.id) { mutableStateOf(0f) }
 
     val isDisabled = !binding.enabled
@@ -343,27 +354,35 @@ private fun BoardTile(
                 .fillMaxWidth()
                 .height(100.dp)
                 .onSizeChanged { onHeightMeasured(it.height.toFloat()) }
-                .graphicsLayer { translationY = if (dragging) dragOffsetY else 0f }
+                .graphicsLayer {
+                    translationX = if (dragging) dragOffsetX else 0f
+                    translationY = if (dragging) dragOffsetY else 0f
+                }
                 .zIndex(if (dragging) 2f else 0f)
                 .pointerInput(binding.id) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = {
                             showMenu = false
                             dragging = true
+                            dragOffsetX = 0f
                             dragOffsetY = 0f
                         },
                         onDrag = { change, amount ->
                             change.consume()
+                            dragOffsetX += amount.x
                             dragOffsetY += amount.y
                         },
                         onDragEnd = {
-                            val offset = dragOffsetY
+                            val dx = dragOffsetX
+                            val dy = dragOffsetY
                             dragging = false
+                            dragOffsetX = 0f
                             dragOffsetY = 0f
-                            if (offset != 0f) onMoveOffset(offset)
+                            if (dx != 0f || dy != 0f) onMoveOffset(dx, dy)
                         },
                         onDragCancel = {
                             dragging = false
+                            dragOffsetX = 0f
                             dragOffsetY = 0f
                         }
                     )

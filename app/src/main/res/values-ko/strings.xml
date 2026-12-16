@@ -22,7 +22,7 @@
     <string name="common_clear">지우기</string>
     <string name="common_all_apps">모든 앱</string>
 
-    <!-- Navigation Tabs (1.2.0-B) -->
+    <!-- Navigation Tabs (1.2.0) -->
     <string name="tab_board">보드</string>
     <string name="tab_settings">설정</string>
 
@@ -72,7 +72,8 @@
 
     <!-- Diagnostics -->
     <string name="diag_card_title">최근 키 입력 (리모콘 진단)</string>
-    <string name="diag_empty">아직 받은 키가 없습니다. 리모콘을 한 번 눌러 보세요.\n이 줄이 그대로면 접근성 서비스가 리모콘 키를 받지 못하는 상태입니다.</string>
+    <string name="diag_empty">아직 받은 키가 없습니다. 리모콘을 한 번 눌러 보세요.
+이 줄이 그대로면 접근성 서비스가 리모콘 키를 받지 못하는 상태입니다.</string>
     <string name="diag_key_format">%1$s · %2$s · %3$s</string>
     <string name="diag_device_external">외부 기기</string>
     <string name="diag_device_virtual">가상 기기</string>
@@ -94,7 +95,8 @@
     <string name="remote_dialog_desc_1">선택한 리모콘의 키만 매크로로 동작하며, 스마트폰 본체 버튼은 원래대로 동작합니다.</string>
     <string name="remote_dialog_desc_2">목록에 리모콘이 안 보이면 \'모든 리모콘\'을 고르세요. 가상·미디어 키로 들어오는 리모콘 신호도 받습니다.</string>
     <string name="remote_dialog_all">모든 리모콘 (외부 기기 전체)</string>
-    <string name="remote_dialog_empty">현재 연결된 외부 입력 장치가 없습니다.\n리모콘을 블루투스로 연결한 뒤 다시 열어 주세요.</string>
+    <string name="remote_dialog_empty">현재 연결된 외부 입력 장치가 없습니다.
+리모콘을 블루투스로 연결한 뒤 다시 열어 주세요.</string>
 
     <!-- Visual Style Dialog -->
     <string name="visual_dialog_title">시각화 꾸미기</string>
@@ -160,10 +162,11 @@
     <string name="macro_diagonal_warning">지금 좌표는 대각선입니다 — X가 %1$d → %2$d 로 달라져서 세로로 밀지 않고 옆으로도 밀립니다. 아래 버튼으로 되돌리면 화면 가운데 세로선에 맞춰집니다.</string>
     <string name="macro_skewed_warning">지금 좌표는 오른쪽밀기에 맞지 않습니다 — 같은 높이에서 왼쪽 → 오른쪽으로 밀어야 슬라이드가 풀립니다. 아래 버튼으로 되돌리면 프리셋 기본값에 맞춰집니다.</string>
     <string name="macro_preset_reset_button">프리셋 기본 좌표로 되돌리기</string>
-    <string name="macro_preset_reset_vertical">화면 가운데 세로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 높이 84% ↔ 38%</string>
-    <string name="macro_preset_reset_horizontal">같은 높이 가로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 너비 18% ↔ 86%, 높이 88%</string>
+    <string name="macro_preset_reset_vertical">화면 가운데 세로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 높이 84%% ↔ 38%%</string>
+    <string name="macro_preset_reset_horizontal">같은 높이 가로선 · (%1$d, %2$d) → (%3$d, %4$d) · 화면 너비 18%% → 86%%, 높이 88%%</string>
     <string name="macro_load_recent_button">최근 찍은 좌표 불러오기 (%1$d, %2$d)</string>
-    <string name="macro_coord_status_swipe">지금: 시작 %1$s → End %2$s\n위로 밀기는 아래(84%)에서 위(38%)로 미는 것이 기본입니다.</string>
+    <string name="macro_coord_status_swipe">지금: 시작 %1$s → End %2$s
+위로 밀기는 아래(84%%)에서 위(38%%)로 미는 것이 기본입니다.</string>
     <string name="macro_coord_status_tap">지금: %1$s</string>
 
     <!-- Overwrite Confirm -->
