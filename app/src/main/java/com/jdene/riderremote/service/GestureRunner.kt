@@ -8,6 +8,7 @@ import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroBinding
+import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.ui.actionLabelRes
 import com.jdene.riderremote.ui.presetLabelRes
@@ -34,10 +35,7 @@ object GestureRunner {
         lastAutoTextNote = null
 
         // Remote Switch 앱 화면 위에서는 오클릭 및 광고 터치 방지를 위해 제스처를 실행하지 않습니다.
-        val currentActivePackage = runCatching {
-            service.rootInActiveWindow?.packageName?.toString()
-        }.getOrNull()
-        if (currentActivePackage == service.packageName) {
+        if (OwnAppState.isForeground) {
             return false
         }
 

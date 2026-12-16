@@ -31,6 +31,7 @@ import com.jdene.riderremote.data.MacroBackup
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.service.AimOverlayService
@@ -288,8 +289,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        OwnAppState.isForeground = true
         refreshState()
         replayAimCaptureIfNeeded()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        OwnAppState.isForeground = false
     }
 
     /**
@@ -322,6 +329,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        OwnAppState.isForeground = false
         // 화면을 떠날 때 학습 모드가 켜진 채로 남아 키 입력을 막는 일이 없게 합니다.
         KeyLearn.stop()
         super.onDestroy()
