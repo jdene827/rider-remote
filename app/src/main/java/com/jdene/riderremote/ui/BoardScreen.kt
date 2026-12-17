@@ -5,8 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
@@ -40,7 +38,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.BoardLayout
@@ -92,6 +93,12 @@ import java.util.UUID
  * - 상단 앱 칩(`앱미지정` + 추가한 앱들)을 고르면 같은 슬롯 자리에 그 앱용 매크로만 바뀝니다.
  * - `꾸미기` 모드에서만 슬롯을 끌어 옮기고 모서리 핸들로 크기를 조절합니다(사용 모드에서는 잠김).
  * - 꾸미기 동안의 값은 `board_layout_v2_draft` 초안에만 쓰고, [완료]에서 한 번에 저장합니다.
+ *
+ * 1.2.2
+ * - **버튼 하나 = 슬롯 하나**. 슬롯을 누르면 그 버튼의 한 번·두 번·세 번·길게 동작을 한 화면에서
+ *   보고, 각각 추가·수정·테스트·비우기를 합니다.
+ * - 꾸미기 모드에서 26칸 격자선과 교차점 도트를 또렷하게 보여 줍니다.
+ * - 하단 편집 바에 `정렬`(3열 자동 정렬)을 넣었습니다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,9 +121,9 @@ fun BoardScreen(
     onCancelDecorating: () -> Unit,
     onFinishDecorating: (BoardLayout) -> Unit,
     onClearSlot: (groupId: String, slotId: String) -> Unit,
-    onCreateMacro: (groupId: String, slotId: String) -> Unit,
+    onClearPress: (groupId: String, slotId: String, macroId: String) -> Unit,
+    onCreateMacro: (groupId: String, slotId: String, pressType: PressType, keyCode: Int?) -> Unit,
     onEditMacro: (MacroBinding) -> Unit,
-    onDuplicate: (MacroBinding) -> Unit,
     onTestMacro: (MacroBinding) -> Unit,
     onDeleteMacro: (String) -> Unit
 ) {
@@ -132,22 +139,34 @@ fun BoardScreen(
     val knownGroupIds = remember(orderedGroups) { orderedGroups.map { it.id }.toSet() }
 
     var selectedSlotId by remember { mutableStateOf<String?>(null) }
-    var menuSlotId by remember { mutableStateOf<String?>(null) }
+    var actionsSlotId by remember { mutableStateOf<String?>(null) }
+    var confirmDeleteAll by remember { mutableStateOf(false) }
     var appPickerOpen by remember { mutableStateOf(false) }
     val effectiveGroupId = if (selectedGroupId in knownGroupIds) selectedGroupId else MacroGroup.DEFAULT_ID
 
     val bindingsById = remember(bindings) { bindings.associateBy { it.id } }
     val context = LocalContext.current
     val overlapMessage = stringResource(R.string.board_overlap_blocked)
+    val sortDoneMessage = stringResource(R.string.board_sort_done)
 
-    // 선택한 앱 칩의 매핑 → 없으면 `앱미지정` 공통 매핑 순서로 보여 줍니다.
-    fun bindingForSlot(slotId: String): MacroBinding? {
-        activeLayout.mapping[effectiveGroupId]?.get(slotId)
-            ?.let { macroId -> bindingsById[macroId]?.let { return it } }
-        if (effectiveGroupId == MacroGroup.DEFAULT_ID) return null
-        return activeLayout.mapping[MacroGroup.DEFAULT_ID]?.get(slotId)
-            ?.let { macroId -> bindingsById[macroId] }
+    /** 그 슬롯(버튼)에 붙은 동작들 — 한 번·두 번·세 번·길게 순서. */
+    fun macrosForSlot(slotId: String): List<MacroBinding> {
+        fun resolve(groupId: String): List<MacroBinding> =
+            activeLayout.macroIdsFor(groupId, slotId).mapNotNull { bindingsById[it] }
+
+        val own = resolve(effectiveGroupId)
+        val macros = if (own.isNotEmpty() || effectiveGroupId == MacroGroup.DEFAULT_ID) {
+            own
+        } else {
+            resolve(MacroGroup.DEFAULT_ID)
+        }
+        return macros.distinctBy { it.id }.sortedBy { it.pressType.ordinal }
     }
+
+    /** 지금 앱 칩이 이 슬롯의 매크로를 직접 갖고 있는지(공통 매핑을 빌려 쓰는 중이면 false). */
+    fun slotOwnedByApp(slotId: String): Boolean =
+        effectiveGroupId == MacroGroup.DEFAULT_ID ||
+            activeLayout.macroIdsFor(effectiveGroupId, slotId).isNotEmpty()
 
     fun commitSlot(slot: BoardSlot, rect: CellRectF) {
         val candidate = slot.copy(
@@ -265,7 +284,6 @@ fun BoardScreen(
                     if (cellDp.value > 0f) (maxHeight.value / cellDp.value).toInt() + 1 else BoardLayout.COLUMNS,
                     (activeLayout.slots.maxOfOrNull { it.bottom } ?: 0) + 3
                 ).coerceAtMost(200)
-                val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 val scrollState = rememberScrollState()
 
                 Column(
@@ -279,43 +297,29 @@ fun BoardScreen(
                             .height(cellDp * rows)
                             .drawBehind {
                                 if (!decorating) return@drawBehind
-                                val radius = 1.1.dp.toPx()
-                                for (row in 0..rows) {
-                                    for (col in 0..BoardLayout.COLUMNS) {
-                                        drawCircle(
-                                            color = gridColor,
-                                            radius = radius,
-                                            center = Offset(col * cellPx, row * cellPx)
-                                        )
-                                    }
-                                }
+                                drawBoardGrid(rows = rows, cellPx = cellPx)
                             }
                     ) {
                         activeLayout.slots.forEach { slot ->
-                            val binding = bindingForSlot(slot.slotId)
+                            val macros = macrosForSlot(slot.slotId)
                             key(slot.slotId) {
                                 BoardSlotView(
-                                slot = slot,
-                                binding = binding,
-                                cellDp = cellDp,
-                                cellPx = cellPx,
-                                decorating = decorating,
-                                selected = decorating && selectedSlotId == slot.slotId,
-                                onSelect = { selectedSlotId = slot.slotId },
-                                onTap = {
-                                    if (decorating) {
-                                        selectedSlotId = slot.slotId
-                                    } else if (binding != null) {
-                                        onEditMacro(binding)
-                                    } else {
-                                        onCreateMacro(effectiveGroupId, slot.slotId)
-                                    }
-                                },
-                                onLongPress = {
-                                    if (!decorating && binding != null) menuSlotId = slot.slotId
-                                },
-                                onCommitRect = { rect -> commitSlot(slot, rect) }
-                            )
+                                    slot = slot,
+                                    macros = macros,
+                                    cellDp = cellDp,
+                                    cellPx = cellPx,
+                                    decorating = decorating,
+                                    selected = decorating && selectedSlotId == slot.slotId,
+                                    onSelect = { selectedSlotId = slot.slotId },
+                                    onTap = {
+                                        if (decorating) {
+                                            selectedSlotId = slot.slotId
+                                        } else {
+                                            actionsSlotId = slot.slotId
+                                        }
+                                    },
+                                    onCommitRect = { rect -> commitSlot(slot, rect) }
+                                )
                             }
                         }
 
@@ -330,6 +334,9 @@ fun BoardScreen(
                             )
                         }
                     }
+
+                    // 꾸미기 편집 바가 아래 줄 슬롯을 가리지 않도록 넉넉한 여백을 둡니다.
+                    Spacer(Modifier.height(if (decorating) 72.dp else 16.dp))
                 }
             }
 
@@ -357,6 +364,11 @@ fun BoardScreen(
                         )
                         onChangeDraft(activeLayout.withSlot(created))
                         selectedSlotId = created.slotId
+                    },
+                    onSort = {
+                        onChangeDraft(activeLayout.autoArranged())
+                        selectedSlotId = null
+                        Toast.makeText(context, sortDoneMessage, Toast.LENGTH_SHORT).show()
                     }
                 )
             } else {
@@ -387,43 +399,84 @@ fun BoardScreen(
         )
     }
 
-    val menuSlot = activeLayout.slot(menuSlotId)
-    val menuBinding = menuSlot?.let { bindingForSlot(it.slotId) }
-    if (menuSlot != null && menuBinding != null) {
-        // 지금 앱 칩에 자기 매크로가 없어 `앱미지정` 매크로를 보여 주는 슬롯인지
-        val isFallbackSlot = effectiveGroupId != MacroGroup.DEFAULT_ID &&
-            activeLayout.mapping[effectiveGroupId]?.get(menuSlot.slotId) == null
-        SlotActionDialog(
-            binding = menuBinding,
-            onCreateForApp = if (isFallbackSlot) {
-                {
-                    menuSlotId = null
-                    onCreateMacro(effectiveGroupId, menuSlot.slotId)
+    val actionsSlot = activeLayout.slot(actionsSlotId)
+    if (actionsSlot != null) {
+        val slotMacros = macrosForSlot(actionsSlot.slotId)
+        val owned = slotOwnedByApp(actionsSlot.slotId)
+        val keyCode = slotMacros.firstOrNull()?.button?.keyCode
+        ButtonActionsDialog(
+            buttonLabel = slotMacros.firstOrNull()?.let { triggerLabel(it.button) }
+                ?: stringResource(R.string.board_slot_empty_short),
+            macros = slotMacros,
+            showAppOwnNote = !owned && slotMacros.isNotEmpty(),
+            onAdd = { press ->
+                actionsSlotId = null
+                onCreateMacro(effectiveGroupId, actionsSlot.slotId, press, keyCode)
+            },
+            onEdit = { binding ->
+                actionsSlotId = null
+                onEditMacro(binding)
+            },
+            onTest = { binding -> onTestMacro(binding) },
+            onClearPress = { binding ->
+                if (owned) {
+                    onClearPress(effectiveGroupId, actionsSlot.slotId, binding.id)
+                } else {
+                    // 공통(앱미지정) 동작은 이 앱에서만 가릴 수 없으므로 그 매크로를 지웁니다.
+                    onDeleteMacro(binding.id)
                 }
-            } else {
+            },
+            onMakeForApp = if (owned) {
                 null
+            } else {
+                {
+                    val press = PressType.entries.firstOrNull { press ->
+                        slotMacros.none { it.pressType == press }
+                    } ?: PressType.SINGLE
+                    actionsSlotId = null
+                    onCreateMacro(effectiveGroupId, actionsSlot.slotId, press, keyCode)
+                }
             },
-            onEdit = {
-                menuSlotId = null
-                onEditMacro(menuBinding)
+            onClearAll = {
+                if (owned) {
+                    onClearSlot(effectiveGroupId, actionsSlot.slotId)
+                } else {
+                    actionsSlotId = null
+                }
             },
-            onDuplicate = {
-                menuSlotId = null
-                onDuplicate(menuBinding)
+            onDeleteAll = { confirmDeleteAll = true },
+            onDismiss = { actionsSlotId = null }
+        )
+    }
+
+    if (confirmDeleteAll) {
+        val targets = actionsSlot?.let { macrosForSlot(it.slotId) }.orEmpty()
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text(stringResource(R.string.board_delete_all_title)) },
+            text = {
+                Text(stringResource(R.string.board_delete_all_body, targets.size))
             },
-            onTest = {
-                menuSlotId = null
-                onTestMacro(menuBinding)
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDeleteAll = false
+                        actionsSlotId = null
+                        targets.forEach { onDeleteMacro(it.id) }
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.common_delete),
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             },
-            onClear = {
-                menuSlotId = null
-                onClearSlot(effectiveGroupId, menuSlot.slotId)
-            },
-            onDelete = {
-                menuSlotId = null
-                onDeleteMacro(menuBinding.id)
-            },
-            onDismiss = { menuSlotId = null }
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAll = false }) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            }
         )
     }
 }
@@ -432,6 +485,55 @@ fun BoardScreen(
 private data class CellRectF(val x: Float, val y: Float, val w: Float, val h: Float)
 
 private enum class Corner { TOP_START, TOP_END, BOTTOM_START, BOTTOM_END }
+
+/**
+ * 1.2.2: 꾸미기 모드의 26칸 격자.
+ *
+ * 1.2.1에서는 교차점에만 작은 점을 찍어 다크 배경(#090D16)에 묻혔습니다. 지금은
+ * 얇은 격자선 + 교차점 도트를 시안/슬레이트 알파 색으로 그려 다크·라이트 테마 모두에서
+ * 칸 경계가 또렷하게 보입니다.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBoardGrid(
+    rows: Int,
+    cellPx: Float
+) {
+    val columns = BoardLayout.COLUMNS
+    val lineColor = Color(0xFF8FA6C4).copy(alpha = 0.22f)
+    val dotColor = Color(0xFF4FD1C5).copy(alpha = 0.55f)
+    val strokeWidth = 1.dp.toPx()
+    val dotRadius = 1.4.dp.toPx()
+
+    // 격자 안쪽을 아주 옅게 채워 '편집 중'임을 한눈에 보이게 합니다.
+    drawRect(color = Color(0xFF4FD1C5).copy(alpha = 0.035f))
+
+    for (col in 0..columns) {
+        val x = col * cellPx
+        drawLine(
+            color = lineColor,
+            start = Offset(x, 0f),
+            end = Offset(x, rows * cellPx),
+            strokeWidth = strokeWidth
+        )
+    }
+    for (row in 0..rows) {
+        val y = row * cellPx
+        drawLine(
+            color = lineColor,
+            start = Offset(0f, y),
+            end = Offset(columns * cellPx, y),
+            strokeWidth = strokeWidth
+        )
+    }
+    for (row in 0..rows) {
+        for (col in 0..columns) {
+            drawCircle(
+                color = dotColor,
+                radius = dotRadius,
+                center = Offset(col * cellPx, row * cellPx)
+            )
+        }
+    }
+}
 
 private fun CellRectF.snapped(): CellRectF {
     var w = maxOf(BoardLayout.MIN_CELLS.toFloat(), w.roundToInt().toFloat())
@@ -609,7 +711,8 @@ private fun DecorateBar(
     selected: BoardSlot?,
     onShapeChange: (SlotShape) -> Unit,
     onRemoveSlot: () -> Unit,
-    onAddSlot: () -> Unit
+    onAddSlot: () -> Unit,
+    onSort: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -643,8 +746,17 @@ private fun DecorateBar(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                // 1.2.2: 겹친 슬롯을 한 번에 3열로 정리합니다.
+                TextButton(onClick = onSort) {
+                    Text(
+                        text = stringResource(R.string.board_sort),
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.weight(1f))
                 TextButton(
                     onClick = onRemoveSlot,
                     enabled = selected != null
@@ -661,7 +773,6 @@ private fun DecorateBar(
                         color = if (selected != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onAddSlot) {
                     Icon(
                         Icons.Filled.Add,
@@ -676,61 +787,82 @@ private fun DecorateBar(
     }
 }
 
+/**
+ * 1.2.2: 슬롯(물리 버튼 하나)을 누르면 열리는 화면.
+ *
+ * 한 번·두 번·세 번·길게 네 줄을 한눈에 보여 주고, 각 줄에서 바로 추가·수정·테스트·비우기를 합니다.
+ */
 @Composable
-private fun SlotActionDialog(
-    binding: MacroBinding,
-    onCreateForApp: (() -> Unit)?,
-    onEdit: () -> Unit,
-    onDuplicate: () -> Unit,
-    onTest: () -> Unit,
-    onClear: () -> Unit,
-    onDelete: () -> Unit,
+private fun ButtonActionsDialog(
+    buttonLabel: String,
+    macros: List<MacroBinding>,
+    showAppOwnNote: Boolean,
+    onAdd: (PressType) -> Unit,
+    onEdit: (MacroBinding) -> Unit,
+    onTest: (MacroBinding) -> Unit,
+    onClearPress: (MacroBinding) -> Unit,
+    onMakeForApp: (() -> Unit)?,
+    onClearAll: () -> Unit,
+    onDeleteAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.board_slot_menu_title), fontWeight = FontWeight.Bold) },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.board_press_actions_title),
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = buttonLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = "${triggerLabel(binding.button)} · ${actionLabel(binding.actionType)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
+                    text = stringResource(R.string.board_actions_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (onCreateForApp != null) {
-                    SlotActionRow(
-                        icon = Icons.Filled.Add,
-                        label = stringResource(R.string.board_menu_assign_app),
-                        tint = MaterialTheme.colorScheme.primary,
-                        onClick = onCreateForApp
+                if (showAppOwnNote && onMakeForApp != null) {
+                    Text(
+                        text = stringResource(R.string.board_app_own_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(onClick = onMakeForApp) {
+                        Text(stringResource(R.string.board_make_for_app))
+                    }
+                }
+                PressType.entries.forEach { press ->
+                    val macro = macros.firstOrNull { it.pressType == press }
+                    PressActionRow(
+                        press = press,
+                        binding = macro,
+                        onAdd = { onAdd(press) },
+                        onEdit = { macro?.let { onEdit() } },
+                        onTest = { macro?.let { onTest() } },
+                        onClear = { macro?.let { onClearPress(it) } }
                     )
                 }
-                SlotActionRow(
-                    icon = Icons.Filled.Edit,
-                    label = stringResource(R.string.board_menu_edit),
-                    onClick = onEdit
-                )
-                SlotActionRow(
-                    icon = Icons.Filled.Add,
-                    label = stringResource(R.string.board_menu_duplicate),
-                    onClick = onDuplicate
-                )
-                SlotActionRow(
-                    icon = Icons.Filled.PlayArrow,
-                    label = stringResource(R.string.board_menu_test),
-                    onClick = onTest
-                )
-                SlotActionRow(
-                    icon = null,
-                    label = stringResource(R.string.board_menu_clear_slot),
-                    onClick = onClear
-                )
-                SlotActionRow(
-                    icon = Icons.Filled.Delete,
-                    label = stringResource(R.string.board_menu_delete),
-                    tint = MaterialTheme.colorScheme.error,
-                    onClick = onDelete
-                )
+                if (macros.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    TextButton(onClick = onClearAll) {
+                        Text(stringResource(R.string.board_clear_button_all))
+                    }
+                    TextButton(onClick = onDeleteAll) {
+                        Text(
+                            text = stringResource(R.string.board_delete_button_all),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             }
         },
         confirmButton = {},
@@ -743,25 +875,86 @@ private fun SlotActionDialog(
 }
 
 @Composable
-private fun SlotActionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
-    label: String,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-    onClick: () -> Unit
+private fun PressActionRow(
+    press: PressType,
+    binding: MacroBinding?,
+    onAdd: () -> Unit,
+    onEdit: () -> Unit,
+    onTest: () -> Unit,
+    onClear: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+        ) {
+            Text(
+                text = pressLabel(press),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            )
         }
-        Text(label, color = tint, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            if (binding == null) {
+                Text(
+                    text = stringResource(R.string.board_press_not_set),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = slotActionName(binding),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = targetSummaryText(binding),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (binding == null) {
+            TextButton(onClick = onAdd) {
+                Text(stringResource(R.string.board_press_add))
+            }
+        } else {
+            IconButton(onClick = onTest, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = stringResource(R.string.common_test),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Filled.Edit,
+                    contentDescription = stringResource(R.string.common_edit),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.board_press_clear),
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
@@ -781,32 +974,38 @@ private fun slotShape(shape: SlotShape): Shape = when (shape) {
     SlotShape.PILL -> RoundedCornerShape(percent = 50)
 }
 
+/** 모양에 맞는 안쪽 여백 — 원형·알약은 테두리에 글씨가 닿지 않게 더 넣습니다. */
+private fun innerPaddingFor(shape: SlotShape): PaddingValues = when (shape) {
+    SlotShape.ROUNDED -> PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+    SlotShape.CIRCLE -> PaddingValues(horizontal = 18.dp, vertical = 16.dp)
+    SlotShape.PILL -> PaddingValues(horizontal = 18.dp, vertical = 10.dp)
+}
+
 /**
  * 슬롯 하나.
  *
  * 꾸미기 모드에서만 본체 드래그(이동)와 네 모서리 핸들(크기 조절)이 살아 있습니다.
  * 끄는 동안에는 [live] 로 미리 보기만 하고, 손을 떼면 격자에 맞춰 확정합니다.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BoardSlotView(
     slot: BoardSlot,
-    binding: MacroBinding?,
+    macros: List<MacroBinding>,
     cellDp: Dp,
     cellPx: Float,
     decorating: Boolean,
     selected: Boolean,
     onSelect: () -> Unit,
     onTap: () -> Unit,
-    onLongPress: () -> Unit,
     onCommitRect: (CellRectF) -> Unit
 ) {
     var live by remember(slot.slotId) { mutableStateOf<CellRectF?>(null) }
     val base = CellRectF(slot.x.toFloat(), slot.y.toFloat(), slot.w.toFloat(), slot.h.toFloat())
     val rect = live ?: base
     val shape = slotShape(slot.shape)
-    val accent = RiderPalette.accentFor(binding?.targetPackage)
-    val isDisabled = binding != null && !binding.enabled
+    val primary = macros.firstOrNull()
+    val accent = RiderPalette.accentFor(primary?.targetPackage)
+    val allDisabled = macros.isNotEmpty() && macros.all { !it.enabled }
     val handleSize = 24.dp
     // 끌기를 시작한 뒤 보드가 바뀌어도 항상 최신 콜백·좌표를 쓰게 합니다.
     val currentCommit by rememberUpdatedState(onCommitRect)
@@ -853,7 +1052,7 @@ private fun BoardSlotView(
                 detectTapGestures(onTap = { currentSelect() })
             }
     } else {
-        Modifier.combinedClickable(onClick = onTap, onLongClick = onLongPress)
+        Modifier.clickable(onClick = onTap)
     }
 
     Box(
@@ -867,15 +1066,14 @@ private fun BoardSlotView(
             modifier = Modifier.fillMaxSize(),
             shape = shape,
             color = when {
-                binding == null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
-                isDisabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
+                primary == null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                allDisabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
                 else -> MaterialTheme.colorScheme.surface
             },
             border = BorderStroke(
                 width = if (selected) 2.dp else 1.dp,
                 color = when {
                     selected -> MaterialTheme.colorScheme.primary
-                    binding == null -> MaterialTheme.colorScheme.outlineVariant
                     else -> MaterialTheme.colorScheme.outlineVariant
                 }
             )
@@ -883,10 +1081,10 @@ private fun BoardSlotView(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                    .padding(innerPaddingFor(slot.shape))
             ) {
-                val compact = maxHeight < 64.dp || maxWidth < 72.dp
-                if (binding == null) {
+                val compact = maxHeight < 88.dp || maxWidth < 76.dp
+                if (primary == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (!compact) {
                             Text(
@@ -907,7 +1105,7 @@ private fun BoardSlotView(
                 } else {
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.SpaceBetween
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -915,57 +1113,49 @@ private fun BoardSlotView(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
+                                    .size(7.dp)
                                     .background(accent, CircleShape)
                             )
-                            if (!compact) {
-                                Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = triggerLabel(primary.button),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 15.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (allDisabled) {
                                 Text(
-                                    text = triggerLabel(binding.button),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    text = stringResource(R.string.board_off_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold
                                 )
-                                if (binding.pressType != PressType.SINGLE) {
-                                    Text(
-                                        text = pressLabel(binding.pressType),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
                             }
                         }
-                        if (!compact) {
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = slotActionName(binding),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = targetSummaryText(binding),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (isDisabled) {
-                                        Text(
-                                            text = stringResource(R.string.board_off_badge),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.error,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
+                        if (compact) {
+                            // 자리가 좁으면 어떤 누름 방식이 들어 있는지만 보여 줍니다.
+                            Text(
+                                text = macros.joinToString(" · ") { pressLabel(it.pressType) },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 13.sp
+                            )
+                        } else {
+                            Text(
+                                text = macros.joinToString("\n") {
+                                    "${pressLabel(it.pressType)} · ${slotActionName(it)}"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 14.sp
+                            )
                         }
                     }
                 }

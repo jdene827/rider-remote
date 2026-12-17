@@ -98,6 +98,10 @@ fun MacroEditDialog(
     onSave: (binding: MacroBinding, overwriteDuplicate: Boolean) -> Unit,
     // 1.2.1: 보드에서 빈 슬롯을 눌러 만들 때는 그 앱(칩) 그룹으로 바로 저장합니다.
     initialGroupId: String? = null,
+    // 1.2.2: 보드 슬롯(물리 버튼 하나)에서 "한 번/두 번/세 번/길게" 중 하나를 추가할 때
+    //        그 버튼과 누름 방식을 미리 골라 둡니다.
+    initialKeyCode: Int? = null,
+    initialPressType: PressType? = null,
     // 1.2.0: 한 번 등록해 둔 리모콘 키를 매크로마다 골라 씁니다.
     registeredKeys: List<RegisteredKey> = emptyList(),
     onRegisterKeys: () -> Unit = {},
@@ -121,10 +125,14 @@ fun MacroEditDialog(
         (draftStart != null && draftEnd != null && (draftEnd.x != draftStart.x || draftEnd.y != draftStart.y))
 
     var buttonKeyCode by rememberSaveable {
-        mutableStateOf(initialBinding?.button?.keyCode ?: TriggerButton.MEDIA_PLAY.keyCode)
+        mutableStateOf(
+            initialBinding?.button?.keyCode
+                ?: initialKeyCode
+                ?: TriggerButton.MEDIA_PLAY.keyCode
+        )
     }
     var pressTypeName by rememberSaveable {
-        mutableStateOf((initialBinding?.pressType ?: PressType.SINGLE).name)
+        mutableStateOf((initialBinding?.pressType ?: initialPressType ?: PressType.SINGLE).name)
     }
     var actionTypeName by rememberSaveable {
         mutableStateOf((initialBinding?.actionType ?: if (initialIsSwipe) ActionType.SWIPE else ActionType.TAP).name)
