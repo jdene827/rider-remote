@@ -12,6 +12,8 @@ import java.util.UUID
  * 1.1.0: 매크로 설정 백업/복원.
  * 1.1.2: 매크로 그룹 목록(`groups`)과 매크로의 `groupId` 를 함께 저장·복원합니다(`formatVersion = 2`).
  * 1.1.3: 다중 대상 앱(`extraTargetPackages`·`extraTargetLabels`)과 그룹 앱 자동 ON/OFF(`packageNames`·`packageLabels`·`autoToggleByApp`)를 저장·복원합니다(`formatVersion = 3`).
+ * 1.2.1: 보드 레이아웃(`board_layout_v2` — 슬롯 틀 + 앱별 매크로 매핑)을 함께 저장·복원합니다(`formatVersion = 4`).
+ *        v3 이하 백업에는 보드가 없으므로, 복원할 때 매크로 목록으로 기본 배치를 만듭니다.
  *
  * 서버·계정 없이 폰 안에서 끝나는 기능입니다. 매크로 목록과 화면 설정을 JSON 한 장으로
  * 내보내고, 같은 JSON 을 다시 읽어 복원합니다. 파일 선택·읽기·쓰기는 액티비티가
@@ -23,7 +25,7 @@ object MacroBackup {
     const val FORMAT = "remote-switch-settings"
 
     /** 파일 형식 번호. 형식이 바뀌면 올리고, 읽을 때 모르는 번호는 거부합니다. */
-    const val FORMAT_VERSION = 3
+    const val FORMAT_VERSION = 4
 
     /**
      * 함께 저장하는 화면 설정.
@@ -46,7 +48,9 @@ object MacroBackup {
         val settings: Settings?,
         val skipped: Int,
         val exportedAtMillis: Long?,
-        val groups: List<MacroGroup> = emptyList()
+        val groups: List<MacroGroup> = emptyList(),
+        /** 1.2.1: 백업에 들어 있던 보드 레이아웃. v3 이하 백업이면 null → 복원 시 기본 배치 */
+        val boardLayout: BoardLayout? = null
     )
 
     /** 읽기 결과: 성공이면 [Ok], 실패면 [Failure] */
@@ -108,6 +112,7 @@ object MacroBackup {
             put("macroCount", macros.length())
             put("groups", groups)
             put("macros", macros)
+            put("boardLayout", store.boardLayout().toJson())
             put("settings", settings)
         }.toString(2)
     }
@@ -166,7 +171,10 @@ object MacroBackup {
                 settings = root.optJSONObject("settings")?.let { readSettings(it) },
                 skipped = read.skipped,
                 exportedAtMillis = parseIsoUtc(root.optString("exportedAt")),
-                groups = groups
+                groups = groups,
+                boardLayout = root.optJSONObject("boardLayout")?.let { board ->
+                    BoardLayout.fromJson(board.toString())
+                }
             )
         )
     }
@@ -270,6 +278,17 @@ object MacroBackup {
         val savedGroups = store.groups()
         val normalizedMacros = normalizeMacroGroups(parsed.macros, savedGroups)
         store.saveBindings(normalizedMacros)
+
+        // 1.2.1: 보드 레이아웃도 함께 복원합니다. 옛 백업(v3 이하)은 매크로 목록으로 기본 배치를 만듭니다.
+        val restoredLayout = parsed.boardLayout
+            ?: BoardLayout.fromLegacy(normalizedMacros, savedGroups)
+        val validGroupIds = savedGroups.map { it.id }.toSet()
+        val validMacroIds = normalizedMacros.map { it.id }.toSet()
+        val retained = restoredLayout.sanitized().retainingMacros(validMacroIds)
+        store.saveBoardLayout(
+            retained.copy(mapping = retained.mapping.filterKeys { it in validGroupIds })
+        )
+        store.clearBoardDraft()
 
         parsed.settings?.let { settings ->
             store.enabled = settings.enabled

@@ -5,7 +5,7 @@
     <string name="board_group_all">전체</string>
     <string name="board_add_tile">매크로 추가</string>
     <string name="board_empty_title">보드가 비어 있습니다. + 를 눌러 버튼을 추가하세요.</string>
-    <string name="board_hint">타일을 길게 눌러 순서를 바꾸고, 눌러서 편집합니다.</string>
+    <string name="board_hint">슬롯을 누르면 그 앱의 매크로를 편집하고, 비어 있으면 새로 만듭니다. 길게 누르면 더 보기.</string>
     <string name="board_menu_edit">편집</string>
     <string name="board_menu_duplicate">복사</string>
     <string name="board_menu_test">테스트</string>
@@ -14,6 +14,29 @@
     <string name="board_move_earlier">앞으로 이동</string>
     <string name="board_move_later">뒤로 이동</string>
     <string name="board_group_off_warning">이 그룹은 꺼져 있습니다. 이 그룹의 매크로는 리모콘에 반응하지 않습니다.</string>
+
+    <!-- 1.2.1: 보드 하나 + 앱별 슬롯 매핑 -->
+    <string name="board_chip_add_app">앱 추가</string>
+    <string name="board_chip_manage">관리</string>
+    <string name="board_decorate">꾸미기</string>
+    <string name="board_decorate_cancel">취소</string>
+    <string name="board_decorate_done">완료</string>
+    <string name="board_decorate_hint">슬롯을 끌어 옮기고, 모서리 핸들로 크기를 조절하세요.</string>
+    <string name="board_decorate_shape_title">모양</string>
+    <string name="board_shape_rounded">둥근사각</string>
+    <string name="board_shape_circle">원형</string>
+    <string name="board_shape_pill">알약</string>
+    <string name="board_slot_remove">슬롯 제거</string>
+    <string name="board_slot_add">슬롯 추가</string>
+    <string name="board_slot_empty">빈 슬롯 · 눌러서 지정</string>
+    <string name="board_empty_board">보드가 비어 있습니다. 꾸미기에서 슬롯 추가를 눌러 주세요.</string>
+    <string name="board_permission_title">접근성·오버레이 권한이 꺼져 있습니다</string>
+    <string name="board_permission_accessibility">접근성 서비스 — 매크로 실행에 필요합니다</string>
+    <string name="board_permission_overlay">다른 앱 위에 표시 — 터치 위치 표시에 필요합니다</string>
+    <string name="board_permission_open">열기</string>
+    <string name="board_overlap_blocked">다른 슬롯과 겹쳐서 옮길 수 없습니다.</string>
+    <string name="board_slot_menu_title">슬롯</string>
+    <string name="board_menu_clear_slot">이 슬롯 비우기</string>
 
     <!-- Key Register Dialog -->
     <string name="key_register_title">등록된 리모콘 키</string>

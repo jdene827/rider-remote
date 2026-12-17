@@ -36,6 +36,7 @@ import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
+import com.jdene.riderremote.data.BoardLayout
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
@@ -75,6 +76,12 @@ class MainActivity : ComponentActivity() {
     private val keyFilterMode = mutableStateOf(KeyFilterMode.INCLUDE_VIRTUAL)
     private val bindings = mutableStateOf<List<MacroBinding>>(emptyList())
     private val groups = mutableStateOf<List<MacroGroup>>(emptyList())
+    /** 1.2.1: 보드 슬롯 틀 + 앱별 매크로 매핑 */
+    private val boardLayout = mutableStateOf(BoardLayout.empty())
+    /** 1.2.1: 꾸미기 모드 초안 (null 이면 사용 모드) */
+    private val boardDraft = mutableStateOf<BoardLayout?>(null)
+    /** 1.2.1: 빈 슬롯을 눌러 연 편집창이 저장되면 (그룹 id → 슬롯 id) 에 매크로를 붙입니다. */
+    private val pendingSlot = mutableStateOf<Pair<String, String>?>(null)
     private val collapsedGroupIds = mutableStateOf<Set<String>>(emptySet())
     private val draftStart = mutableStateOf<ScreenPoint?>(null)
     private val draftEnd = mutableStateOf<ScreenPoint?>(null)
@@ -142,25 +149,61 @@ class MainActivity : ComponentActivity() {
                                 BoardScreen(
                                     bindings = bindings.value,
                                     groups = groups.value,
-                                    onAddNewMacro = {
+                                    layout = boardLayout.value,
+                                    draft = boardDraft.value,
+                                    accessibilityEnabled = accessibilityEnabled.value,
+                                    overlayAllowed = overlayAllowed.value,
+                                    onOpenAccessibility = ::openAccessibilitySettings,
+                                    onOpenOverlay = ::openOverlaySettings,
+                                    onOpenKeyRegister = { showKeyRegisterDialog.value = true },
+                                    onOpenGroupManager = { showGroupManagerDialog.value = true },
+                                    onAddAppGroup = { packageName, label ->
+                                        val created = store.addGroup(label)
+                                        store.setGroupApps(created.id, listOf(packageName), listOf(label))
+                                        refreshState()
+                                    },
+                                    onStartDecorating = {
+                                        val current = store.boardLayout()
+                                        store.saveBoardDraft(current)
+                                        boardDraft.value = current
+                                    },
+                                    onChangeDraft = { next ->
+                                        store.saveBoardDraft(next)
+                                        boardDraft.value = next
+                                    },
+                                    onCancelDecorating = {
+                                        store.clearBoardDraft()
+                                        boardDraft.value = null
+                                    },
+                                    onFinishDecorating = { next ->
+                                        store.saveBoardLayout(next)
+                                        store.clearBoardDraft()
+                                        boardDraft.value = null
+                                        boardLayout.value = store.boardLayout()
+                                    },
+                                    onClearSlot = { groupId, slotId ->
+                                        store.setSlotMapping(groupId, slotId, null)
+                                        boardLayout.value = store.boardLayout()
+                                    },
+                                    onCreateMacro = { groupId, slotId ->
                                         AimBus.consume()
                                         consumedAimSeq = store.aimSeq
                                         store.appliedAimSeq = store.aimSeq
+                                        pendingSlot.value = groupId to slotId
                                         editingMacro.value = null
                                         showAddEditDialog.value = true
                                     },
-                                    onOpenKeyRegister = { showKeyRegisterDialog.value = true },
                                     onEditMacro = { binding ->
                                         AimBus.consume()
                                         consumedAimSeq = store.aimSeq
                                         store.appliedAimSeq = store.aimSeq
+                                        pendingSlot.value = null
                                         editingMacro.value = binding
                                         showAddEditDialog.value = true
                                     },
                                     onDuplicate = ::duplicateMacro,
                                     onTestMacro = ::testMacro,
-                                    onDelete = ::deleteMacro,
-                                    onMoveMacro = ::handleMoveMacro
+                                    onDeleteMacro = ::deleteMacro
                                 )
                             } else {
                                 HomeScreen(
@@ -173,37 +216,17 @@ class MainActivity : ComponentActivity() {
                                     remoteDeviceName = remoteDeviceName.value,
                                     keyFilterMode = keyFilterMode.value,
                                     lastKey = lastKey,
-                                    bindings = bindings.value,
-                                    groups = groups.value,
-                                    collapsedGroupIds = collapsedGroupIds.value,
-                                    draftStart = draftStart.value,
-                                    draftEnd = draftEnd.value,
+                                    macroCount = bindings.value.size,
+                                    registeredKeyCount = registeredKeys.value.size,
                                     lastBackupAtMillis = lastBackupAtMillis.value,
                                     onOpenAccessibility = ::openAccessibilitySettings,
                                     onOpenOverlayPermission = ::openOverlaySettings,
                                     onOpenBatterySettings = ::openBatterySettings,
-                                    onShowAim = { startAimOverlay(AimSlot.BOTH) },
                                     onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
                                     onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
                                     onClearLastKey = { KeyDiagnostics.clear() },
-                                    onAddNewMacro = {
-                                        AimBus.consume()
-                                        consumedAimSeq = store.aimSeq
-                                        store.appliedAimSeq = store.aimSeq
-                                        editingMacro.value = null
-                                        showAddEditDialog.value = true
-                                    },
-                                    onQuickAdd = {},
-                                    onEditMacro = { binding ->
-                                        AimBus.consume()
-                                        consumedAimSeq = store.aimSeq
-                                        store.appliedAimSeq = store.aimSeq
-                                        editingMacro.value = binding
-                                        showAddEditDialog.value = true
-                                    },
-                                    onDuplicate = ::duplicateMacro,
-                                    onTestMacro = ::testMacro,
-                                    onDelete = ::deleteMacro,
+                                    onOpenKeyRegister = { showKeyRegisterDialog.value = true },
+                                    onOpenGroupManager = { showGroupManagerDialog.value = true },
                                     onToggleRemote = { enabled ->
                                         remoteEnabled.value = enabled
                                         store.enabled = enabled
@@ -213,26 +236,18 @@ class MainActivity : ComponentActivity() {
                                         store.showExecutionVisual = enabled
                                     },
                                     onOpenVisualStyle = { showVisualStyleDialog.value = true },
-                                    onToggleGroup = { id, enabled ->
-                                        store.setGroupEnabled(id, enabled)
-                                        refreshState()
-                                    },
-                                    onToggleGroupCollapsed = { id ->
-                                        val next = id !in collapsedGroupIds.value
-                                        store.setGroupCollapsed(id, next)
-                                        collapsedGroupIds.value = store.collapsedGroupIds()
-                                    },
-                                    onOpenGroupManager = { showGroupManagerDialog.value = true },
                                     onExportBackup = ::startExportBackup,
-                                    onImportBackup = ::startImportBackup,
-                                    onMoveMacro = ::handleMoveMacro
+                                    onImportBackup = ::startImportBackup
                                 )
                             }
                         }
 
                         // 1.2.0: 광고 배너는 앱 전체에서 한 개, 보드·설정 두 탭 모두에서 보이는 자리(탭 바 바로 위)에 놓습니다.
                         // 시스템 내비게이션 바에 가리지 않도록 탭 바 아래가 아니라 위에 둡니다.
-                        HomeBannerAd()
+                        // 1.2.1: 꾸미기 모드에서는 슬롯 핸들을 누리지 않도록 배너를 숨깁니다.
+                        if (!(currentTab == "board" && boardDraft.value != null)) {
+                            HomeBannerAd()
+                        }
 
                         NavigationBar {
                             NavigationBarItem(
@@ -350,10 +365,13 @@ class MainActivity : ComponentActivity() {
                                 onDismiss = {
                                     KeyLearn.stop()
                                     AimBus.consume()
+                                    pendingSlot.value = null
                                     showAddEditDialog.value = false
                                     editingMacro.value = null
                                 },
                                 onSave = ::handleSaveMacro,
+                                // 1.2.1: 보드의 빈 슬롯에서 열었으면 그 앱(칩) 그룹으로 저장합니다.
+                                initialGroupId = pendingSlot.value?.first,
                                 // 1.2.0: 등록해 둔 리모콘 키를 편집 화면에서 골라 씁니다.
                                 registeredKeys = registeredKeys.value,
                                 onRegisterKeys = { showKeyRegisterDialog.value = true },
@@ -473,6 +491,8 @@ class MainActivity : ComponentActivity() {
         bindings.value = store.bindings()
         groups.value = store.groups()
         collapsedGroupIds.value = store.collapsedGroupIds()
+        boardLayout.value = store.boardLayout()
+        boardDraft.value = store.boardDraft()
         draftStart.value = store.draftStart
         draftEnd.value = store.draftEnd
         lastBackupAtMillis.value = store.lastBackupAtMillis
@@ -600,6 +620,15 @@ class MainActivity : ComponentActivity() {
 
         showAddEditDialog.value = false
         refreshState()
+        // 1.2.1: 빈 슬롯에서 연 편집창이면, 저장한 매크로를 그 슬롯에 바로 붙입니다.
+        //        (편집창에서 그룹을 바꿔 저장했다면 그 그룹의 슬롯 매핑으로 넣습니다.)
+        pendingSlot.value?.let { (_, slotId) ->
+            val knownGroupIds = store.groups().map { it.id }.toSet()
+            val groupId = if (binding.groupId in knownGroupIds) binding.groupId else MacroGroup.DEFAULT_ID
+            store.setSlotMapping(groupId, slotId, binding.id)
+            boardLayout.value = store.boardLayout()
+        }
+        pendingSlot.value = null
         Toast.makeText(this, getString(R.string.toast_macro_saved), Toast.LENGTH_SHORT).show()
     }
 

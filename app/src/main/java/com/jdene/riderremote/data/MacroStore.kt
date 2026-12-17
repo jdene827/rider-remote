@@ -176,6 +176,83 @@ class MacroStore(context: Context) {
 
     fun remove(id: String) {
         saveBindings(bindings().filterNot { it.id == id })
+        // 1.2.1: 지운 매크로가 보드 슬롯에 남아 빈 카드로 보이지 않게 매핑도 함께 정리합니다.
+        val cleaned = boardLayout().withoutMacro(id)
+        saveBoardLayout(cleaned)
+    }
+
+    // ----------------------------------------------------------------
+    // 1.2.1: 보드 레이아웃(board_layout_v2) — 슬롯 틀 + 앱별 매크로 매핑
+    // ----------------------------------------------------------------
+
+    /**
+     * 지금 보드 레이아웃을 읽습니다.
+     *
+     * 저장된 값이 없으면(1.2.0 → 1.2.1 첫 실행) 1.2.0의 매크로 목록을 26칸 기준 타일로 옮겨
+     * 슬롯·매핑을 만들고, 옮기기 전 값을 `board_v1_backup` 에 보관합니다.
+     */
+    fun boardLayout(): BoardLayout {
+        val raw = prefs.getString(KEY_BOARD_LAYOUT_V2, null)
+        BoardLayout.fromJson(raw)?.let { return it }
+
+        val migrated = BoardLayout.fromLegacy(bindings(), groups())
+        backupLegacyBoardOnce()
+        saveBoardLayout(migrated)
+        return migrated
+    }
+
+    fun saveBoardLayout(layout: BoardLayout) {
+        prefs.edit().putString(KEY_BOARD_LAYOUT_V2, layout.toJson().toString()).apply()
+    }
+
+    /** 꾸미기 모드 초안 — [완료] 전까지는 이 값만 바뀌고 보드에는 반영되지 않습니다. */
+    fun boardDraft(): BoardLayout? = BoardLayout.fromJson(prefs.getString(KEY_BOARD_LAYOUT_DRAFT, null))
+
+    fun saveBoardDraft(layout: BoardLayout) {
+        prefs.edit().putString(KEY_BOARD_LAYOUT_DRAFT, layout.toJson().toString()).apply()
+    }
+
+    fun clearBoardDraft() {
+        prefs.edit().remove(KEY_BOARD_LAYOUT_DRAFT).apply()
+    }
+
+    /** 앱(그룹) 칩 하나에서 슬롯에 매크로를 붙이거나(null 이면 비우기) 저장합니다. */
+    fun setSlotMapping(groupId: String, slotId: String, macroId: String?) {
+        saveBoardLayout(boardLayout().withMapping(groupId, slotId, macroId))
+    }
+
+    /** 슬롯 하나를 없앱니다(모든 앱에서 함께 사라집니다). */
+    fun removeBoardSlot(slotId: String) {
+        saveBoardLayout(boardLayout().withoutSlot(slotId))
+    }
+
+    /** 백업 복원 뒤 매크로·그룹에 맞춰 보드 매핑을 정리합니다. */
+    fun pruneBoardMapping() {
+        val validMacroIds = bindings().map { it.id }.toSet()
+        val validGroupIds = groups().map { it.id }.toSet()
+        val current = boardLayout()
+        val retained = current.retainingMacros(validMacroIds)
+        val cleaned = retained.copy(mapping = retained.mapping.filterKeys { it in validGroupIds })
+        if (cleaned != current) saveBoardLayout(cleaned)
+    }
+
+    /**
+     * 1.2.1 첫 변환 직전의 1.2.0 값(매크로 목록·그룹)을 한 번만 남겨 둡니다.
+     * 사용자가 "꾸미기"로 배치를 갈아엎어도 예전 순서를 되돌아볼 수 있게 하기 위함입니다.
+     */
+    private fun backupLegacyBoardOnce() {
+        if (prefs.contains(KEY_BOARD_V1_BACKUP)) return
+        val array = JSONArray()
+        bindings().forEach { array.put(it.toJson()) }
+        val groupArray = JSONArray()
+        groups().forEach { groupArray.put(it.toJson()) }
+        val backup = org.json.JSONObject().apply {
+            put("backedUpAt", System.currentTimeMillis())
+            put("version", "1.2.0")
+            put("bindings", array)
+            put("groups", groupArray)
+        }
+        prefs.edit().putString(KEY_BOARD_V1_BACKUP, backup.toString()).apply()
     }
 
     // ----------------------------------------------------------------
@@ -371,6 +448,8 @@ class MacroStore(context: Context) {
         }
         saveBindings(moved)
         saveGroups(groups().filterNot { it.id == id })
+        // 1.2.1: 지운 앱(그룹)의 슬롯 매핑을 남겨 두면 매크로가 공통 보드에 튀어나오므로 함께 지웁니다.
+        saveBoardLayout(boardLayout().withoutGroup(id))
         setGroupCollapsed(id, false)
     }
 
@@ -582,6 +661,11 @@ class MacroStore(context: Context) {
         const val KEY_APPLIED_AIM_SEQ = "applied_aim_seq"
         const val KEY_LAST_BACKUP_AT = "last_backup_at"
         const val KEY_LAST_SAVED_ID = "last_saved_binding_id"
+
+        /* 1.2.1: 보드 레이아웃(슬롯 + 앱별 매핑) · 꾸미기 초안 · 1.2.0 값 백업 */
+        const val KEY_BOARD_LAYOUT_V2 = "board_layout_v2"
+        const val KEY_BOARD_LAYOUT_DRAFT = "board_layout_v2_draft"
+        const val KEY_BOARD_V1_BACKUP = "board_v1_backup"
 
         /**
          * 1 = 0.2.0 기본값(72% ↔ 30%)
