@@ -284,10 +284,11 @@ object MacroBackup {
             ?: BoardLayout.fromLegacy(normalizedMacros, savedGroups)
         val validGroupIds = savedGroups.map { it.id }.toSet()
         val validMacroIds = normalizedMacros.map { it.id }.toSet()
-        val retained = restoredLayout.sanitized().retainingMacros(validMacroIds)
-        store.saveBoardLayout(
-            retained.copy(mapping = retained.mapping.filterKeys { it in validGroupIds })
-        )
+        val returned = restoredLayout.sanitized().retainingMacros(validMacroIds)
+        // 1.2.2: 복원한 보드도 버튼 하나 = 슬롯 하나로 맞춥니다.
+        val prepared = returned.copy(mapping = returned.mapping.filterKeys { it in validGroupIds })
+            .consolidated(normalizedMacros)
+        store.saveBoardLayout(prepared)
         store.clearBoardDraft()
 
         parsed.settings?.let { settings ->

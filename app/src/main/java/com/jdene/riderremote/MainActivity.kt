@@ -37,8 +37,6 @@ import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.BoardLayout
-import com.jdene.riderremote.data.BoardSlot
-import com.jdene.riderremote.data.SlotShape
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
@@ -49,6 +47,7 @@ import com.jdene.riderremote.data.MacroBackup
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RegisteredKey
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
@@ -64,6 +63,17 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * 1.2.2: 보드 슬롯(물리 버튼 하나)에서 "한 번/두 번/세 번/길게" 중 하나를 추가할 때,
+     * 저장이 끝나면 이 슬롯에 매크로를 붙이고 그 버튼·누름 방식을 미리 채워 둡니다.
+     */
+    private data class PendingSlotTarget(
+        val groupId: String,
+        val slotId: String,
+        val pressType: PressType,
+        val keyCode: Int?
+    )
 
     private lateinit var store: MacroStore
 
@@ -82,8 +92,8 @@ class MainActivity : ComponentActivity() {
     private val boardLayout = mutableStateOf(BoardLayout.empty())
     /** 1.2.1: 꾸미기 모드 초안 (null 이면 사용 모드) */
     private val boardDraft = mutableStateOf<BoardLayout?>(null)
-    /** 1.2.1: 빈 슬롯을 눌러 연 편집창이 저장되면 (그룹 id → 슬롯 id) 에 매크로를 붙입니다. */
-    private val pendingSlot = mutableStateOf<Pair<String, String>?>(null)
+    /** 1.2.2: 보드 슬롯(물리 버튼)에서 "한 번/두 번/세 번/길게" 중 하나를 추가하러 열 때의 대상. */
+    private val pendingSlot = mutableStateOf<PendingSlotTarget?>(null)
     /** 1.2.1: 보드 상단에서 고른 앱 칩(그룹 id) — 탭을 오가도 유지합니다. */
     private val boardGroupId = mutableStateOf(MacroGroup.DEFAULT_ID)
     private val collapsedGroupIds = mutableStateOf<Set<String>>(emptySet())
@@ -188,14 +198,23 @@ class MainActivity : ComponentActivity() {
                                         boardLayout.value = store.boardLayout()
                                     },
                                     onClearSlot = { groupId, slotId ->
-                                        store.setSlotMapping(groupId, slotId, null)
+                                        store.clearSlotMapping(groupId, slotId)
                                         boardLayout.value = store.boardLayout()
                                     },
-                                    onCreateMacro = { groupId, slotId ->
+                                    onClearPress = { groupId, slotId, macroId ->
+                                        store.removeSlotMacro(groupId, slotId, macroId)
+                                        boardLayout.value = store.boardLayout()
+                                    },
+                                    onCreateMacro = { groupId, slotId, pressType, keyCode ->
                                         AimBus.consume()
                                         consumedAimSeq = store.aimSeq
                                         store.appliedAimSeq = store.aimSeq
-                                        pendingSlot.value = groupId to slotId
+                                        pendingSlot.value = PendingSlotTarget(
+                                            groupId = groupId,
+                                            slotId = slotId,
+                                            pressType = pressType,
+                                            keyCode = keyCode
+                                        )
                                         editingMacro.value = null
                                         showAddEditDialog.value = true
                                     },
@@ -207,7 +226,6 @@ class MainActivity : ComponentActivity() {
                                         editingMacro.value = binding
                                         showAddEditDialog.value = true
                                     },
-                                    onDuplicate = ::duplicateMacro,
                                     onTestMacro = ::testMacro,
                                     onDeleteMacro = ::deleteMacro
                                 )
@@ -377,7 +395,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onSave = ::handleSaveMacro,
                                 // 1.2.1: 보드의 빈 슬롯에서 열었으면 그 앱(칩) 그룹으로 저장합니다.
-                                initialGroupId = pendingSlot.value?.first,
+                                initialGroupId = pendingSlot.value?.groupId,
+                                // 1.2.2: 고른 버튼과 누름 방식을 편집 화면에 미리 채워 둡니다.
+                                initialKeyCode = pendingSlot.value?.keyCode,
+                                initialPressType = pendingSlot.value?.pressType,
                                 // 1.2.0: 등록해 둔 리모콘 키를 편집 화면에서 골라 씁니다.
                                 registeredKeys = registeredKeys.value,
                                 onRegisterKeys = { showKeyRegisterDialog.value = true },
@@ -570,47 +591,6 @@ class MainActivity : ComponentActivity() {
         ).show()
     }
 
-    /**
-     * 1.1.4: 카드 메뉴의 '복사'. 저장소에서 원본 바로 뒤에 복사본을 넣고 목록만 갱신합니다.
-     * 롱프레스 콜백 안에서 다이얼로그를 열지 않고, 실패해도 앱이 종료되지 않습니다.
-     *
-     * 1.2.1: 목록 화면이 없어졌으므로, 복사본이 보드에서 사라지지 않도록
-     * 지금 앱 칩의 빈 슬롯(없으면 새 슬롯)에 바로 올립니다.
-     */
-    private fun duplicateMacro(binding: MacroBinding) {
-        val copy = runCatching { store.duplicateAfter(binding) }.getOrNull()
-        if (copy == null) {
-            Toast.makeText(this, getString(R.string.toast_macro_copy_failed), Toast.LENGTH_SHORT).show()
-            return
-        }
-        runCatching {
-            val groupId = boardGroupId.value
-            val layout = store.boardLayout()
-            val emptySlot = layout.slots.firstOrNull { slot ->
-                layout.mapping[groupId]?.get(slot.slotId) == null &&
-                    layout.mapping[MacroGroup.DEFAULT_ID]?.get(slot.slotId) == null
-            }
-            if (emptySlot != null) {
-                store.saveBoardLayout(layout.withMapping(groupId, emptySlot.slotId, copy.id))
-            } else {
-                val (x, y) = layout.freePosition()
-                val slot = BoardSlot(
-                    slotId = java.util.UUID.randomUUID().toString(),
-                    x = x,
-                    y = y,
-                    w = BoardLayout.DEFAULT_TILE,
-                    h = BoardLayout.DEFAULT_TILE,
-                    shape = SlotShape.ROUNDED
-                )
-                store.saveBoardLayout(
-                    layout.withSlot(slot).withMapping(groupId, slot.slotId, copy.id)
-                )
-            }
-        }
-        refreshState()
-        Toast.makeText(this, getString(R.string.home_macro_duplicate_done), Toast.LENGTH_SHORT).show()
-    }
-
     /** 1.1.4: 카드 손잡이를 끌어 바뀐 그룹 안 순서를 저장소에 반영합니다. */
     private fun handleMoveMacro(groupId: String, fromIndex: Int, toIndex: Int) {
         val moved = runCatching { store.moveWithinGroup(groupId, fromIndex, toIndex) }
@@ -653,12 +633,12 @@ class MainActivity : ComponentActivity() {
 
         showAddEditDialog.value = false
         refreshState()
-        // 1.2.1: 빈 슬롯에서 연 편집창이면, 저장한 매크로를 그 슬롯에 바로 붙입니다.
+        // 1.2.2: 슬롯(버튼)에서 연 편집창이면, 저장한 매크로를 그 슬롯에 바로 붙입니다.
         //        (편집창에서 그룹을 바꿔 저장했다면 그 그룹의 슬롯 매핑으로 넣습니다.)
-        pendingSlot.value?.let { (_, slotId) ->
+        pendingSlot.value?.let { target ->
             val knownGroupIds = store.groups().map { it.id }.toSet()
             val groupId = if (binding.groupId in knownGroupIds) binding.groupId else MacroGroup.DEFAULT_ID
-            store.setSlotMapping(groupId, slotId, binding.id)
+            store.addSlotMacro(groupId, target.slotId, binding.id)
             boardLayout.value = store.boardLayout()
         }
         pendingSlot.value = null

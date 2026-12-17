@@ -193,12 +193,21 @@ class MacroStore(context: Context) {
      */
     fun boardLayout(): BoardLayout {
         val raw = prefs.getString(KEY_BOARD_LAYOUT_V2, null)
-        BoardLayout.fromJson(raw)?.let { return it }
+        val stored = BoardLayout.fromJson(raw)
+        val base = stored ?: run {
+            backupLegacyBoardOnce()
+            BoardLayout.fromLegacy(bindings(), groups()).also { saveBoardLayout(it) }
+        }
 
-        val migrated = BoardLayout.fromLegacy(bindings(), groups())
-        backupLegacyBoardOnce()
-        saveBoardLayout(migrated)
-        return migrated
+        // 1.2.2: 같은 물리 버튼의 동작들을 슬롯 하나로 한 번만 합칩니다.
+        //         (이후에는 사용자가 정한 배치를 그대로 존중합니다.)
+        if (!prefs.getBoolean(KEY_BOARD_BUTTON_MERGE, false)) {
+            val merged = base.consolidated(bindings())
+            saveBoardLayout(merged)
+            prefs.edit().putBoolean(KEY_BOARD_BUTTON_MERGE, true).apply()
+            return merged
+        }
+        return base
     }
 
     fun saveBoardLayout(layout: BoardLayout) {
@@ -216,9 +225,22 @@ class MacroStore(context: Context) {
         prefs.edit().remove(KEY_BOARD_LAYOUT_DRAFT).apply()
     }
 
-    /** 앱(그룹) 칩 하나에서 슬롯에 매크로를 붙이거나(null 이면 비우기) 저장합니다. */
-    fun setSlotMapping(groupId: String, slotId: String, macroId: String?) {
-        saveBoardLayout(boardLayout().withMapping(groupId, slotId, macroId))
+    /**
+     * 1.2.2: 그 앱(그룹)의 슬롯 하나(물리 버튼 하나)에 매크로를 더합니다.
+     * 누름 방식이 다른 동작들이 같은 슬롯에 함께 들어갑니다.
+     */
+    fun addSlotMacro(groupId: String, slotId: String, macroId: String) {
+        saveBoardLayout(boardLayout().withMacro(groupId, slotId, macroId))
+    }
+
+    /** 그 슬롯(버튼)의 동작 하나만 매핑에서 뺍니다(매크로 자체는 남겨 둡니다). */
+    fun removeSlotMacro(groupId: String, slotId: String, macroId: String) {
+        saveBoardLayout(boardLayout().withoutMacroAt(groupId, slotId, macroId))
+    }
+
+    /** 그 슬롯(버튼)을 그 앱에서 통째로 비웁니다. */
+    fun clearSlotMapping(groupId: String, slotId: String) {
+        saveBoardLayout(boardLayout().withMapping(groupId, slotId, emptyList()))
     }
 
     /** 슬롯 하나를 없앱니다(모든 앱에서 함께 사라집니다). */
@@ -408,7 +430,15 @@ class MacroStore(context: Context) {
     // ----------------------------------------------------------------
 
     fun groups(): List<MacroGroup> {
-        val raw = prefs.getString(KEY_MACRO_GROUPS, null) ?: return listOf(MacroGroup.default())
+        val raw = prefs.getString(KEY_MACRO_GROUPS, null)
+        if (raw == null) {
+            // 1.2.2: 처음 실행에는 `미지정` 하나만 저장합니다.
+            //         배민·쿠팡 같은 특정 앱을 미리 칩으로 만들지 않고, 다른 앱 칩은 사용자가
+            //         보드의 `+ 앱 추가`로 직접 골랐을 때만 생깁니다.
+            val seeded = listOf(MacroGroup.default())
+            saveGroups(seeded)
+            return seeded
+        }
         val parsed = runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
@@ -666,6 +696,9 @@ class MacroStore(context: Context) {
         const val KEY_BOARD_LAYOUT_V2 = "board_layout_v2"
         const val KEY_BOARD_LAYOUT_DRAFT = "board_layout_v2_draft"
         const val KEY_BOARD_V1_BACKUP = "board_v1_backup"
+
+        /* 1.2.2: 같은 물리 버튼의 동작들을 슬롯 하나로 합쳤는지 */
+        const val KEY_BOARD_BUTTON_MERGE = "board_button_merge_v3"
 
         /**
          * 1 = 0.2.0 기본값(72% ↔ 30%)
