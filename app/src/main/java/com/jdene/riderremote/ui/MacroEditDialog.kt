@@ -505,17 +505,6 @@ fun MacroEditDialog(
                         )
                     }
 
-                    // 슬롯이 정해 둔 버튼·누름 방식 — 바꿀 수 없으므로 한 줄로만 알려 줍니다.
-                    Text(
-                        text = safeString(
-                            R.string.macro_slot_locked_value,
-                            triggerLabel(button),
-                            pressLabel(pressType)
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
                     // 2. 탭 프리셋의 터치 방식 (좌표 조준점 / 글자 인식)
                     if (preset == DeliveryPreset.TAP) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
