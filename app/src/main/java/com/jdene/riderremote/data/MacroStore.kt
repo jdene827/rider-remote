@@ -430,7 +430,15 @@ class MacroStore(context: Context) {
     // ----------------------------------------------------------------
 
     fun groups(): List<MacroGroup> {
-        val raw = prefs.getString(KEY_MACRO_GROUPS, null) ?: return listOf(MacroGroup.default())
+        val raw = prefs.getString(KEY_MACRO_GROUPS, null)
+        if (raw == null) {
+            // 1.2.2: 처음 실행에는 `미지정` 하나만 저장합니다.
+            //         배민·쿠팡 같은 특정 앱을 미리 칩으로 만들지 않고, 다른 앱 칩은 사용자가
+            //         보드의 `+ 앱 추가`로 직접 골랐을 때만 생깁니다.
+            val seeded = listOf(MacroGroup.default())
+            saveGroups(seeded)
+            return seeded
+        }
         val parsed = runCatching {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
