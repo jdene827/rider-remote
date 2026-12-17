@@ -91,6 +91,27 @@ fun triggerLabel(button: TriggerButton): String {
     return if (resId != 0) stringResource(resId) else button.label
 }
 
+/**
+ * 1.2.3: 슬롯(또는 등록된 키)에 보여 줄 키 이름.
+ *
+ * 기본 5키는 기기 언어로 번역해 보여 주고, 자벼 정의 키는 사용자가 붙인 이름을 씁니다.
+ */
+@Composable
+fun slotKeyText(keyCode: Int, label: String?): String {
+    val preset = TriggerButton.fromKeyCode(keyCode)
+    if (preset != null) return triggerLabel(preset)
+    val stored = label?.trim()?.takeIf { it.isNotEmpty() }
+    return stored ?: TriggerButton.keyCodeName(keyCode)
+}
+
+/** Compose 밖(토스트·저장소)에서 쓰는 같은 이름 보기. */
+fun slotKeyText(context: Context, keyCode: Int, label: String?): String {
+    val resId = triggerLabelRes(TriggerButton.of(keyCode))
+    if (resId != 0) return context.getString(resId)
+    val stored = label?.trim()?.takeIf { it.isNotEmpty() }
+    return stored ?: TriggerButton.keyCodeName(keyCode)
+}
+
 @Composable
 fun keyFilterLabel(mode: KeyFilterMode): String {
     return stringResource(keyFilterLabelRes(mode))

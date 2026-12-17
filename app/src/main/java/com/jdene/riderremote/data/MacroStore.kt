@@ -194,7 +194,7 @@ class MacroStore(context: Context) {
     fun boardLayout(): BoardLayout {
         val raw = prefs.getString(KEY_BOARD_LAYOUT_V2, null)
         val stored = BoardLayout.fromJson(raw)
-        val base = stored ?: run {
+        var base = stored ?: run {
             backupLegacyBoardOnce()
             BoardLayout.fromLegacy(bindings(), groups()).also { saveBoardLayout(it) }
         }
@@ -202,10 +202,17 @@ class MacroStore(context: Context) {
         // 1.2.2: 같은 물리 버튼의 동작들을 슬롯 하나로 한 번만 합칩니다.
         //         (이후에는 사용자가 정한 배치를 그대로 존중합니다.)
         if (!prefs.getBoolean(KEY_BOARD_BUTTON_MERGE, false)) {
-            val merged = base.consolidated(bindings())
-            saveBoardLayout(merged)
+            base = base.consolidated(bindings())
+            saveBoardLayout(base)
             prefs.edit().putBoolean(KEY_BOARD_BUTTON_MERGE, true).apply()
-            return merged
+        }
+
+        // 1.2.3: 슬롯마다 담당 리모콘 키를 한 번 채워 둡니다(기존 매크로의 키코드 승격 + 중복 정리).
+        if (!prefs.getBoolean(KEY_BOARD_SLOT_KEY, false)) {
+            val promoted = base.promoteKeys(bindings())
+            if (promoted != base) saveBoardLayout(promoted)
+            prefs.edit().putBoolean(KEY_BOARD_SLOT_KEY, true).apply()
+            base = promoted
         }
         return base
     }
@@ -243,9 +250,91 @@ class MacroStore(context: Context) {
         saveBoardLayout(boardLayout().withMapping(groupId, slotId, emptyList()))
     }
 
+    /**
+     * 1.2.3: 슬롯에 리모콘 키를 정합니다(빈 슬롯이면 등록, 이미 키가 있으면 변경).
+     *
+     * 그 슬롯에 붙어 있던 동작(매크로)들의 키코드도 같이 바꿔, 화면에 보이는 키와 실제로
+     * 실행되는 키가 어긋나지 않게 합니다. 이미 다른 슬롯이 쓰는 키면 아무것도 바꾸지 않고 false.
+     */
+    fun assignSlotKey(slotId: String, keyCode: Int, keyLabel: String?): Boolean {
+        if (keyCode <= 0) return false
+        val current = boardLayout()
+        if (current.slotUsingKey(keyCode, slotId) != null) return false
+
+        saveBoardLayout(current.withSlotKey(slotId, keyCode, keyLabel))
+
+        val targetIds = current.macroIdsForSlot(slotId)
+        if (targetIds.isNotEmpty()) {
+            val updated = bindings().map { binding ->
+                if (binding.id in targetIds && binding.button.keyCode != keyCode) {
+                    binding.copy(button = TriggerButton.of(keyCode))
+                } else {
+                    binding
+                }
+            }
+            saveBindings(updated)
+        }
+        return true
+    }
+
+    /** 그 슬롯에 붙은 동작 수 (키를 바꿨을 때 몇 개가 함께 바뀌었는지 알리려고). */
+    fun slotMacroCount(slotId: String): Int = boardLayout().macroIdsForSlot(slotId).size
+
     /** 슬롯 하나를 없앱니다(모든 앱에서 함께 사라집니다). */
     fun removeBoardSlot(slotId: String) {
         saveBoardLayout(boardLayout().withoutSlot(slotId))
+    }
+
+    /**
+     * 1.2.3: 꾸미기에서 슬롯을 지웠을 때, 그 슬롯에 묶여 있던 매크로도 함께 정리합니다.
+     *
+     * [groupId]는 지금 고른 앱 칩입니다. 그 그룹에 묶여 있던 동작만 지우고, 다른 앱 탭에서
+     * 보던 공통(`미지정`) 동작은 매크로 자체를 지우지 않습니다(매핑만 정리됨).
+     * 또 다른 슬롯에서도 쓰고 있는 매크로는 그대로 둡니다.
+     *
+     * @return 실제로 지운 매크로 수
+     */
+    fun removeBoardSlotWithActions(slotId: String, groupId: String, before: BoardLayout): Int {
+        val candidates = before.macroIdsFor(groupId, slotId)
+        saveBoardLayout(boardLayout().withoutSlot(slotId))
+        return removeOrphanMacros(candidates, groupId)
+    }
+
+    /**
+     * 1.2.3: 슬롯에서 키 연결을 해제합니다. 그 슬롯에 묶여 있던 이 앱의 동작도 정리해,
+     * 보드에 키도 동작도 없던 매크로(고아)가 남지 않게 합니다.
+     */
+    fun detachSlotKey(slotId: String, groupId: String): Int {
+        val current = boardLayout()
+        val slot = current.slot(slotId) ?: return 0
+        val candidates = current.macroIdsFor(groupId, slotId)
+        val cleared = current
+            .withMapping(groupId, slotId, emptyList())
+            .withSlot(slot.copy(keyCode = null, keyLabel = null))
+        saveBoardLayout(cleared)
+        return removeOrphanMacros(candidates, groupId)
+    }
+
+    /**
+     * 1.2.3: 보드 어느 슬롯에도 더 이상 묶이지 않은 매크로(고아)를 지웁니다.
+     *
+     * 고아 매크로가 남아 있으면 새 동작을 저장할 때 "기존 매크로에 덮어쓸까요?" 같은
+     * 확인이 떠서 사용자를 헷갈리게 합니다.
+     */
+    private fun removeOrphanMacros(candidates: Collection<String>, groupId: String): Int {
+        if (candidates.isEmpty()) return 0
+        val groupOf = bindings().associate { it.id to it.groupId }
+        val stillMapped = HashSet<String>()
+        boardLayout().mapping.values.forEach { perSlot ->
+            perSlot.values.forEach { ids -> stillMapped.addAll(ids) }
+        }
+        val deletable = candidates.filter { id ->
+            val owningGroup = groupOf[id] ?: return@filter false
+            owningGroup == groupId && id !in stillMapped
+        }.toSet()
+        if (deletable.isEmpty()) return 0
+        saveBindings(bindings().filterNot { it.id in deletable })
+        return deletable.size
     }
 
     /** 백업 복원 뒤 매크로·그룹에 맞춰 보드 매핑을 정리합니다. */
@@ -699,6 +788,9 @@ class MacroStore(context: Context) {
 
         /* 1.2.2: 같은 물리 버튼의 동작들을 슬롯 하나로 합쳤는지 */
         const val KEY_BOARD_BUTTON_MERGE = "board_button_merge_v3"
+
+        /* 1.2.3: 슬롯마다 담당 리모콘 키를 채웠는지 */
+        const val KEY_BOARD_SLOT_KEY = "board_slot_key_v4"
 
         /**
          * 1 = 0.2.0 기본값(72% ↔ 30%)

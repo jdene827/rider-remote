@@ -102,6 +102,11 @@ fun MacroEditDialog(
     //        그 버튼과 누름 방식을 미리 골라 둡니다.
     initialKeyCode: Int? = null,
     initialPressType: PressType? = null,
+    // 1.2.3: 보드 슬롯이 들고 있는 키·누름 방식. 잠겨 있으면 편집 화면에서 바꿀 수 없습니다.
+    lockedKeyCode: Int? = null,
+    lockedPressType: PressType? = null,
+    // 1.2.3: 슬롯에서 새 동작을 넣을 때는 중복 확인을 거치지 않고 바로 저장/교체합니다.
+    autoResolveDuplicates: Boolean = false,
     // 1.2.0: 한 번 등록해 둔 리모콘 키를 매크로마다 골라 씁니다.
     registeredKeys: List<RegisteredKey> = emptyList(),
     onRegisterKeys: () -> Unit = {},
@@ -126,13 +131,16 @@ fun MacroEditDialog(
 
     var buttonKeyCode by rememberSaveable {
         mutableStateOf(
-            initialBinding?.button?.keyCode
+            lockedKeyCode
+                ?: initialBinding?.button?.keyCode
                 ?: initialKeyCode
                 ?: TriggerButton.MEDIA_PLAY.keyCode
         )
     }
     var pressTypeName by rememberSaveable {
-        mutableStateOf((initialBinding?.pressType ?: initialPressType ?: PressType.SINGLE).name)
+        mutableStateOf(
+            (lockedPressType ?: initialBinding?.pressType ?: initialPressType ?: PressType.SINGLE).name
+        )
     }
     var actionTypeName by rememberSaveable {
         mutableStateOf((initialBinding?.actionType ?: if (initialIsSwipe) ActionType.SWIPE else ActionType.TAP).name)
@@ -348,7 +356,7 @@ fun MacroEditDialog(
 
     LaunchedEffect(lastLearnedKey, isLearning) {
         val key = lastLearnedKey
-        if (isLearning && key != null) {
+        if (isLearning && key != null && lockedKeyCode == null) {
             buttonKeyCode = key.keyCode
             learnedResult = key
             isLearning = false
@@ -544,6 +552,42 @@ fun MacroEditDialog(
                     }
                 }
 
+                // 1.2.3: 슬롯이 키와 누름 방식을 고정하고 있으면 여기서 바꿀 수 없습니다.
+                if (lockedKeyCode != null || lockedPressType != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SectionTitle(stringResource(R.string.macro_section_button))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = safeString(
+                                        R.string.macro_slot_locked_value,
+                                        triggerLabel(button),
+                                        pressLabel(pressType)
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = stringResource(R.string.macro_slot_locked_hint),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
                 // 2. 리모콘 키 — 한 번 등록해 둔 키가 먼저 보이고, 고르면 그 키로 저장됩니다.
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -656,6 +700,7 @@ fun MacroEditDialog(
                             )
                         }
                     }
+                }
                 }
 
                 // 4. 동작 — 고른 동작의 세부만 바로 아래에 보입니다.
@@ -1315,12 +1360,14 @@ fun MacroEditDialog(
                             it.allTargetPackages.toSet() == targetSet
                     }
 
-                    if (duplicate != null) {
+                    if (duplicate != null && !autoResolveDuplicates) {
                         pendingBinding = bindingToSave
                         showOverwriteConfirm = true
                     } else {
                         KeyLearn.stop()
-                        onSave(bindingToSave, false)
+                        // 1.2.3: 슬롯에서 넣는 동작은 그 슬롯의 키·누름 방식이 이미 정해져 있어
+                        //        고아 매크로와 겹쳐도 다시 묻지 않고 바로 교체합니다.
+                        onSave(bindingToSave, duplicate != null)
                     }
                 }
                     ) {
