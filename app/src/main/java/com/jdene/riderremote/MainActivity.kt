@@ -82,6 +82,8 @@ class MainActivity : ComponentActivity() {
     private val boardDraft = mutableStateOf<BoardLayout?>(null)
     /** 1.2.1: 빈 슬롯을 눌러 연 편집창이 저장되면 (그룹 id → 슬롯 id) 에 매크로를 붙입니다. */
     private val pendingSlot = mutableStateOf<Pair<String, String>?>(null)
+    /** 1.2.1: 보드 상단에서 고른 앱 칩(그룹 id) — 탭을 오가도 유지합니다. */
+    private val boardGroupId = mutableStateOf(MacroGroup.DEFAULT_ID)
     private val collapsedGroupIds = mutableStateOf<Set<String>>(emptySet())
     private val draftStart = mutableStateOf<ScreenPoint?>(null)
     private val draftEnd = mutableStateOf<ScreenPoint?>(null)
@@ -151,6 +153,8 @@ class MainActivity : ComponentActivity() {
                                     groups = groups.value,
                                     layout = boardLayout.value,
                                     draft = boardDraft.value,
+                                    selectedGroupId = boardGroupId.value,
+                                    onSelectGroup = { groupId -> boardGroupId.value = groupId },
                                     accessibilityEnabled = accessibilityEnabled.value,
                                     overlayAllowed = overlayAllowed.value,
                                     onOpenAccessibility = ::openAccessibilitySettings,

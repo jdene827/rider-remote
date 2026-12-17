@@ -54,7 +54,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +100,8 @@ fun BoardScreen(
     groups: List<MacroGroup>,
     layout: BoardLayout,
     draft: BoardLayout?,
+    selectedGroupId: String,
+    onSelectGroup: (String) -> Unit,
     accessibilityEnabled: Boolean,
     overlayAllowed: Boolean,
     onOpenAccessibility: () -> Unit,
@@ -130,12 +131,10 @@ fun BoardScreen(
     }
     val knownGroupIds = remember(orderedGroups) { orderedGroups.map { it.id }.toSet() }
 
-    var selectedGroupId by rememberSaveable { mutableStateOf(MacroGroup.DEFAULT_ID) }
-    val effectiveGroupId = if (selectedGroupId in knownGroupIds) selectedGroupId else MacroGroup.DEFAULT_ID
-
     var selectedSlotId by remember { mutableStateOf<String?>(null) }
     var menuSlotId by remember { mutableStateOf<String?>(null) }
     var appPickerOpen by remember { mutableStateOf(false) }
+    val effectiveGroupId = if (selectedGroupId in knownGroupIds) selectedGroupId else MacroGroup.DEFAULT_ID
 
     val bindingsById = remember(bindings) { bindings.associateBy { it.id } }
     val context = LocalContext.current
@@ -232,7 +231,7 @@ fun BoardScreen(
                 groups = orderedGroups,
                 selectedGroupId = effectiveGroupId,
                 onSelect = { groupId ->
-                    selectedGroupId = groupId
+                    onSelectGroup(groupId)
                     selectedSlotId = null
                 },
                 onAddApp = { appPickerOpen = true },
