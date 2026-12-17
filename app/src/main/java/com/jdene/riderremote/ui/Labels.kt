@@ -15,13 +15,17 @@ import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.VisualStyle
+import kotlin.math.roundToInt
 
 fun presetLabelRes(preset: DeliveryPreset?): Int = when (preset) {
-    DeliveryPreset.CONFIRM -> R.string.preset_confirm
-    DeliveryPreset.CANCEL -> R.string.preset_cancel
-    DeliveryPreset.SELECT -> R.string.preset_select
+    DeliveryPreset.CUSTOM -> R.string.preset_custom
+    DeliveryPreset.TAP -> R.string.preset_tap
+    DeliveryPreset.ACCEPT -> R.string.preset_accept
+    DeliveryPreset.REJECT -> R.string.preset_reject
+    DeliveryPreset.NEW -> R.string.preset_new
     DeliveryPreset.SWIPE_UP -> R.string.preset_swipe_up
     DeliveryPreset.SWIPE_DOWN -> R.string.preset_swipe_down
+    DeliveryPreset.SWIPE_LEFT -> R.string.preset_swipe_left
     DeliveryPreset.SWIPE_RIGHT -> R.string.preset_swipe_right
     DeliveryPreset.BACK -> R.string.preset_back
     DeliveryPreset.LAUNCH -> R.string.preset_launch
@@ -131,6 +135,68 @@ fun visualSummary(style: VisualStyle): String {
 @Composable
 fun groupDisplayName(group: MacroGroup): String =
     group.name.takeIf { it.isNotBlank() } ?: stringResource(R.string.group_name_default)
+
+/**
+ * 1.2.4: 보드 슬롯과 동작 목록에 보여 줄 **실제 설정 요약**.
+ *
+ * `화면 버튼 자동` 처럼 모호한 이름 대신 `수락`·`직접설정`처럼 고른 프리셋을 보이고,
+ * 앱을 여는 매크로는 어떤 앱인지까지 적습니다(예: `앱실행(배달의민족)`).
+ */
+@Composable
+fun macroActionSummary(binding: MacroBinding): String {
+    if (binding.actionType == ActionType.LAUNCH_APP) {
+        val appName = binding.launchLabel?.trim()?.takeIf { it.isNotEmpty() }
+            ?: binding.launchPackage?.trim()?.takeIf { it.isNotEmpty() }
+        return if (appName != null) {
+            safeString(R.string.macro_summary_launch, appName)
+        } else {
+            stringResource(R.string.preset_launch)
+        }
+    }
+    val presetText = presetLabel(DeliveryPreset.fromName(binding.preset))
+    if (presetText.isNotEmpty()) return presetText
+    // 1.2.4 이전에 만든 매크로(프리셋 없음)는 찾는 글자라도 같이 보여 줍니다.
+    if (binding.actionType == ActionType.AUTO_TEXT) {
+        val firstWord = binding.keywords.firstOrNull()
+        if (firstWord != null) {
+            return safeString(R.string.macro_summary_text, firstWord)
+        }
+    }
+    return actionLabel(binding.actionType)
+}
+
+/** 1.2.4: 프리셋 이름 밑에 한 줄로 붙는 상세(인식 글자·누를 자리·앱 이름). */
+@Composable
+fun macroDetailSummary(binding: MacroBinding): String {
+    return when (binding.actionType) {
+        ActionType.AUTO_TEXT -> {
+            val words = binding.keywords.joinToString(", ")
+            if (words.isBlank()) {
+                stringResource(R.string.macro_detail_no_keyword)
+            } else {
+                safeString(R.string.macro_detail_keywords, words)
+            }
+        }
+
+        ActionType.SWIPE -> safeString(
+            R.string.macro_detail_swipe,
+            binding.durationMs,
+            binding.start.x.roundToInt(),
+            binding.start.y.roundToInt(),
+            binding.end.x.roundToInt(),
+            binding.end.y.roundToInt()
+        )
+
+        ActionType.TAP -> safeString(
+            R.string.macro_detail_tap,
+            binding.start.x.roundToInt(),
+            binding.start.y.roundToInt()
+        )
+
+        ActionType.LAUNCH_APP -> safeString(R.string.macro_detail_launch, binding.launchDisplayName)
+        ActionType.BACK -> stringResource(R.string.macro_detail_back)
+    }
+}
 
 @Composable
 fun targetSummaryText(binding: MacroBinding): String {

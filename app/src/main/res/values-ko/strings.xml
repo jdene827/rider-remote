@@ -123,6 +123,32 @@
     <string name="macro_add_title">매크로 추가</string>
     <string name="macro_edit_title">매크로 편집</string>
     <string name="macro_section_presets">동작 프리셋</string>
+    <!-- 1.2.4: 프리셋 11종 -->
+    <string name="macro_preset_desc_custom">동작 종류·좌표·세부 설정을 직접 고릅니다. 필요한 항목을 모두 보여 줍니다.</string>
+    <string name="macro_preset_desc_tap">화면의 한 점을 누르거나, 화면에서 글자를 찾아 누릅니다.</string>
+    <string name="macro_preset_desc_accept">화면에서 `수락` 글자를 찾아 누릅니다. 못 찾으면 저장한 좌표를 누릅니다.</string>
+    <string name="macro_preset_desc_reject">화면에서 `거절` 글자를 찾아 누릅니다. 못 찾으면 저장한 좌표를 누릅니다.</string>
+    <string name="macro_preset_desc_new">화면에서 `신규` 글자를 찾아 누릅니다. 못 찾으면 저장한 좌표를 누릅니다.</string>
+    <string name="macro_preset_desc_swipe_left" formatted="false">화면 높이 88%에서 왼쪽으로 가로로 밉니다 (86% → 18%)</string>
+    <string name="macro_section_touch">터치 방식</string>
+    <string name="macro_touch_coord">좌표 조준점</string>
+    <string name="macro_touch_text">글자 인식</string>
+    <string name="macro_section_launch_app">실행할 앱</string>
+    <string name="macro_section_fallback_coord">폴백 좌표</string>
+    <string name="macro_target_auto_all">모든 앱에서 실행됩니다(앱 칩 미지정).</string>
+    <string name="macro_target_auto_app">이 앱에서만 실행: %1$s</string>
+    <string name="macro_keyword_accept">수락</string>
+    <string name="macro_keyword_reject">거절</string>
+    <string name="macro_keyword_new">신규</string>
+    <string name="macro_summary_launch">앱실행(%1$s)</string>
+    <string name="macro_summary_text">글자 인식(%1$s)</string>
+    <string name="macro_detail_keywords">글자: %1$s</string>
+    <string name="macro_detail_no_keyword">글자 없음</string>
+    <string name="macro_detail_swipe">스와이프 %1$dms · (%2$d, %3$d) → (%4$d, %5$d)</string>
+    <string name="macro_detail_tap">좌표 (%1$d, %2$d)</string>
+    <string name="macro_detail_launch">앱: %1$s</string>
+    <string name="macro_detail_back">좌표 없음</string>
+    <string name="group_color_title">앱 색</string>
     <string name="macro_preset_desc">누르면 아래 설정이 한 번에 채워집니다. 좌표를 직접 맞춘 뒤 프리셋을 누르면 그 좌표를 그대로 두지만, 위로 밀기·아래로 밀기는 세로 중앙선(84% ↔ 38%)으로 다시 맞춥니다.</string>
     <string name="macro_section_button">리모콘 버튼</string>
     <string name="macro_learn_button">버튼 눌러서 자동 인식</string>
@@ -186,8 +212,14 @@
     <string name="preset_confirm">확인</string>
     <string name="preset_cancel">취소</string>
     <string name="preset_select">선택</string>
+    <string name="preset_custom">직접설정</string>
+    <string name="preset_tap">탭</string>
+    <string name="preset_accept">수락</string>
+    <string name="preset_reject">거절</string>
+    <string name="preset_new">신규</string>
     <string name="preset_swipe_up">위로 밀기</string>
     <string name="preset_swipe_down">아래로 밀기</string>
+    <string name="preset_swipe_left">왼쪽으로 밀기</string>
     <string name="preset_swipe_right">오른쪽 밀기</string>
     <string name="preset_back">뒤로가기</string>
     <string name="preset_launch">앱 열기</string>
@@ -195,7 +227,7 @@
     <!-- Action Types -->
     <string name="action_tap">탭</string>
     <string name="action_swipe">스와이프</string>
-    <string name="action_autotext">화면 버튼 자동</string>
+    <string name="action_autotext">글자 인식</string>
     <string name="action_launch">앱 켜기</string>
     <string name="action_back">뒤로가기</string>
 

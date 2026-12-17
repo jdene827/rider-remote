@@ -1,8 +1,14 @@
 package com.jdene.riderremote.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -35,11 +42,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.R
+import com.jdene.riderremote.data.GroupColors
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 
@@ -47,10 +57,12 @@ import com.jdene.riderremote.data.MacroGroup
  * 1.1.2: 매크로 그룹 관리 다이얼로그.
  * 1.1.3: 그룹별 앱 지정(다중 선택)과 앱에 맞춰 자동 ON/OFF 스위치를 추가합니다.
  * 1.2.0: 새 그룹 이름을 비워도 추가할 수 있습니다(빈 이름은 화면에서 `미지정`으로 보입니다).
+ * 1.2.4: 앱 칩(탭)마다 색을 고를 수 있습니다.
  *
- * 그룹 목록(기본 그룹 포함)을 보여 주고, 새 그룹 추가·이름 변경·삭제·앱 지정·자동 ON/OFF를 처리합니다.
+ * 그룹 목록(기본 그룹 포함)을 보여 주고, 새 그룹 추가·이름 변경·삭제·앱 지정·자동 ON/OFF·색을 처리합니다.
  * 기본 그룹은 이름을 바꿀 수는 있지만 삭제할 수는 없습니다.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MacroGroupDialog(
     groups: List<MacroGroup>,
@@ -60,6 +72,8 @@ fun MacroGroupDialog(
     onDeleteGroup: (id: String) -> Unit,
     onSetGroupApps: (id: String, packageNames: List<String>, packageLabels: List<String>) -> Unit = { _, _, _ -> },
     onSetGroupAutoToggle: (id: String, auto: Boolean) -> Unit = { _, _ -> },
+    /** 1.2.4: 앱 칩(탭) 색 지정 */
+    onSetGroupColor: (id: String, colorArgb: Int?) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     var newGroupName by remember { mutableStateOf("") }
@@ -193,6 +207,40 @@ fun MacroGroupDialog(
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = stringResource(R.string.group_color_title),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                // 1.2.4: 앱 칩 색 — 고른 색이 그 앱 전용 매크로 슬롯에 보입니다.
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    GroupColors.palette.forEach { argb ->
+                                        val picked = group.colorArgb == argb
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(argb))
+                                                .border(
+                                                    width = if (picked) 2.dp else 1.dp,
+                                                    color = if (picked) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant
+                                                    },
+                                                    shape = CircleShape
+                                                )
+                                                .clickable { onSetGroupColor(group.id, argb) }
+                                        )
+                                    }
                                 }
                             }
 

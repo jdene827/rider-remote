@@ -123,6 +123,32 @@ Connect your remote via Bluetooth and reopen.</string>
     <string name="macro_add_title">Add Macro</string>
     <string name="macro_edit_title">Edit Macro</string>
     <string name="macro_section_presets">Action Presets</string>
+    <!-- 1.2.4: 프리셋 11종 — 직접설정 · 탭 · 수락 · 거절 · 신규 · 위·아래·왼쪽·오른쪽 밀기 · 뒤로가기 · 앱실행 -->
+    <string name="macro_preset_desc_custom">Set the action type and coordinates yourself. Every option is shown.</string>
+    <string name="macro_preset_desc_tap">Tap one spot on the screen, or find a text button and tap it.</string>
+    <string name="macro_preset_desc_accept">Find and tap the accept button on screen. Falls back to the saved point.</string>
+    <string name="macro_preset_desc_reject">Find and tap the reject button on screen. Falls back to the saved point.</string>
+    <string name="macro_preset_desc_new">Find and tap the new order button on screen. Falls back to the saved point.</string>
+    <string name="macro_preset_desc_swipe_left" formatted="false">Swipe left at 88% screen height (86% → 18%)</string>
+    <string name="macro_section_touch">Touch method</string>
+    <string name="macro_touch_coord">Aim point</string>
+    <string name="macro_touch_text">Find text</string>
+    <string name="macro_section_launch_app">App to launch</string>
+    <string name="macro_section_fallback_coord">Fallback Point</string>
+    <string name="macro_target_auto_all">Runs in every app (no app chip selected).</string>
+    <string name="macro_target_auto_app">Runs only in: %1$s</string>
+    <string name="macro_keyword_accept">Accept</string>
+    <string name="macro_keyword_reject">Reject</string>
+    <string name="macro_keyword_new">New</string>
+    <string name="macro_summary_launch">Launch app (%1$s)</string>
+    <string name="macro_summary_text">Find text (%1$s)</string>
+    <string name="macro_detail_keywords">Text: %1$s</string>
+    <string name="macro_detail_no_keyword">No text set</string>
+    <string name="macro_detail_swipe">Swipe %1$dms · (%2$d, %3$d) → (%4$d, %5$d)</string>
+    <string name="macro_detail_tap">Point (%1$d, %2$d)</string>
+    <string name="macro_detail_launch">App: %1$s</string>
+    <string name="macro_detail_back">No coordinates</string>
+    <string name="group_color_title">App color</string>
     <string name="macro_preset_desc">Selecting a preset fills settings below. Custom coordinates are preserved except for vertical swipe presets which reset to center guidelines (84% ↔ 38%).</string>
     <string name="macro_section_button">Remote Button</string>
     <string name="macro_learn_button">Auto-Detect Button</string>
@@ -184,6 +210,12 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
 
     <!-- Presets -->
     <string name="preset_confirm">Confirm</string>
+    <string name="preset_custom">Custom</string>
+    <string name="preset_tap">Tap</string>
+    <string name="preset_accept">Accept</string>
+    <string name="preset_reject">Reject</string>
+    <string name="preset_new">New</string>
+    <string name="preset_swipe_left">Swipe Left</string>
     <string name="preset_cancel">Cancel</string>
     <string name="preset_select">Select</string>
     <string name="preset_swipe_up">Swipe Up</string>
@@ -195,7 +227,7 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
     <!-- Action Types -->
     <string name="action_tap">Tap</string>
     <string name="action_swipe">Swipe</string>
-    <string name="action_autotext">Auto Button Click</string>
+    <string name="action_autotext">Find text</string>
     <string name="action_launch">Launch App</string>
     <string name="action_back">Back</string>
 

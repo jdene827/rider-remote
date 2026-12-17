@@ -16,6 +16,9 @@ import kotlin.math.roundToInt
  *
  * 1.2.3: 슬롯이 **담당 리모콘 키([keyCode])를 직접 들고** 있습니다. 키를 먼저 정하고 그 키의
  * 동작을 채우는 순서가 되어, 매크로마다 키를 다시 고르거나 잘못 바꿀 수 없습니다.
+ *
+ * 1.2.4: 가로 격자를 **24칸**으로 늘렸습니다([COLUMNS]). 3열(각 8칸)·2열(각 12칸)·4열(각 6칸)이
+ * 모두 칸에 딱 떨어집니다. 기본 슬롯은 8×8칸, 최소 4×4칸입니다.
  */
 enum class SlotShape {
     /** 둥근 사각형 (기본) */
@@ -39,8 +42,8 @@ enum class SlotShape {
 /**
  * 보드 위 버튼 하나의 자리.
  *
- * 좌표·크기는 **보드 폭 26칸 기준 정수**입니다(px 를 저장하지 않습니다).
- * 기기 폭이 달라도 같은 배치가 되도록 화면에서는 `기기 폭 / 26` 을 한 칸으로 환산합니다.
+ * 좌표·크기는 **보드 폭 [BoardLayout.COLUMNS]칸 기준 정수**입니다(px 를 저장하지 않습니다).
+ * 기기 폭이 달라도 같은 배치가 되도록 화면에서는 `기기 폭 / BoardLayout.COLUMNS` 을 한 칸으로 환산합니다.
  */
 data class BoardSlot(
     val slotId: String,
@@ -268,9 +271,9 @@ data class BoardLayout(
     }
 
     /**
-     * 1.2.3: 26칸 시절 보드를 지금 격자(12칸)로 비례 변환합니다.
+     * 1.2.3: 26칸·12칸 시절 보드를 지금 격자([COLUMNS])로 비례 변환합니다.
      *
-     * 칸이 2.17배 커졌기 때문에 좌표·크기를 그 비율로 줄이고, 반올림으로
+     * 칸 수가 바뀌었기 때문에 좌표·크기를 그 비율로 줄이고, 반올림으로
      * 잠기거나 겹치는 슬롯은 [sanitized] 가 아래로 밀어 자리를 비켜 줍니다.
      * (사용자가 잡아 둔 대략적인 배치는 그대로 살립니다.)
      */
@@ -405,7 +408,7 @@ data class BoardLayout(
         return copy(slots = nextSlots, mapping = cleanedMapping)
     }
 
-    /** 새 슬롯을 놓을 빈자리(12칸 기준). 자리가 모자라면 맨 아래 줄을 씁니다. */
+    /** 새 슬롯을 놓을 빈자리(지금 격자 기준). 자리가 모자라면 맨 아래 줄을 씁니다. */
     fun freePosition(w: Int = DEFAULT_TILE, h: Int = DEFAULT_TILE): Pair<Int, Int> {
         val width = w.coerceIn(MIN_CELLS, COLUMNS)
         val height = h.coerceAtLeast(MIN_CELLS)
@@ -440,37 +443,48 @@ data class BoardLayout(
     }
 
     companion object {
-        /** 보드 가로 칸 수 (모든 기기 공통) — 1.2.3부터 12칸. 눈에 보이는 격자선과 스냅 단위가 같습니다. */
-        const val COLUMNS = 12
+        /** 보드 가로 칸 수 (모든 기기 공통) — 1.2.4부터 24칸. 눈에 보이는 격자선과 스냅 단위가 같습니다. */
+        const val COLUMNS = 24
 
-        /** 1.2.2까지 쓰던 가로 칸 수(26칸) — 저장된 옛 보드를 비례 변환할 때 씁니다. */
-        const val LEGACY_COLUMNS = 26
+        /** 1.2.3까지 쓰던 가로 칸 수 — 저장된 옛 보드를 비례 변환할 때 씁니다. */
+        const val LEGACY_COLUMNS_12 = 12
+
+        /** 1.2.2까지 쓰던 가로 칸 수(26칸) */
+        const val LEGACY_COLUMNS_26 = 26
 
         /** `재정렬`이 한 줄에 놓는 슬롯 수 */
         const val COLUMNS_PER_ROW = 3
 
-        /** 슬롯 최소 크기(칸). 12칸 격자에서 화면 폭의 1/6 입니다. */
-        const val MIN_CELLS = 2
+        /** 슬롯 최소 크기(칸). 24칸 격자에서 화면 폭의 1/6(4칸)입니다. */
+        const val MIN_CELLS = 4
 
         /** 슬롯 높이 상한(칸) — 저장 값이 깨져도 한 슬롯이 화면을 다 먹지 않게 */
-        const val MAX_SLOT_CELLS = 12
+        const val MAX_SLOT_CELLS = 24
 
-        /** 기본 타일 크기(칸) — 3열이면 한 칸이 4칸 폭입니다. */
-        const val DEFAULT_TILE = 4
+        /** 기본 타일 크기(칸) — 3열이면 한 슬롯이 정확히 8칸 폭입니다. */
+        const val DEFAULT_TILE = 8
 
         /** 타일 사이 가로 간격(칸) — 3열이 칸에 딱 맞도록 0 */
         const val GAP = 0
 
         /** `재정렬`에서 줄 사이를 띄우는 칸 */
-        const val ROW_GAP = 1
+        const val ROW_GAP = 2
 
         /**
-         * 4 = 1.2.3(12칸 격자 · 슬롯 키 고정)
-         * 3 = 1.2.2(26칸 격자) — 읽을 때 [LEGACY_COLUMNS] 기준으로 비례 변환합니다.
+         * 5 = 1.2.4(24칸 격자)
+         * 4 = 1.2.3(12칸 격자) — 읽을 때 [LEGACY_COLUMNS_12] 기준으로 비례 변환합니다.
+         * 3 이하 = 1.2.2까지(26칸 격자) — 읽을 때 [LEGACY_COLUMNS_26] 기준으로 비례 변환합니다.
          */
-        const val VERSION = 4
+        const val VERSION = 5
 
         fun empty(): BoardLayout = BoardLayout()
+
+        /** 저장된 보드가 몇 칸 격자로 그려졌는지. */
+        fun columnsOf(storedVersion: Int): Int = when {
+            storedVersion >= VERSION -> COLUMNS
+            storedVersion == 4 -> LEGACY_COLUMNS_12
+            else -> LEGACY_COLUMNS_26
+        }
 
         fun fromJson(raw: String?): BoardLayout? {
             val text = raw?.trim().orEmpty()
@@ -498,8 +512,11 @@ data class BoardLayout(
                 }
                 BoardLayout(version = VERSION, slots = slots, mapping = mapping)
                     .sanitized()
-                    // 1.2.3: 26칸 시절 좌표를 12칸 격자로 비례 변환합니다.
-                    .let { if (storedVersion < VERSION) it.rescaledFrom(LEGACY_COLUMNS) else it }
+                    // 1.2.4: 옛 격자(26칸 · 12칸) 좌표를 지금 24칸 격자로 비례 변환합니다.
+                    .let { layout ->
+                        val source = columnsOf(storedVersion)
+                        if (source == COLUMNS) layout else layout.rescaledFrom(source)
+                    }
             }.getOrNull()
         }
 
@@ -523,7 +540,7 @@ data class BoardLayout(
         /**
          * 1.2.0 → 1.2.1 최초 변환.
          *
-         * 1.2.0의 3열 카드 배치를 26칸 기준(타일 8칸 + 간격 1칸)으로 옮겨 슬롯을 만들고,
+         * 1.2.0의 3열 카드 배치를 지금 격자 기준(타일 8칸 + 간격 0칸)으로 옮겨 슬롯을 만들고,
          * 그룹마다 순서대로 매크로를 붙입니다. 매크로가 하나도 없어도 빈 슬롯 6개(2줄)는
          * 만들어 두어, 첫 화면에서 바로 자리를 눌러 매크로를 지정할 수 있게 합니다.
          *

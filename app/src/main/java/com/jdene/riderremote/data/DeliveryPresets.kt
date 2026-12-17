@@ -1,7 +1,18 @@
 package com.jdene.riderremote.data
 
-enum class SwipeDirection { UP, DOWN, RIGHT }
+enum class SwipeDirection { UP, DOWN, LEFT, RIGHT }
 
+/**
+ * 1.2.4: 매크로 프리셋(사전 설정).
+ *
+ * 사용자가 매크로를 만들 때 고르는 목록은 아래 순서 그대로입니다.
+ * `직접설정` 은 모든 항목을 손수 고르는 경우이고, 나머지는 그 동작에 필요한 설정만
+ * 펼쳐 보여 줍니다(편집 화면은 `MacroEditDialog` 가 프리셋에 따라 다르게 그립니다).
+ *
+ * 예전 버전에 저장된 이름(`CONFIRM`·`CANCEL`·`SELECT`, `ACCEPT`·`REJECT`·`TAKE_ORDER`,
+ * `INFO_UP`·`INFO_DOWN`·`SLIDE_RIGHT`)은 [fromName] 이 지금 프리셋으로 옮겨 읽습니다.
+ * 그래서 이미 만들어 둔 매크로도 그대로 실행됩니다.
+ */
 enum class DeliveryPreset(
     val label: String,
     val actionType: ActionType,
@@ -13,9 +24,33 @@ enum class DeliveryPreset(
     val swipeToX: Float = 0f,
     val swipeDurationMs: Int = 320
 ) {
-    CONFIRM("Confirm", ActionType.AUTO_TEXT, listOf("Confirm", "확인", "확인하기", "동의", "OK")),
-    CANCEL("Cancel", ActionType.AUTO_TEXT, listOf("Cancel", "취소", "취소하기", "Dismiss")),
-    SELECT("Select", ActionType.AUTO_TEXT, listOf("Select", "선택", "선택하기", "Choose")),
+    /** 직접설정 — 필요한 항목을 사용자가 직접 고릅니다. */
+    CUSTOM("Custom", ActionType.TAP),
+
+    /** 탭 — 화면의 한 점을 누르거나(좌표), 글자를 찾아 누릅니다. */
+    TAP("Tap", ActionType.TAP),
+
+    /** 수락 — 화면에서 `수락`(예전 `확인`) 글자를 찾아 누릅니다. */
+    ACCEPT(
+        "Accept",
+        ActionType.AUTO_TEXT,
+        listOf("수락", "확인", "확인하기", "동의", "Accept", "OK")
+    ),
+
+    /** 거절 — 화면에서 `거절`(예전 `취소`) 글자를 찾아 누릅니다. */
+    REJECT(
+        "Reject",
+        ActionType.AUTO_TEXT,
+        listOf("거절", "취소", "취소하기", "Reject", "Decline", "Cancel")
+    ),
+
+    /** 신규 — 화면에서 `신규`(예전 `선택`) 글자를 찾아 누릅니다. */
+    NEW(
+        "New",
+        ActionType.AUTO_TEXT,
+        listOf("신규", "선택", "선택하기", "New", "Select")
+    ),
+
     SWIPE_UP(
         "Swipe Up",
         ActionType.SWIPE,
@@ -29,6 +64,16 @@ enum class DeliveryPreset(
         swipeDirection = SwipeDirection.DOWN,
         swipeFromY = 0.38f,
         swipeToY = 0.84f
+    ),
+    SWIPE_LEFT(
+        "Swipe Left",
+        ActionType.SWIPE,
+        swipeDirection = SwipeDirection.LEFT,
+        swipeFromY = 0.88f,
+        swipeToY = 0.88f,
+        swipeFromX = 0.86f,
+        swipeToX = 0.18f,
+        swipeDurationMs = 350
     ),
     SWIPE_RIGHT(
         "Swipe Right",
@@ -48,12 +93,20 @@ enum class DeliveryPreset(
             (swipeDirection == SwipeDirection.UP || swipeDirection == SwipeDirection.DOWN)
 
     val isHorizontalSlideSwipe: Boolean
-        get() = actionType == ActionType.SWIPE && swipeDirection == SwipeDirection.RIGHT
+        get() = actionType == ActionType.SWIPE &&
+            (swipeDirection == SwipeDirection.RIGHT || swipeDirection == SwipeDirection.LEFT)
+
+    /**
+     * 1.2.4: 글자를 찾는 프리셋(수락·거절·신규)인지.
+     * 편집 화면에서 글자 입력·폴백 좌표만 보여 줄 때 씁니다.
+     */
+    val isTextKeywordPreset: Boolean
+        get() = this == ACCEPT || this == REJECT || this == NEW
 
     fun defaultSwipePoints(width: Float, height: Float): Pair<ScreenPoint, ScreenPoint>? {
         if (actionType != ActionType.SWIPE) return null
 
-        if (swipeDirection == SwipeDirection.RIGHT) {
+        if (isHorizontalSlideSwipe) {
             val y = height * (if (swipeFromY > 0f) swipeFromY else SLIDE_BUTTON_Y)
             val fromX = width * (if (swipeFromX > 0f) swipeFromX else SLIDE_FROM_X)
             val toX = width * (if (swipeToX > 0f) swipeToX else SLIDE_TO_X)
@@ -74,17 +127,34 @@ enum class DeliveryPreset(
         const val SLIDE_FROM_X = 0.18f
         const val SLIDE_TO_X = 0.86f
 
-        fun fromName(name: String?): DeliveryPreset? = when (name) {
-            "ACCEPT" -> CONFIRM
-            "REJECT" -> CANCEL
-            "TAKE_ORDER" -> SELECT
-            "INFO_UP" -> SWIPE_UP
-            "INFO_DOWN" -> SWIPE_DOWN
-            "SLIDE_RIGHT" -> SWIPE_RIGHT
-            else -> entries.firstOrNull { it.name == name }
+        /**
+         * 저장된 이름을 지금 프리셋으로 읽습니다.
+         *
+         * 1.2.4 이전 이름은 아래처럼 옮겨 붙여, 예전에 만든 매크로가 보드에서 `직접설정`이나
+         * 엉뚱한 프리셋으로 보이지 않게 합니다.
+         */
+        fun fromName(name: String?): DeliveryPreset? {
+            val raw = name?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: return null
+            return when (raw) {
+                // 1.2.4 이전 이름 (0.2.x ~ 1.2.3)
+                "CONFIRM" -> ACCEPT
+                "CANCEL" -> REJECT
+                "SELECT" -> NEW
+                // 0.2.x 이름
+                "ACCEPT" -> ACCEPT
+                "REJECT" -> REJECT
+                "TAKE_ORDER" -> NEW
+                "INFO_UP" -> SWIPE_UP
+                "INFO_DOWN" -> SWIPE_DOWN
+                "SLIDE_RIGHT" -> SWIPE_RIGHT
+                else -> entries.firstOrNull { it.name == raw }
+            }
         }
 
         fun labelOf(name: String?): String? = fromName(name)?.label
+
+        /** 1.2.4: `직접설정`처럼 모든 항목을 손수 고르는 프리셋인지. */
+        fun isCustom(preset: DeliveryPreset?): Boolean = preset == null || preset == CUSTOM
 
         fun looksLikeLegacySwipe(binding: MacroBinding, height: Float): Boolean {
             val preset = fromName(binding.preset) ?: return false
@@ -108,7 +178,7 @@ enum class DeliveryPreset(
             return when (preset.swipeDirection) {
                 SwipeDirection.UP -> binding.end.y >= binding.start.y
                 SwipeDirection.DOWN -> binding.end.y <= binding.start.y
-                SwipeDirection.RIGHT, null -> false
+                SwipeDirection.LEFT, SwipeDirection.RIGHT, null -> false
             }
         }
 
@@ -145,7 +215,10 @@ enum class DeliveryPreset(
             val tolerance = if (height > 0f) height * 0.02f else 2f
             if (dy > tolerance) return true
 
-            return binding.end.x <= binding.start.x
+            return when (preset.swipeDirection) {
+                SwipeDirection.LEFT -> binding.end.x >= binding.start.x
+                else -> binding.end.x <= binding.start.x
+            }
         }
     }
 }

@@ -38,6 +38,7 @@ import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.BoardLayout
 import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.GroupColors
 import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyFilterMode
@@ -177,7 +178,9 @@ class MainActivity : ComponentActivity() {
                                     onOpenKeyRegister = { showKeyRegisterDialog.value = true },
                                     onOpenGroupManager = { showGroupManagerDialog.value = true },
                                     onAddAppGroup = { packageName, label ->
-                                        val created = store.addGroup(label)
+                                        // 1.2.4: 앱을 추가하면 팔레트에서 겹치지 않는 색을 하나 정해 둡니다(관리에서 변경).
+                                        val color = GroupColors.nextArgb(store.groups().map { it.colorArgb })
+                                        val created = store.addGroup(label, color)
                                         store.setGroupApps(created.id, listOf(packageName), listOf(label))
                                         refreshState()
                                     },
@@ -395,6 +398,10 @@ class MainActivity : ComponentActivity() {
                             },
                             onSetGroupAutoToggle = { id, auto ->
                                 store.setGroupAutoToggle(id, auto)
+                                refreshState()
+                            },
+                            onSetGroupColor = { id, colorArgb ->
+                                store.setGroupColor(id, colorArgb)
                                 refreshState()
                             },
                             onDismiss = { showGroupManagerDialog.value = false }
