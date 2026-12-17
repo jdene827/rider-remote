@@ -2,6 +2,19 @@ package com.jdene.riderremote.data
 
 import org.json.JSONObject
 
+/**
+ * 1.2.3: 슬롯에 붙일 리모콘 키 선택 결과.
+ *
+ * 보드에서 빈 슬롯을 눌렀을 때 목록에서 고르거나 리모콘 버튼을 직접 눌러 인식한 값을
+ * 그대로 담아 저장소로 넘깁니다.
+ */
+data class SlotKeyChoice(
+    val keyCode: Int,
+    val label: String? = null,
+    val deviceName: String? = null,
+    val isExternal: Boolean = true
+)
+
 data class RegisteredKey(
     val keyCode: Int,
     val label: String,          // 사용자가 붙인 이름(비어 있으면 keyCode 이름)

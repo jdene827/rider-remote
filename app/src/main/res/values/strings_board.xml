@@ -5,7 +5,7 @@
     <string name="board_group_all">All</string>
     <string name="board_add_tile">Add Macro</string>
     <string name="board_empty_title">Board is empty. Press + to add a macro tile.</string>
-    <string name="board_hint">Tap a slot to edit the macro of that app, or to create one when empty. Long-press for more.</string>
+    <string name="board_hint">Tap a slot to edit that button&#8217;s single, double, triple and long press actions. An empty slot asks for its remote key first.</string>
     <string name="board_menu_edit">Edit</string>
     <string name="board_menu_duplicate">Duplicate</string>
     <string name="board_menu_test">Test</string>
@@ -21,7 +21,7 @@
     <string name="board_decorate">Customize</string>
     <string name="board_decorate_cancel">Cancel</string>
     <string name="board_decorate_done">Done</string>
-    <string name="board_decorate_hint">Drag a slot to move it, use a corner handle to resize.</string>
+    <string name="board_decorate_hint">Drag a slot to move it, use a corner handle to resize. Everything snaps to the visible grid.</string>
     <string name="board_decorate_shape_title">Shape</string>
     <string name="board_shape_rounded">Rounded</string>
     <string name="board_shape_circle">Circle</string>
@@ -41,8 +41,8 @@
     <string name="board_menu_assign_app">Make a macro for this app</string>
 
     <!-- 1.2.2: one physical button = one slot (single/double/triple/long) -->
-    <string name="board_sort">Arrange</string>
-    <string name="board_sort_done">Arranged every slot in 3 columns.</string>
+    <string name="board_sort">Re-arrange</string>
+    <string name="board_sort_done">Re-arranged every slot into 3 even columns.</string>
     <string name="board_press_actions_title">Button actions</string>
     <string name="board_press_not_set">Not set</string>
     <string name="board_press_add">Add</string>
@@ -55,6 +55,31 @@
     <string name="board_app_own_note">This app is using the shared button actions.</string>
     <string name="board_make_for_app">Make actions for this app</string>
     <string name="board_slot_summary_more">+%1$d</string>
+
+    <!-- 1.2.3: one slot = one fixed remote key · 12-column snap grid -->
+    <string name="board_slot_key_empty">Empty slot · tap to pick a key</string>
+    <string name="board_slot_no_action">No action yet · tap to add</string>
+    <string name="board_slot_no_key">No key</string>
+    <string name="board_slot_key_title">Remote key for this slot</string>
+    <string name="board_slot_key_desc">One remote button belongs to this slot. Its single, double, triple and long press actions are set here.</string>
+    <string name="board_slot_key_change_desc">Current key: %1$s</string>
+    <string name="board_slot_key_chip_taken">%1$s · other slot</string>
+    <string name="board_slot_key_learn">Press a remote button to learn</string>
+    <string name="board_slot_key_learning">Listening…</string>
+    <string name="board_slot_key_learning_hint">Press the remote button you want to use for this slot now.</string>
+    <string name="board_slot_key_detach">Unlink the key of this slot</string>
+    <string name="board_slot_key_badge">Key · %1$s</string>
+    <string name="board_slot_key_change">Change key</string>
+    <string name="board_slot_key_empty_list">No registered keys yet. Learn one with the button below.</string>
+    <string name="toast_board_key_set">Key set: %1$s (%2$d actions)</string>
+    <string name="toast_board_key_changed">Key changed to %1$s · %2$d actions updated</string>
+    <string name="toast_board_key_duplicate">That key is already used by another slot.</string>
+    <string name="toast_board_key_detached">Key unlinked · %1$d actions cleared</string>
+    <string name="toast_board_key_detached_only">Key unlinked from this slot.</string>
+    <string name="toast_board_slot_removed">%1$d slots removed · %2$d actions cleared</string>
+    <string name="toast_board_slot_removed_only">%1$d slots removed.</string>
+    <string name="macro_slot_locked_value">Key · %1$s  ·  Press · %2$s</string>
+    <string name="macro_slot_locked_hint">The slot fixes the key and press. Pick another key in the button actions screen to change them.</string>
 
     <!-- Key Register Dialog -->
     <string name="key_register_title">Registered Remote Keys</string>

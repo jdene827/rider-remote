@@ -5,7 +5,7 @@
     <string name="board_group_all">전체</string>
     <string name="board_add_tile">매크로 추가</string>
     <string name="board_empty_title">보드가 비어 있습니다. + 를 눌러 버튼을 추가하세요.</string>
-    <string name="board_hint">슬롯을 누르면 그 앱의 매크로를 편집하고, 비어 있으면 새로 만듭니다. 길게 누르면 더 보기.</string>
+    <string name="board_hint">슬롯을 누르면 그 버튼의 한 번·두 번·세 번·길게 동작을 편집합니다. 빈 슬롯은 먼저 리모콘 키를 고릅니다.</string>
     <string name="board_menu_edit">편집</string>
     <string name="board_menu_duplicate">복사</string>
     <string name="board_menu_test">테스트</string>
@@ -21,7 +21,7 @@
     <string name="board_decorate">꾸미기</string>
     <string name="board_decorate_cancel">취소</string>
     <string name="board_decorate_done">완료</string>
-    <string name="board_decorate_hint">슬롯을 끌어 옮기고, 모서리 핸들로 크기를 조절하세요.</string>
+    <string name="board_decorate_hint">슬롯을 끌어 옮기고, 모서리 핸들로 크기를 조절하세요. 눈에 보이는 격자 칸에 딱 맞춰 움직입니다.</string>
     <string name="board_decorate_shape_title">모양</string>
     <string name="board_shape_rounded">둥근사각</string>
     <string name="board_shape_circle">원형</string>
@@ -41,8 +41,8 @@
     <string name="board_menu_assign_app">이 앱 전용 매크로 만들기</string>
 
     <!-- 1.2.2: 버튼 하나 = 슬롯 하나 (한 번·두 번·세 번·길게) -->
-    <string name="board_sort">정렬</string>
-    <string name="board_sort_done">슬롯을 3열로 정렬했습니다.</string>
+    <string name="board_sort">재정렬</string>
+    <string name="board_sort_done">슬롯을 3열 격자로 재정렬했습니다.</string>
     <string name="board_press_actions_title">버튼 동작</string>
     <string name="board_press_not_set">비어 있음</string>
     <string name="board_press_add">추가</string>
@@ -55,6 +55,31 @@
     <string name="board_app_own_note">이 앱은 앱미지정 동작을 함께 쓰고 있습니다.</string>
     <string name="board_make_for_app">이 앱 전용으로 만들기</string>
     <string name="board_slot_summary_more">+%1$d</string>
+
+    <!-- 1.2.3: 슬롯 하나 = 리모콘 키 하나 고정 · 12칸 격자 스냅 -->
+    <string name="board_slot_key_empty">빈 슬롯 · 눌러서 키 지정</string>
+    <string name="board_slot_no_action">동작 없음 · 눌러서 추가</string>
+    <string name="board_slot_no_key">키 없음</string>
+    <string name="board_slot_key_title">이 슬롯의 리모콘 키</string>
+    <string name="board_slot_key_desc">리모콘 버튼 하나가 이 슬롯에 고정됩니다. 그 버튼의 한 번·두 번·세 번·길게 동작을 여기에 넣습니다.</string>
+    <string name="board_slot_key_change_desc">지금 키: %1$s</string>
+    <string name="board_slot_key_chip_taken">%1$s · 다른 슬롯</string>
+    <string name="board_slot_key_learn">리모콘 버튼 눌러 인식</string>
+    <string name="board_slot_key_learning">듣는 중…</string>
+    <string name="board_slot_key_learning_hint">이 슬롯에 쓸 리모콘 버튼을 지금 눌러 주세요.</string>
+    <string name="board_slot_key_detach">이 슬롯의 키 연결 해제</string>
+    <string name="board_slot_key_badge">키 · %1$s</string>
+    <string name="board_slot_key_change">키 변경</string>
+    <string name="board_slot_key_empty_list">등록된 키가 없습니다. 아래 버튼으로 리모콘 버튼을 한 번 인식해 주세요.</string>
+    <string name="toast_board_key_set">키 지정: %1$s (동작 %2$d개)</string>
+    <string name="toast_board_key_changed">키를 %1$s 로 바꿨습니다 · 동작 %2$d개 함께 변경</string>
+    <string name="toast_board_key_duplicate">이미 다른 슬롯이 쓰는 키입니다.</string>
+    <string name="toast_board_key_detached">키 연결을 해제했습니다 · 동작 %1$d개 정리</string>
+    <string name="toast_board_key_detached_only">이 슬롯의 키 연결을 해제했습니다.</string>
+    <string name="toast_board_slot_removed">슬롯 %1$d개를 지우고 동작 %2$d개를 정리했습니다.</string>
+    <string name="toast_board_slot_removed_only">슬롯 %1$d개를 지웠습니다.</string>
+    <string name="macro_slot_locked_value">키 · %1$s  ·  누름 · %2$s</string>
+    <string name="macro_slot_locked_hint">이 슬롯이 키와 누름 방식을 고정합니다. 바꾸려면 버튼 동작 화면에서 `키 변경`을 누르세요.</string>
 
     <!-- Key Register Dialog -->
     <string name="key_register_title">등록된 리모콘 키</string>

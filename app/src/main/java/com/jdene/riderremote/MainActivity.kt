@@ -49,6 +49,7 @@ import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RegisteredKey
+import com.jdene.riderremote.data.SlotKeyChoice
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
@@ -72,7 +73,9 @@ class MainActivity : ComponentActivity() {
         val groupId: String,
         val slotId: String,
         val pressType: PressType,
-        val keyCode: Int?
+        val keyCode: Int?,
+        /** 1.2.3: 슬롯이 키를 들고 있으면 편집 화면에서 키·누름 방식을 바꿀 수 없게 잠급니다. */
+        val lockKey: Boolean = false
     )
 
     private lateinit var store: MacroStore
@@ -192,10 +195,33 @@ class MainActivity : ComponentActivity() {
                                         boardDraft.value = null
                                     },
                                     onFinishDecorating = { next ->
+                                        // 1.2.3: 꾸미기에서 지운 슬롯의 동작도 함께 정리해 고아 매크로를 남기지 않습니다.
+                                        val before = store.boardLayout()
+                                        val removed = before.slots.map { it.slotId }.toSet() -
+                                            next.slots.map { it.slotId }.toSet()
                                         store.saveBoardLayout(next)
                                         store.clearBoardDraft()
                                         boardDraft.value = null
-                                        boardLayout.value = store.boardLayout()
+                                        var deleted = 0
+                                        removed.forEach { slotId ->
+                                            deleted += store.removeBoardSlotWithActions(
+                                                slotId = slotId,
+                                                groupId = boardGroupId.value,
+                                                before = before
+                                            )
+                                        }
+                                        refreshState()
+                                        if (removed.isNotEmpty()) {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                if (deleted > 0) {
+                                                    getString(R.string.toast_board_slot_removed, removed.size, deleted)
+                                                } else {
+                                                    getString(R.string.toast_board_slot_removed_only, removed.size)
+                                                },
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                     },
                                     onClearSlot = { groupId, slotId ->
                                         store.clearSlotMapping(groupId, slotId)
@@ -213,21 +239,42 @@ class MainActivity : ComponentActivity() {
                                             groupId = groupId,
                                             slotId = slotId,
                                             pressType = pressType,
-                                            keyCode = keyCode
+                                            keyCode = keyCode,
+                                            lockKey = keyCode != null
                                         )
                                         editingMacro.value = null
                                         showAddEditDialog.value = true
                                     },
-                                    onEditMacro = { binding ->
+                                    onEditMacro = { binding, slotId, slotKeyCode, slotPress ->
                                         AimBus.consume()
                                         consumedAimSeq = store.aimSeq
                                         store.appliedAimSeq = store.aimSeq
-                                        pendingSlot.value = null
+                                        val knownGroupIds = store.groups().map { it.id }.toSet()
+                                        val bindingGroup = if (binding.groupId in knownGroupIds) {
+                                            binding.groupId
+                                        } else {
+                                            MacroGroup.DEFAULT_ID
+                                        }
+                                        // 1.2.3: 슬롯에서 열었으면 그 슬롯의 키와 누름 방식을 고정해 넘깁니다.
+                                        pendingSlot.value = if (slotId != null && slotKeyCode != null) {
+                                            PendingSlotTarget(
+                                                groupId = bindingGroup,
+                                                slotId = slotId,
+                                                pressType = slotPress ?: binding.pressType,
+                                                keyCode = slotKeyCode,
+                                                lockKey = true
+                                            )
+                                        } else {
+                                            null
+                                        }
                                         editingMacro.value = binding
                                         showAddEditDialog.value = true
                                     },
                                     onTestMacro = ::testMacro,
-                                    onDeleteMacro = ::deleteMacro
+                                    onDeleteMacro = ::deleteMacro,
+                                    onAssignSlotKey = ::handleAssignSlotKey,
+                                    onDetachSlotKey = ::handleDetachSlotKey,
+                                    registeredKeys = registeredKeys.value
                                 )
                             } else {
                                 HomeScreen(
@@ -399,6 +446,19 @@ class MainActivity : ComponentActivity() {
                                 // 1.2.2: 고른 버튼과 누름 방식을 편집 화면에 미리 채워 둡니다.
                                 initialKeyCode = pendingSlot.value?.keyCode,
                                 initialPressType = pendingSlot.value?.pressType,
+                                // 1.2.3: 슬롯이 키를 들고 있으면 편집 화면에서 키·누름 방식을 잠급니다.
+                                lockedKeyCode = if (pendingSlot.value?.lockKey == true) {
+                                    pendingSlot.value?.keyCode
+                                } else {
+                                    null
+                                },
+                                lockedPressType = if (pendingSlot.value?.lockKey == true) {
+                                    pendingSlot.value?.pressType
+                                } else {
+                                    null
+                                },
+                                // 1.2.3: 슬롯에 새 동작을 넣을 때는 고아 매크로 때문에 다시 묻지 않고 바로 저장합니다.
+                                autoResolveDuplicates = pendingSlot.value?.lockKey == true,
                                 // 1.2.0: 등록해 둔 리모콘 키를 편집 화면에서 골라 씁니다.
                                 registeredKeys = registeredKeys.value,
                                 onRegisterKeys = { showKeyRegisterDialog.value = true },
@@ -643,6 +703,56 @@ class MainActivity : ComponentActivity() {
         }
         pendingSlot.value = null
         Toast.makeText(this, getString(R.string.toast_macro_saved), Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * 1.2.3: 보드의 빈 슬롯에서 고른(또는 리모콘으로 인식한) 키를 그 슬롯에 고정합니다.
+     *
+     * 이미 다른 슬롯이 쓰는 키는 아무것도 바꾸지 않고 안내만 합니다.
+     */
+    private fun handleAssignSlotKey(slotId: String, choice: SlotKeyChoice): Boolean {
+        val before = store.boardLayout()
+        val duplicateMessage = getString(R.string.toast_board_key_duplicate)
+        if (before.slotUsingKey(choice.keyCode, slotId) != null) {
+            Toast.makeText(this, duplicateMessage, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        val label = choice.label?.trim()?.takeIf { it.isNotEmpty() }
+        val previousKey = before.slot(slotId)?.keyCode
+        if (!store.assignSlotKey(slotId, choice.keyCode, label)) {
+            Toast.makeText(this, duplicateMessage, Toast.LENGTH_SHORT).show()
+            return false
+        }
+        // 등록된 리모콘 키 목록에도 남겨, 다음 슬롯부터는 칩으로 바로 고를 수 있게 합니다.
+        store.addRegisteredKey(
+            keyCode = choice.keyCode,
+            label = label ?: TriggerButton.labelFor(choice.keyCode),
+            deviceName = choice.deviceName,
+            isExternal = choice.isExternal
+        )
+        refreshState()
+
+        val actionCount = store.slotMacroCount(slotId)
+        val name = slotKeyText(this, choice.keyCode, label)
+        val message = if (previousKey != null) {
+            getString(R.string.toast_board_key_changed, name, actionCount)
+        } else {
+            getString(R.string.toast_board_key_set, name, actionCount)
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    /** 1.2.3: 슬롯에서 키 연결을 해제하고, 그 슬롯에 묶여 있던 동작도 정리합니다. */
+    private fun handleDetachSlotKey(slotId: String) {
+        val deleted = store.detachSlotKey(slotId, boardGroupId.value)
+        refreshState()
+        val message = if (deleted > 0) {
+            getString(R.string.toast_board_key_detached, deleted)
+        } else {
+            getString(R.string.toast_board_key_detached_only)
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun handleSelectRemoteDevice(name: String) {

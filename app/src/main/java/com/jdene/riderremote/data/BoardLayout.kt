@@ -3,6 +3,7 @@ package com.jdene.riderremote.data
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+import kotlin.math.roundToInt
 
 /**
  * 1.2.1: 보드 슬롯 모양.
@@ -12,6 +13,9 @@ import java.util.UUID
  *
  * 1.2.2: 슬롯 하나가 **물리 버튼 하나**를 뜻하게 되었습니다. 한 슬롯에 그 버튼의
  * 한 번/두 번/세 번/길게 동작(매크로)이 함께 들어갑니다([BoardLayout.mapping] 참고).
+ *
+ * 1.2.3: 슬롯이 **담당 리모콘 키([keyCode])를 직접 들고** 있습니다. 키를 먼저 정하고 그 키의
+ * 동작을 채우는 순서가 되어, 매크로마다 키를 다시 고르거나 잘못 바꿀 수 없습니다.
  */
 enum class SlotShape {
     /** 둥근 사각형 (기본) */
@@ -44,10 +48,17 @@ data class BoardSlot(
     val y: Int,
     val w: Int,
     val h: Int,
-    val shape: SlotShape = SlotShape.ROUNDED
+    val shape: SlotShape = SlotShape.ROUNDED,
+    /** 1.2.3: 이 슬롯이 담당하는 리모콘 물리 키. null 이면 아직 키를 정하지 않은 빈 슬롯입니다. */
+    val keyCode: Int? = null,
+    /** 1.2.3: 사용자가 붙인 키 이름(프리셋 키는 비어 있어도 됩니다). */
+    val keyLabel: String? = null
 ) {
     val right: Int get() = x + w
     val bottom: Int get() = y + h
+
+    /** 이 슬롯에 리모콘 키가 정해져 있는지 */
+    val hasKey: Boolean get() = keyCode != null
 
     /** 두 슬롯이 같은 칸을 차지하는지 (맞닿은 것은 겹침이 아님) */
     fun overlaps(other: BoardSlot): Boolean =
@@ -60,6 +71,8 @@ data class BoardSlot(
         put("w", w)
         put("h", h)
         put("shape", shape.storageName)
+        put("keyCode", keyCode ?: JSONObject.NULL)
+        put("keyLabel", keyLabel ?: JSONObject.NULL)
     }
 
     companion object {
@@ -72,7 +85,10 @@ data class BoardSlot(
                 y = json.optInt("y", 0),
                 w = json.optInt("w", BoardLayout.DEFAULT_TILE),
                 h = json.optInt("h", BoardLayout.DEFAULT_TILE),
-                shape = SlotShape.fromStorage(json.optString("shape"))
+                shape = SlotShape.fromStorage(json.optString("shape")),
+                keyCode = json.optInt("keyCode", 0).takeIf { it > 0 },
+                keyLabel = json.optString("keyLabel")
+                    .takeIf { it.isNotBlank() && it != "null" }
             )
         }
     }
@@ -105,6 +121,31 @@ data class BoardLayout(
     /** 그 앱에서 이 슬롯(버튼)에 붙은 매크로 id 목록. 없으면 빈 목록. */
     fun macroIdsFor(groupId: String, slotId: String): List<String> =
         mapping[groupId]?.get(slotId).orEmpty()
+
+    /** 1.2.3: 그 슬롯에 **모든 앱에서** 붙어 있는 매크로 id (키를 바꿀 때 함께 동기화할 대상). */
+    fun macroIdsForSlot(slotId: String): Set<String> =
+        mapping.values.flatMap { it[slotId].orEmpty() }.toSet()
+
+    /** 1.2.3: 이 키를 이미 쓰고 있는 **다른** 슬롯. 없으면 null. */
+    fun slotUsingKey(keyCode: Int, exceptSlotId: String? = null): BoardSlot? =
+        slots.firstOrNull { it.slotId != exceptSlotId && it.keyCode == keyCode }
+
+    /**
+     * 1.2.3: 슬롯에 리모콘 키를 붙입니다.
+     *
+     * 같은 키를 들고 있던 다른 슬롯은 키만 떼어 둡니다(한 보드에 같은 키가 두 번 등록되지 않게).
+     */
+    fun withSlotKey(slotId: String, keyCode: Int, keyLabel: String?): BoardLayout {
+        val cleanedLabel = keyLabel?.trim()?.takeIf { it.isNotEmpty() }
+        val nextSlots = slots.map { slot ->
+            when {
+                slot.slotId == slotId -> slot.copy(keyCode = keyCode, keyLabel = cleanedLabel)
+                slot.keyCode == keyCode -> slot.copy(keyCode = null, keyLabel = null)
+                else -> slot
+            }
+        }
+        return copy(slots = nextSlots)
+    }
 
     fun withSlot(slot: BoardSlot): BoardLayout {
         val index = slots.indexOfFirst { it.slotId == slot.slotId }
@@ -180,7 +221,7 @@ data class BoardLayout(
     fun sanitized(): BoardLayout {
         val clamped = slots.map { slot ->
             val w = slot.w.coerceIn(MIN_CELLS, COLUMNS)
-            val h = slot.h.coerceAtLeast(MIN_CELLS)
+            val h = slot.h.coerceIn(MIN_CELLS, MAX_SLOT_CELLS)
             val x = slot.x.coerceIn(0, COLUMNS - w)
             val y = slot.y.coerceAtLeast(0)
             slot.copy(x = x, y = y, w = w, h = h)
@@ -214,7 +255,7 @@ data class BoardLayout(
         ordered.forEachIndexed { index, slot ->
             val col = index % COLUMNS_PER_ROW
             if (col == 0 && index > 0) {
-                rowTop += rowHeight + GAP
+                rowTop += rowHeight + ROW_GAP
                 rowHeight = 0
             }
             val h = slot.h.coerceIn(MIN_CELLS, MAX_SLOT_CELLS)
@@ -224,6 +265,85 @@ data class BoardLayout(
             rowHeight = maxOf(rowHeight, h)
         }
         return copy(slots = positioned)
+    }
+
+    /**
+     * 1.2.3: 26칸 시절 보드를 지금 격자(12칸)로 비례 변환합니다.
+     *
+     * 칸이 2.17배 커졌기 때문에 좌표·크기를 그 비율로 줄이고, 반올림으로
+     * 잠기거나 겹치는 슬롯은 [sanitized] 가 아래로 밀어 자리를 비켜 줍니다.
+     * (사용자가 잡아 둔 대략적인 배치는 그대로 살립니다.)
+     */
+    fun rescaledFrom(legacyColumns: Int): BoardLayout {
+        if (legacyColumns <= 0 || legacyColumns == COLUMNS || slots.isEmpty()) return this
+        val factor = COLUMNS.toFloat() / legacyColumns
+        val scaled = slots.map { slot ->
+            val w = maxOf(MIN_CELLS, (slot.w * factor).roundToInt()).coerceAtMost(COLUMNS)
+            val h = maxOf(MIN_CELLS, (slot.h * factor).roundToInt()).coerceAtMost(MAX_SLOT_CELLS)
+            val x = (slot.x * factor).roundToInt().coerceIn(0, COLUMNS - w)
+            val y = (slot.y * factor).roundToInt().coerceAtLeast(0)
+            slot.copy(x = x, y = y, w = w, h = h)
+        }
+        return copy(slots = scaled).sanitized()
+    }
+
+    /**
+     * 1.2.3: 슬롯 키 승격·중복 정리 (1.2.2 보드 마이그레이션).
+     *
+     * 슬롯에 키가 없으면 그 슬롯에 매린 매크로의 키코드를 슬롯 키로 올립니다.
+     * 같은 키가 여러 슬롯에 나오면 읽는 순서상 첫 슬롯만 키를 가지고, 나머지 슬롯의 동작은
+     * 그 첫 슬롯으로 합칩니다(동작을 잃지 않게).
+     */
+    fun promoteKeys(bindings: List<MacroBinding>): BoardLayout {
+        if (slots.isEmpty()) return this
+        val byId = bindings.associateBy { it.id }
+        val keyOfSlot = HashMap<String, Int>()
+        val labelOfSlot = HashMap<String, String?>()
+        val winnerFor = HashMap<Int, String>()
+        val remap = HashMap<String, String>()
+
+        val ordered = slots.sortedWith(compareBy({ it.y }, { it.x }))
+        for (slot in ordered) {
+            val fromMacro = macroIdsForSlot(slot.slotId)
+                .firstNotNullOfOrNull { id -> byId[id]?.button?.keyCode }
+            val code = slot.keyCode ?: fromMacro ?: continue
+            val label = slot.keyLabel
+                ?: macroIdsForSlot(slot.slotId).firstNotNullOfOrNull { id -> byId[id]?.button?.label }
+            val winner = winnerFor[code]
+            if (winner == null) {
+                winnerFor[code] = slot.slotId
+                keyOfSlot[slot.slotId] = code
+                labelOfSlot[slot.slotId] = label
+            } else {
+                remap[slot.slotId] = winner
+            }
+        }
+
+        val nextSlots = slots.map { slot ->
+            val code = keyOfSlot[slot.slotId]
+            if (code == null) slot.copy(keyCode = null, keyLabel = null)
+            else slot.copy(keyCode = code, keyLabel = labelOfSlot[slot.slotId])
+        }
+
+        val nextMapping = if (remap.isEmpty()) {
+            mapping
+        } else {
+            mapping.mapValues { (_, perSlot) ->
+                val merged = LinkedHashMap<String, MutableList<String>>()
+                perSlot.forEach { (slotId, ids) ->
+                    val target = remap[slotId] ?: slotId
+                    val list = merged.getOrPut(target) { mutableListOf() }
+                    ids.forEach { id -> if (id !in list) list.add(id) }
+                }
+                merged.mapValues { (_, ids) -> ids.toList() }
+            }.filterValues { it.isNotEmpty() }
+        }
+
+        return if (nextSlots == slots && nextMapping == mapping) {
+            this
+        } else {
+            copy(slots = nextSlots, mapping = nextMapping)
+        }
     }
 
     /**
@@ -266,14 +386,26 @@ data class BoardLayout(
         val previouslyUsed = mapping.values.flatMap { it.keys }.toSet()
         val stillUsed = nextMapping.values.flatMap { it.keys }.toSet()
         // 다른 슬롯으로 합쳐져 비게 된 슬롯만 지웁니다(원래 빈 슬롯은 유지).
-        val nextSlots = slots.filterNot { it.slotId in previouslyUsed && it.slotId !in stillUsed }
+        // 1.2.3: 합쳐진 슬롯에는 그 버튼의 키코드를 슬롯 키로 적어 둡니다.
+        val keyOfTarget = HashMap<String, Int>()
+        targetFor.forEach { (code, slotId) -> keyOfTarget[slotId] = code }
+        val nextSlots = slots
+            .filterNot { it.slotId in previouslyUsed && it.slotId !in stillUsed }
+            .map { slot ->
+                val code = keyOfTarget[slot.slotId] ?: return@map slot
+                val label = slot.keyLabel
+                    ?: nextMapping.values.firstNotNullOfOrNull { perSlot ->
+                        perSlot[slot.slotId].orEmpty().firstNotNullOfOrNull { byId[it]?.button?.label }
+                    }
+                slot.copy(keyCode = code, keyLabel = label)
+            }
         val cleanedMapping = nextMapping
             .mapValues { (_, perSlot) -> perSlot.mapValues { (_, ids) -> ids.toList() } }
             .filterValues { it.isNotEmpty() }
         return copy(slots = nextSlots, mapping = cleanedMapping)
     }
 
-    /** 새 슬롯을 놓을 빈자리(26칸 기준). 자리가 모자라면 맨 아래 줄을 씁니다. */
+    /** 새 슬롯을 놓을 빈자리(12칸 기준). 자리가 모자라면 맨 아래 줄을 씁니다. */
     fun freePosition(w: Int = DEFAULT_TILE, h: Int = DEFAULT_TILE): Pair<Int, Int> {
         val width = w.coerceIn(MIN_CELLS, COLUMNS)
         val height = h.coerceAtLeast(MIN_CELLS)
@@ -308,25 +440,35 @@ data class BoardLayout(
     }
 
     companion object {
-        /** 보드 가로 칸 수 (모든 기기 공통) */
-        const val COLUMNS = 26
+        /** 보드 가로 칸 수 (모든 기기 공통) — 1.2.3부터 12칸. 눈에 보이는 격자선과 스냅 단위가 같습니다. */
+        const val COLUMNS = 12
 
-        /** `정렬`이 한 줄에 놓는 슬롯 수 */
+        /** 1.2.2까지 쓰던 가로 칸 수(26칸) — 저장된 옛 보드를 비례 변환할 때 씁니다. */
+        const val LEGACY_COLUMNS = 26
+
+        /** `재정렬`이 한 줄에 놓는 슬롯 수 */
         const val COLUMNS_PER_ROW = 3
 
-        /** 슬롯 최소 크기(칸). 360dp 기기에서 약 68dp 입니다. */
-        const val MIN_CELLS = 5
+        /** 슬롯 최소 크기(칸). 12칸 격자에서 화면 폭의 1/6 입니다. */
+        const val MIN_CELLS = 2
 
         /** 슬롯 높이 상한(칸) — 저장 값이 깨져도 한 슬롯이 화면을 다 먹지 않게 */
-        const val MAX_SLOT_CELLS = 24
+        const val MAX_SLOT_CELLS = 12
 
-        /** 기본 타일 크기(칸) — 1.2.0 카드 3열과 같은 느낌 */
-        const val DEFAULT_TILE = 8
+        /** 기본 타일 크기(칸) — 3열이면 한 칸이 4칸 폭입니다. */
+        const val DEFAULT_TILE = 4
 
-        /** 타일 사이 간격(칸) */
-        const val GAP = 1
+        /** 타일 사이 가로 간격(칸) — 3열이 칸에 딱 맞도록 0 */
+        const val GAP = 0
 
-        const val VERSION = 3
+        /** `재정렬`에서 줄 사이를 띄우는 칸 */
+        const val ROW_GAP = 1
+
+        /**
+         * 4 = 1.2.3(12칸 격자 · 슬롯 키 고정)
+         * 3 = 1.2.2(26칸 격자) — 읽을 때 [LEGACY_COLUMNS] 기준으로 비례 변환합니다.
+         */
+        const val VERSION = 4
 
         fun empty(): BoardLayout = BoardLayout()
 
@@ -335,6 +477,7 @@ data class BoardLayout(
             if (text.isEmpty()) return null
             return runCatching {
                 val root = JSONObject(text)
+                val storedVersion = root.optInt("version", VERSION)
                 val slotArray = root.optJSONArray("slots") ?: JSONArray()
                 val slots = (0 until slotArray.length()).mapNotNull { index ->
                     slotArray.optJSONObject(index)?.let { BoardSlot.fromJson(it) }
@@ -353,7 +496,10 @@ data class BoardLayout(
                         if (perSlot.isNotEmpty()) mapping[groupId] = perSlot
                     }
                 }
-                BoardLayout(version = VERSION, slots = slots, mapping = mapping).sanitized()
+                BoardLayout(version = VERSION, slots = slots, mapping = mapping)
+                    .sanitized()
+                    // 1.2.3: 26칸 시절 좌표를 12칸 격자로 비례 변환합니다.
+                    .let { if (storedVersion < VERSION) it.rescaledFrom(LEGACY_COLUMNS) else it }
             }.getOrNull()
         }
 

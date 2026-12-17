@@ -81,7 +81,10 @@ import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
+import com.jdene.riderremote.data.RegisteredKey
+import com.jdene.riderremote.data.SlotKeyChoice
 import com.jdene.riderremote.data.SlotShape
+import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.ui.theme.RiderPalette
 import kotlin.math.roundToInt
 import java.util.UUID
@@ -99,6 +102,11 @@ import java.util.UUID
  *   보고, 각각 추가·수정·테스트·비우기를 합니다.
  * - 꾸미기 모드에서 26칸 격자선과 교차점 도트를 또렷하게 보여 줍니다.
  * - 하단 편집 바에 `정렬`(3열 자동 정렬)을 넣었습니다.
+ *
+ * 1.2.3
+ * - **슬롯 하나 = 리모콘 키 하나 고정**. 키가 없는 빈 슬롯을 누르면 먼저 키를 고르게 하고,
+ *   키가 있는 슬롯은 바로 `한 번/두 번/세 번/길게` 동작 화면을 엽니다.
+ * - 격자를 12칸으로 키워, 격자에 그리는 선과 드래그·크기 조절 스냅 단위를 같게 맞췄습니다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,9 +131,13 @@ fun BoardScreen(
     onClearSlot: (groupId: String, slotId: String) -> Unit,
     onClearPress: (groupId: String, slotId: String, macroId: String) -> Unit,
     onCreateMacro: (groupId: String, slotId: String, pressType: PressType, keyCode: Int?) -> Unit,
-    onEditMacro: (MacroBinding) -> Unit,
+    onEditMacro: (binding: MacroBinding, slotId: String?, keyCode: Int?, pressType: PressType?) -> Unit,
     onTestMacro: (MacroBinding) -> Unit,
-    onDeleteMacro: (String) -> Unit
+    onDeleteMacro: (String) -> Unit,
+    // 1.2.3: 슬롯에 리모콘 키를 정하거나 해제합니다. (중복 키·실패면 false)
+    onAssignSlotKey: (slotId: String, choice: SlotKeyChoice) -> Boolean,
+    onDetachSlotKey: (slotId: String) -> Unit,
+    registeredKeys: List<RegisteredKey> = emptyList()
 ) {
     val decorating = draft != null
     val activeLayout = draft ?: layout
@@ -140,6 +152,8 @@ fun BoardScreen(
 
     var selectedSlotId by remember { mutableStateOf<String?>(null) }
     var actionsSlotId by remember { mutableStateOf<String?>(null) }
+    /** 1.2.3: 이 슬롯에 쓸 리모콘 키를 고르는 중인 슬롯 */
+    var keySlotId by remember { mutableStateOf<String?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var appPickerOpen by remember { mutableStateOf(false) }
     val effectiveGroupId = if (selectedGroupId in knownGroupIds) selectedGroupId else MacroGroup.DEFAULT_ID
@@ -314,6 +328,9 @@ fun BoardScreen(
                                     onTap = {
                                         if (decorating) {
                                             selectedSlotId = slot.slotId
+                                        } else if (slot.keyCode == null) {
+                                            // 1.2.3: 빈 슬롯은 먼저 이 슬롯이 쓸 리모콘 키를 한 개 정합니다.
+                                            keySlotId = slot.slotId
                                         } else {
                                             actionsSlotId = slot.slotId
                                         }
@@ -399,24 +416,61 @@ fun BoardScreen(
         )
     }
 
+    // 1.2.3: 빈 슬롯(키 미등록)에서 먼저 이 슬롯의 리모콘 키를 정합니다.
+    val keySlot = activeLayout.slot(keySlotId)
+    if (keySlot != null) {
+        val usedKeys = activeLayout.slots
+            .filter { it.slotId != keySlot.slotId }
+            .mapNotNull { it.keyCode }
+            .toSet()
+        val currentLabel = keySlot.keyCode?.let { code -> slotKeyText(code, keySlot.keyLabel) }
+        SlotKeyDialog(
+            slotLabel = currentLabel,
+            registeredKeys = registeredKeys,
+            usedKeyCodes = usedKeys,
+            onSelect = { choice ->
+                if (onAssignSlotKey(keySlot.slotId, choice)) {
+                    keySlotId = null
+                    // 키가 정해지면 바로 `한 번/두 번/세 번/길게` 동작 화면으로 이어집니다.
+                    actionsSlotId = keySlot.slotId
+                }
+            },
+            onClearKey = if (keySlot.keyCode != null) {
+                {
+                    keySlotId = null
+                    actionsSlotId = null
+                    onDetachSlotKey(keySlot.slotId)
+                }
+            } else {
+                null
+            },
+            onDismiss = { keySlotId = null }
+        )
+    }
+
     val actionsSlot = activeLayout.slot(actionsSlotId)
     if (actionsSlot != null) {
         val slotMacros = macrosForSlot(actionsSlot.slotId)
         val owned = slotOwnedByApp(actionsSlot.slotId)
-        val keyCode = slotMacros.firstOrNull()?.button?.keyCode
+        // 1.2.3: 이 슬롯이 들고 있는 키 하나가 모든 동작의 키입니다.
+        val keyCode = actionsSlot.keyCode
         ButtonActionsDialog(
-            buttonLabel = slotMacros.firstOrNull()?.let { triggerLabel(it.button) }
-                ?: stringResource(R.string.board_slot_empty_short),
+            keyLabel = keyCode?.let { code -> slotKeyText(code, actionsSlot.keyLabel) }
+                ?: stringResource(R.string.board_slot_no_key),
             macros = slotMacros,
             showAppOwnNote = !owned && slotMacros.isNotEmpty(),
             canClear = owned,
+            onChangeKey = {
+                actionsSlotId = null
+                keySlotId = actionsSlot.slotId
+            },
             onAdd = { press ->
                 actionsSlotId = null
                 onCreateMacro(effectiveGroupId, actionsSlot.slotId, press, keyCode)
             },
             onEdit = { binding ->
                 actionsSlotId = null
-                onEditMacro(binding)
+                onEditMacro(binding, actionsSlot.slotId, keyCode, binding.pressType)
             },
             onTest = { binding -> onTestMacro(binding) },
             onClearPress = { binding ->
@@ -488,21 +542,20 @@ private data class CellRectF(val x: Float, val y: Float, val w: Float, val h: Fl
 private enum class Corner { TOP_START, TOP_END, BOTTOM_START, BOTTOM_END }
 
 /**
- * 1.2.2: 꾸미기 모드의 26칸 격자.
+ * 1.2.3: 꾸미기 모드의 격자.
  *
- * 1.2.1에서는 교차점에만 작은 점을 찍어 다크 배경(#090D16)에 묻혔습니다. 지금은
- * 얇은 격자선 + 교차점 도트를 시안/슬레이트 알파 색으로 그려 다크·라이트 테마 모두에서
- * 칸 경계가 또렷하게 보입니다.
+ * 보드는 12칸이고, 여기에 그리는 선이 **그대로 스냅 단위**입니다. 끌어 옮기거나 크기를
+ * 조절할 때 슬롯이 이 선에 딱 맞춰 움직입니다.
  */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBoardGrid(
     rows: Int,
     cellPx: Float
 ) {
     val columns = BoardLayout.COLUMNS
-    val lineColor = Color(0xFF8FA6C4).copy(alpha = 0.22f)
-    val dotColor = Color(0xFF4FD1C5).copy(alpha = 0.55f)
-    val strokeWidth = 1.dp.toPx()
-    val dotRadius = 1.4.dp.toPx()
+    val lineColor = Color(0xFF8FA6C4).copy(alpha = 0.34f)
+    val dotColor = Color(0xFF4FD1C5).copy(alpha = 0.7f)
+    val strokeWidth = 1.4.dp.toPx()
+    val dotRadius = 2.dp.toPx()
 
     // 격자 안쪽을 아주 옅게 채워 '편집 중'임을 한눈에 보이게 합니다.
     drawRect(color = Color(0xFF4FD1C5).copy(alpha = 0.035f))
@@ -792,13 +845,15 @@ private fun DecorateBar(
  * 1.2.2: 슬롯(물리 버튼 하나)을 누르면 열리는 화면.
  *
  * 한 번·두 번·세 번·길게 네 줄을 한눈에 보여 주고, 각 줄에서 바로 추가·수정·테스트·비우기를 합니다.
+ * 1.2.3: 맨 위에 **이 슬롯의 리모콘 키**를 보여 주고, `키 변경`으로 다른 키로 바꿀 수 있습니다.
  */
 @Composable
 private fun ButtonActionsDialog(
-    buttonLabel: String,
+    keyLabel: String,
     macros: List<MacroBinding>,
     showAppOwnNote: Boolean,
     canClear: Boolean,
+    onChangeKey: () -> Unit,
     onAdd: (PressType) -> Unit,
     onEdit: (MacroBinding) -> Unit,
     onTest: (MacroBinding) -> Unit,
@@ -816,13 +871,33 @@ private fun ButtonActionsDialog(
                     text = stringResource(R.string.board_press_actions_title),
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = buttonLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.board_slot_key_badge, keyLabel),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    TextButton(onClick = onChangeKey) {
+                        Text(
+                            text = stringResource(R.string.board_slot_key_change),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         },
         text = {
@@ -1010,6 +1085,8 @@ private fun BoardSlotView(
     val rect = live ?: base
     val shape = slotShape(slot.shape)
     val primary = macros.firstOrNull()
+    val hasKey = slot.keyCode != null
+    val keyText = slot.keyCode?.let { code -> slotKeyText(code, slot.keyLabel) }.orEmpty()
     val accent = RiderPalette.accentFor(primary?.targetPackage)
     val allDisabled = macros.isNotEmpty() && macros.all { !it.enabled }
     val handleSize = 24.dp
@@ -1040,12 +1117,13 @@ private fun BoardSlotView(
                         change.consume()
                         dx += amount.x
                         dy += amount.y
+                        // 1.2.3: 끄는 동안에도 눈에 보이는 격자 칸에 딱 맞춰 움직입니다.
                         live = CellRectF(
                             x = start.x + dx / cellPx,
                             y = start.y + dy / cellPx,
                             w = start.w,
                             h = start.h
-                        )
+                        ).snapped()
                     },
                     onDragEnd = {
                         live?.let { currentCommit(it.snapped()) }
@@ -1072,7 +1150,8 @@ private fun BoardSlotView(
             modifier = Modifier.fillMaxSize(),
             shape = shape,
             color = when {
-                primary == null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                !hasKey -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
+                primary == null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                 allDisabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
                 else -> MaterialTheme.colorScheme.surface
             },
@@ -1090,11 +1169,11 @@ private fun BoardSlotView(
                     .padding(innerPaddingFor(slot.shape))
             ) {
                 val compact = maxHeight < 88.dp || maxWidth < 76.dp
-                if (primary == null) {
+                if (!hasKey) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         if (!compact) {
                             Text(
-                                text = stringResource(R.string.board_slot_empty),
+                                text = stringResource(R.string.board_slot_key_empty),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -1132,7 +1211,7 @@ private fun BoardSlotView(
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = triggerLabel(primary.button),
+                                text = keyText,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
@@ -1149,7 +1228,17 @@ private fun BoardSlotView(
                                 )
                             }
                         }
-                        if (compact) {
+                        if (macros.isEmpty()) {
+                            // 1.2.3: 키만 정해지고 동작이 아직 없는 슬롯
+                            Text(
+                                text = stringResource(R.string.board_slot_no_action),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 13.sp
+                            )
+                        } else if (compact) {
                             // 자리가 좁으면 어떤 누름 방식이 들어 있는지만 보여 줍니다.
                             Text(
                                 text = pressNames.joinToString(" · "),
@@ -1266,7 +1355,8 @@ private fun BoxScope.ResizeHandle(
                         change.consume()
                         dx += amount.x
                         dy += amount.y
-                        onPreview(start.resized(corner, dx / cellPx, dy / cellPx))
+                        // 1.2.3: 모서리를 끌 때도 같은 격자 칸 단위로 맞춰집니다.
+                        onPreview(start.resized(corner, dx / cellPx, dy / cellPx).snapped())
                     },
                     onDragEnd = { onCommit() },
                     onDragCancel = { onCancel() }
