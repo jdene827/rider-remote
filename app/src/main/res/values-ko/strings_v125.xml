@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.5: 글자 인식(AUTO_TEXT) 뒤 그 자리에서 방향 스와이프 -->
+    <string name="macro_section_text_action">글자 찾은 뒤 동작</string>
+    <string name="macro_text_action_tap">누르기(기본)</string>
+    <string name="macro_text_action_tap_desc">찾은 글자의 가운데를 누릅니다.</string>
+    <string name="macro_text_action_swipe_desc">찾은 글자에서 화면 끝까지 밀어 줍니다. 끌어야 하는 슬라이더(예: 수락 밀기)에 쓰세요.</string>
+    <string name="macro_summary_text_swipe">%1$s → %2$s</string>
+    <string name="macro_detail_text_swipe">%1$s · 글자에서 %2$s</string>
+
+    <string name="diag_autotext_swiped">글자 찾음 → %1$s</string>
+    <string name="diag_autotext_swipe_fallback">글자를 못 찾아 저장 좌표(%2$d, %3$d)에서 %1$s</string>
+    <string name="diag_autotext_swipe_fallback_off">글자를 못 찾음 · 좌표 폴백 꺼짐 (%1$s)</string>
+
+    <!-- 1.2.5: 앱 전용 동작과 앱미지정(공통) 동작 구분 -->
+    <string name="board_common_badge">공통</string>
+    <string name="board_app_shared_note">이 버튼의 %1$d개 동작은 앱미지정(공통) 동작을 그대로 씁니다.</string>
+</resources>

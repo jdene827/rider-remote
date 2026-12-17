@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.5: 글자 인식(AUTO_TEXT) 뒤 그 자리에서 방향 스와이프 -->
+    <string name="macro_section_text_action">After the text is found</string>
+    <string name="macro_text_action_tap">Tap (default)</string>
+    <string name="macro_text_action_tap_desc">Taps the center of the found text.</string>
+    <string name="macro_text_action_swipe_desc">Slides from the found text to the edge of the screen. Use this for sliders you have to drag (for example an accept slider).</string>
+    <string name="macro_summary_text_swipe">%1$s → %2$s</string>
+    <string name="macro_detail_text_swipe">%1$s · from the text %2$s</string>
+
+    <string name="diag_autotext_swiped">Text found → %1$s</string>
+    <string name="diag_autotext_swipe_fallback">Text not found → %1$s from saved point (%2$d, %3$d)</string>
+    <string name="diag_autotext_swipe_fallback_off">Text not found · saved-point fallback is off (%1$s)</string>
+
+    <!-- 1.2.5: 앱 전용 동작과 앱미지정(공통) 동작 구분 -->
+    <string name="board_common_badge">All apps</string>
+    <string name="board_app_shared_note">%1$d action(s) here are borrowed from All apps and run as they are.</string>
+</resources>

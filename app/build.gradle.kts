@@ -18,8 +18,8 @@ android {
         minSdk = 26
         @Suppress("OldTargetApi")
         targetSdk = 36
-        versionCode = 29
-        versionName = "1.2.4"
+        versionCode = 30
+        versionName = "1.2.5"
 
         vectorDrawables { useSupportLibrary = true }
     }
