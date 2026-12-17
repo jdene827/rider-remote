@@ -37,6 +37,8 @@ import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.BoardLayout
+import com.jdene.riderremote.data.BoardSlot
+import com.jdene.riderremote.data.SlotShape
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
@@ -571,12 +573,39 @@ class MainActivity : ComponentActivity() {
     /**
      * 1.1.4: 카드 메뉴의 '복사'. 저장소에서 원본 바로 뒤에 복사본을 넣고 목록만 갱신합니다.
      * 롱프레스 콜백 안에서 다이얼로그를 열지 않고, 실패해도 앱이 종료되지 않습니다.
+     *
+     * 1.2.1: 목록 화면이 없어졌으므로, 복사본이 보드에서 사라지지 않도록
+     * 지금 앱 칩의 빈 슬롯(없으면 새 슬롯)에 바로 올립니다.
      */
     private fun duplicateMacro(binding: MacroBinding) {
         val copy = runCatching { store.duplicateAfter(binding) }.getOrNull()
         if (copy == null) {
             Toast.makeText(this, getString(R.string.toast_macro_copy_failed), Toast.LENGTH_SHORT).show()
             return
+        }
+        runCatching {
+            val groupId = boardGroupId.value
+            val layout = store.boardLayout()
+            val emptySlot = layout.slots.firstOrNull { slot ->
+                layout.mapping[groupId]?.get(slot.slotId) == null &&
+                    layout.mapping[MacroGroup.DEFAULT_ID]?.get(slot.slotId) == null
+            }
+            if (emptySlot != null) {
+                store.saveBoardLayout(layout.withMapping(groupId, emptySlot.slotId, copy.id))
+            } else {
+                val (x, y) = layout.freePosition()
+                val slot = BoardSlot(
+                    slotId = java.util.UUID.randomUUID().toString(),
+                    x = x,
+                    y = y,
+                    w = BoardLayout.DEFAULT_TILE,
+                    h = BoardLayout.DEFAULT_TILE,
+                    shape = SlotShape.ROUNDED
+                )
+                store.saveBoardLayout(
+                    layout.withSlot(slot).withMapping(groupId, slot.slotId, copy.id)
+                )
+            }
         }
         refreshState()
         Toast.makeText(this, getString(R.string.home_macro_duplicate_done), Toast.LENGTH_SHORT).show()

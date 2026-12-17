@@ -37,6 +37,7 @@
     <string name="board_overlap_blocked">다른 슬롯과 겹쳐서 옮길 수 없습니다.</string>
     <string name="board_slot_menu_title">슬롯</string>
     <string name="board_menu_clear_slot">이 슬롯 비우기</string>
+    <string name="board_menu_assign_app">이 앱 전용 매크로 만들기</string>
 
     <!-- Key Register Dialog -->
     <string name="key_register_title">등록된 리모콘 키</string>

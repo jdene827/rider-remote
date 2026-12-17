@@ -390,8 +390,19 @@ fun BoardScreen(
     val menuSlot = activeLayout.slot(menuSlotId)
     val menuBinding = menuSlot?.let { bindingForSlot(it.slotId) }
     if (menuSlot != null && menuBinding != null) {
+        // 지금 앱 칩에 자기 매크로가 없어 `앱미지정` 매크로를 보여 주는 슬롯인지
+        val isFallbackSlot = effectiveGroupId != MacroGroup.DEFAULT_ID &&
+            activeLayout.mapping[effectiveGroupId]?.get(menuSlot.slotId) == null
         SlotActionDialog(
             binding = menuBinding,
+            onCreateForApp = if (isFallbackSlot) {
+                {
+                    menuSlotId = null
+                    onCreateMacro(effectiveGroupId, menuSlot.slotId)
+                }
+            } else {
+                null
+            },
             onEdit = {
                 menuSlotId = null
                 onEditMacro(menuBinding)
@@ -668,6 +679,7 @@ private fun DecorateBar(
 @Composable
 private fun SlotActionDialog(
     binding: MacroBinding,
+    onCreateForApp: (() -> Unit)?,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
     onTest: () -> Unit,
@@ -685,6 +697,14 @@ private fun SlotActionDialog(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold
                 )
+                if (onCreateForApp != null) {
+                    SlotActionRow(
+                        icon = Icons.Filled.Add,
+                        label = stringResource(R.string.board_menu_assign_app),
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = onCreateForApp
+                    )
+                }
                 SlotActionRow(
                     icon = Icons.Filled.Edit,
                     label = stringResource(R.string.board_menu_edit),
