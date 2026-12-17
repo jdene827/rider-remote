@@ -409,6 +409,7 @@ fun BoardScreen(
                 ?: stringResource(R.string.board_slot_empty_short),
             macros = slotMacros,
             showAppOwnNote = !owned && slotMacros.isNotEmpty(),
+            canClear = owned,
             onAdd = { press ->
                 actionsSlotId = null
                 onCreateMacro(effectiveGroupId, actionsSlot.slotId, press, keyCode)
@@ -797,6 +798,7 @@ private fun ButtonActionsDialog(
     buttonLabel: String,
     macros: List<MacroBinding>,
     showAppOwnNote: Boolean,
+    canClear: Boolean,
     onAdd: (PressType) -> Unit,
     onEdit: (MacroBinding) -> Unit,
     onTest: (MacroBinding) -> Unit,
@@ -845,9 +847,10 @@ private fun ButtonActionsDialog(
                     PressActionRow(
                         press = press,
                         binding = macro,
+                        canClear = canClear,
                         onAdd = { onAdd(press) },
-                        onEdit = { macro?.let { onEdit() } },
-                        onTest = { macro?.let { onTest() } },
+                        onEdit = { macro?.let { onEdit(it) } },
+                        onTest = { macro?.let { onTest(it) } },
                         onClear = { macro?.let { onClearPress(it) } }
                     )
                 }
@@ -878,6 +881,7 @@ private fun ButtonActionsDialog(
 private fun PressActionRow(
     press: PressType,
     binding: MacroBinding?,
+    canClear: Boolean,
     onAdd: () -> Unit,
     onEdit: () -> Unit,
     onTest: () -> Unit,
@@ -946,13 +950,15 @@ private fun PressActionRow(
                     modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.board_press_clear),
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            if (canClear) {
+                IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.board_press_clear),
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -1103,6 +1109,14 @@ private fun BoardSlotView(
                         }
                     }
                 } else {
+                    // @Composable 호출은 inline 람다 안에서만 가능해 joinToString 대신 미리 만들어 둡니다.
+                    val pressNames = ArrayList<String>(macros.size)
+                    val actionLines = ArrayList<String>(macros.size)
+                    macros.forEach { macro ->
+                        val pressName = pressLabel(macro.pressType)
+                        pressNames.add(pressName)
+                        actionLines.add(pressName + " · " + slotActionName(macro))
+                    }
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1138,7 +1152,7 @@ private fun BoardSlotView(
                         if (compact) {
                             // 자리가 좁으면 어떤 누름 방식이 들어 있는지만 보여 줍니다.
                             Text(
-                                text = macros.joinToString(" · ") { pressLabel(it.pressType) },
+                                text = pressNames.joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
@@ -1147,9 +1161,7 @@ private fun BoardSlotView(
                             )
                         } else {
                             Text(
-                                text = macros.joinToString("\n") {
-                                    "${pressLabel(it.pressType)} · ${slotActionName(it)}"
-                                },
+                                text = actionLines.joinToString("\n"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 4,
