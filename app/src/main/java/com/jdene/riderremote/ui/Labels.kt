@@ -154,7 +154,15 @@ fun macroActionSummary(binding: MacroBinding): String {
         }
     }
     val presetText = presetLabel(DeliveryPreset.fromName(binding.preset))
-    return presetText.ifEmpty { actionLabel(binding.actionType) }
+    if (presetText.isNotEmpty()) return presetText
+    // 1.2.4 이전에 만든 매크로(프리셋 없음)는 찾는 글자라도 같이 보여 줍니다.
+    if (binding.actionType == ActionType.AUTO_TEXT) {
+        val firstWord = binding.keywords.firstOrNull()
+        if (firstWord != null) {
+            return safeString(R.string.macro_summary_text, firstWord)
+        }
+    }
+    return actionLabel(binding.actionType)
 }
 
 /** 1.2.4: 프리셋 이름 밑에 한 줄로 붙는 상세(인식 글자·누를 자리·앱 이름). */

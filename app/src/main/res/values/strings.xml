@@ -141,6 +141,7 @@ Connect your remote via Bluetooth and reopen.</string>
     <string name="macro_keyword_reject">Reject</string>
     <string name="macro_keyword_new">New</string>
     <string name="macro_summary_launch">Launch app (%1$s)</string>
+    <string name="macro_summary_text">Find text (%1$s)</string>
     <string name="macro_detail_keywords">Text: %1$s</string>
     <string name="macro_detail_no_keyword">No text set</string>
     <string name="macro_detail_swipe">Swipe %1$dms · (%2$d, %3$d) → (%4$d, %5$d)</string>

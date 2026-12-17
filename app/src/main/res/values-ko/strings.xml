@@ -141,6 +141,7 @@
     <string name="macro_keyword_reject">거절</string>
     <string name="macro_keyword_new">신규</string>
     <string name="macro_summary_launch">앱실행(%1$s)</string>
+    <string name="macro_summary_text">글자 인식(%1$s)</string>
     <string name="macro_detail_keywords">글자: %1$s</string>
     <string name="macro_detail_no_keyword">글자 없음</string>
     <string name="macro_detail_swipe">스와이프 %1$dms · (%2$d, %3$d) → (%4$d, %5$d)</string>
