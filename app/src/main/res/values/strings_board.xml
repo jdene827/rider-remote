@@ -53,6 +53,7 @@
     <string name="board_delete_all_title">Delete every action on this button?</string>
     <string name="board_delete_all_body">%1$d actions will be deleted and cannot be undone.</string>
     <string name="board_app_own_note">This app is using the shared button actions.</string>
+    <string name="board_app_badge">This app · %1$s</string>
     <string name="board_make_for_app">Make actions for this app</string>
     <string name="board_slot_summary_more">+%1$d</string>
 

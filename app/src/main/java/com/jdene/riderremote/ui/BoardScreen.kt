@@ -149,7 +149,6 @@ fun BoardScreen(
         listOf(defaultGroup) + others
     }
     val knownGroupIds = remember(orderedGroups) { orderedGroups.map { it.id }.toSet() }
-
     var selectedSlotId by remember { mutableStateOf<String?>(null) }
     var actionsSlotId by remember { mutableStateOf<String?>(null) }
     /** 1.2.3: 이 슬롯에 쓸 리모콘 키를 고르는 중인 슬롯 */
@@ -157,6 +156,10 @@ fun BoardScreen(
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var appPickerOpen by remember { mutableStateOf(false) }
     val effectiveGroupId = if (selectedGroupId in knownGroupIds) selectedGroupId else MacroGroup.DEFAULT_ID
+    /** 1.2.4: 지금 고른 앱 칩 — 그룹 색과 이름을 슬롯·다이얼로그에 씁니다. */
+    val activeGroup = remember(orderedGroups, effectiveGroupId) {
+        orderedGroups.firstOrNull { it.id == effectiveGroupId }
+    }
 
     val bindingsById = remember(bindings) { bindings.associateBy { it.id } }
     val context = LocalContext.current
@@ -316,6 +319,14 @@ fun BoardScreen(
                     ) {
                         activeLayout.slots.forEach { slot ->
                             val macros = macrosForSlot(slot.slotId)
+                            // 1.2.4: 이 앱 전용으로 만든 동작이면 그 앱 칩의 색을 슬롯에 입힙니다.
+                            val appOwned = slotOwnedByApp(slot.slotId) &&
+                                effectiveGroupId != MacroGroup.DEFAULT_ID
+                            val appColor = if (appOwned) {
+                                activeGroup?.colorArgb?.let { Color(it) }
+                            } else {
+                                null
+                            }
                             key(slot.slotId) {
                                 BoardSlotView(
                                     slot = slot,
@@ -324,6 +335,7 @@ fun BoardScreen(
                                     cellPx = cellPx,
                                     decorating = decorating,
                                     selected = decorating && selectedSlotId == slot.slotId,
+                                    appColor = appColor,
                                     onSelect = { selectedSlotId = slot.slotId },
                                     onTap = {
                                         if (decorating) {
@@ -454,9 +466,12 @@ fun BoardScreen(
         val owned = slotOwnedByApp(actionsSlot.slotId)
         // 1.2.3: 이 슬롯이 들고 있는 키 하나가 모든 동작의 키입니다.
         val keyCode = actionsSlot.keyCode
+        val isAppGroup = effectiveGroupId != MacroGroup.DEFAULT_ID
         ButtonActionsDialog(
             keyLabel = keyCode?.let { code -> slotKeyText(code, actionsSlot.keyLabel) }
                 ?: stringResource(R.string.board_slot_no_key),
+            appName = if (isAppGroup) activeGroup?.let { groupDisplayName(it) } else null,
+            appColor = if (isAppGroup) activeGroup?.colorArgb?.let { Color(it) } else null,
             macros = slotMacros,
             showAppOwnNote = !owned && slotMacros.isNotEmpty(),
             canClear = owned,
@@ -542,20 +557,24 @@ private data class CellRectF(val x: Float, val y: Float, val w: Float, val h: Fl
 private enum class Corner { TOP_START, TOP_END, BOTTOM_START, BOTTOM_END }
 
 /**
- * 1.2.3: 꾸미기 모드의 격자.
+ * 1.2.4: 꾸미기 모드의 격자(가로 [BoardLayout.COLUMNS] 24칸).
  *
- * 보드는 12칸이고, 여기에 그리는 선이 **그대로 스냅 단위**입니다. 끌어 옮기거나 크기를
- * 조절할 때 슬롯이 이 선에 딱 맞춰 움직입니다.
+ * 보드에 그리는 선이 **그대로 스냅 단위**입니다. 끌어 옮기거나 크기를
+ * 조절할 때 슬롯이 이 선에 딱 맞춰 움직입니다. 1칸 간격의 잔선과 4칸 간격의
+ * 굵은 선을 함께 그려 어느 칸에 붙었는지 눈으로 바로 알 수 있게 했습니다.
  */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBoardGrid(
     rows: Int,
     cellPx: Float
 ) {
     val columns = BoardLayout.COLUMNS
-    val lineColor = Color(0xFF8FA6C4).copy(alpha = 0.34f)
+    val minorColor = Color(0xFF8FA6C4).copy(alpha = 0.16f)
+    val majorColor = Color(0xFF8FA6C4).copy(alpha = 0.38f)
     val dotColor = Color(0xFF4FD1C5).copy(alpha = 0.7f)
-    val strokeWidth = 1.4.dp.toPx()
+    val minorWidth = 1.dp.toPx()
+    val majorWidth = 1.6.dp.toPx()
     val dotRadius = 2.dp.toPx()
+    val majorStep = 4
 
     // 격자 안쪽을 아주 옅게 채워 '편집 중'임을 한눈에 보이게 합니다.
     drawRect(color = Color(0xFF4FD1C5).copy(alpha = 0.035f))
@@ -563,26 +582,27 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBoardGrid(
     for (col in 0..columns) {
         val x = col * cellPx
         drawLine(
-            color = lineColor,
+            color = if (col % majorStep == 0) majorColor else minorColor,
             start = Offset(x, 0f),
             end = Offset(x, rows * cellPx),
-            strokeWidth = strokeWidth
+            strokeWidth = if (col % majorStep == 0) majorWidth else minorWidth
         )
     }
     for (row in 0..rows) {
         val y = row * cellPx
         drawLine(
-            color = lineColor,
+            color = if (row % majorStep == 0) majorColor else minorColor,
             start = Offset(0f, y),
             end = Offset(columns * cellPx, y),
-            strokeWidth = strokeWidth
+            strokeWidth = if (row % majorStep == 0) majorWidth else minorWidth
         )
     }
-    for (row in 0..rows) {
-        for (col in 0..columns) {
+    // 칸마다 붙을 수 있는 자리(교차점)를 보여 줍니다 — 4칸 교차점은 조금 크게.
+    for (row in 0..rows step 2) {
+        for (col in 0..columns step 2) {
             drawCircle(
-                color = dotColor,
-                radius = dotRadius,
+                color = dotColor.copy(alpha = if (row % 4 == 0 && col % 4 == 0) 0.75f else 0.35f),
+                radius = if (row % 4 == 0 && col % 4 == 0) dotRadius else dotRadius * 0.6f,
                 center = Offset(col * cellPx, row * cellPx)
             )
         }
@@ -678,6 +698,14 @@ private fun AppChipRow(
             FilterChip(
                 selected = group.id == selectedGroupId,
                 onClick = { onSelect(group.id) },
+                leadingIcon = {
+                    // 1.2.4: 앱 칩마다 정한 색을 보여 줍니다(`관리`에서 색을 바꿉니다).
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(groupChipColor(group), CircleShape)
+                    )
+                },
                 label = { Text(groupDisplayName(group)) }
             )
         }
@@ -702,6 +730,12 @@ private fun AppChipRow(
         }
     }
 }
+
+/** 1.2.4: 앱 칩의 색 — 정한 색이 없으면 앱의 기본 강조색을 쓴다. */
+@Composable
+private fun groupChipColor(group: MacroGroup): Color =
+    group.colorArgb?.let { Color(it) }
+        ?: RiderPalette.accentFor(group.packageNames.firstOrNull())
 
 @Composable
 private fun BoardPermissionBanner(
@@ -842,14 +876,17 @@ private fun DecorateBar(
 }
 
 /**
- * 1.2.2: 슬롯(물리 버튼 하나)을 누르면 열리는 화면.
+ * 1.2.4: 슬롯(물리 버튼 하나)을 누르면 열리는 화면.
  *
  * 한 번·두 번·세 번·길게 네 줄을 한눈에 보여 주고, 각 줄에서 바로 추가·수정·테스트·비우기를 합니다.
  * 1.2.3: 맨 위에 **이 슬롯의 리모콘 키**를 보여 주고, `키 변경`으로 다른 키로 바꿀 수 있습니다.
+ * 1.2.4: 이 앱 전용 동작이면 앱 칩 이름과 색을 함께 보여 줍니다.
  */
 @Composable
 private fun ButtonActionsDialog(
     keyLabel: String,
+    appName: String?,
+    appColor: Color?,
     macros: List<MacroBinding>,
     showAppOwnNote: Boolean,
     canClear: Boolean,
@@ -895,6 +932,25 @@ private fun ButtonActionsDialog(
                             text = stringResource(R.string.board_slot_key_change),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                // 1.2.4: 이 동작이 어느 앱 전용인지 앱 칩 색과 함께 보여 줍니다.
+                if (appName != null) {
+                    val color = appColor ?: MaterialTheme.colorScheme.primary
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = color.copy(alpha = 0.16f),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        Text(
+                            text = safeString(R.string.board_app_badge, appName),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = color,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -991,17 +1047,17 @@ private fun PressActionRow(
                 )
             } else {
                 Text(
-                    text = slotActionName(binding),
+                    text = macroActionSummary(binding),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = targetSummaryText(binding),
+                    text = macroDetailSummary(binding),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -1076,6 +1132,8 @@ private fun BoardSlotView(
     cellPx: Float,
     decorating: Boolean,
     selected: Boolean,
+    /** 1.2.4: 이 슬롯의 동작이 지금 앱 칩(그룹) 전용일 때 그 앱의 색. 아니면 null. */
+    appColor: Color?,
     onSelect: () -> Unit,
     onTap: () -> Unit,
     onCommitRect: (CellRectF) -> Unit
@@ -1087,7 +1145,7 @@ private fun BoardSlotView(
     val primary = macros.firstOrNull()
     val hasKey = slot.keyCode != null
     val keyText = slot.keyCode?.let { code -> slotKeyText(code, slot.keyLabel) }.orEmpty()
-    val accent = RiderPalette.accentFor(primary?.targetPackage)
+    val accent = appColor ?: RiderPalette.accentFor(primary?.targetPackage)
     val allDisabled = macros.isNotEmpty() && macros.all { !it.enabled }
     val handleSize = 24.dp
     // 끌기를 시작한 뒤 보드가 바뀌어도 항상 최신 콜백·좌표를 쓰게 합니다.
@@ -1156,9 +1214,14 @@ private fun BoardSlotView(
                 else -> MaterialTheme.colorScheme.surface
             },
             border = BorderStroke(
-                width = if (selected) 2.dp else 1.dp,
+                width = when {
+                    selected -> 2.dp
+                    appColor != null -> 1.5.dp
+                    else -> 1.dp
+                },
                 color = when {
                     selected -> MaterialTheme.colorScheme.primary
+                    appColor != null -> appColor.copy(alpha = 0.85f)
                     else -> MaterialTheme.colorScheme.outlineVariant
                 }
             )
@@ -1194,7 +1257,8 @@ private fun BoardSlotView(
                     macros.forEach { macro ->
                         val pressName = pressLabel(macro.pressType)
                         pressNames.add(pressName)
-                        actionLines.add(pressName + " · " + slotActionName(macro))
+                        // 1.2.4: `한 번 · 직접설정`, `두 번 · 수락`, `길게 · 앱실행(배달의민족)`
+                        actionLines.add(pressName + " · " + macroActionSummary(macro))
                     }
                     Column(
                         modifier = Modifier.fillMaxSize(),
@@ -1206,7 +1270,7 @@ private fun BoardSlotView(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(7.dp)
+                                    .size(if (appColor != null) 9.dp else 7.dp)
                                     .background(accent, CircleShape)
                             )
                             Spacer(Modifier.width(5.dp))
@@ -1253,7 +1317,7 @@ private fun BoardSlotView(
                                 text = actionLines.joinToString("\n"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 4,
+                                maxLines = 5,
                                 overflow = TextOverflow.Ellipsis,
                                 lineHeight = 14.sp
                             )
@@ -1374,9 +1438,3 @@ private fun BoxScope.ResizeHandle(
     }
 }
 
-@Composable
-private fun slotActionName(binding: MacroBinding): String {
-    val preset = DeliveryPreset.fromName(binding.preset)
-    val presetText = presetLabel(preset)
-    return if (presetText.isNotEmpty()) presetText else actionLabel(binding.actionType)
-}

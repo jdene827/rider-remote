@@ -544,15 +544,31 @@ class MacroStore(context: Context) {
         prefs.edit().putString(KEY_MACRO_GROUPS, array.toString()).apply()
     }
 
-    fun addGroup(name: String): MacroGroup {
+    fun addGroup(name: String, colorArgb: Int? = null): MacroGroup {
         val trimmed = name.trim()
         val created = MacroGroup(
             id = UUID.randomUUID().toString(),
             name = trimmed,
-            enabled = true
+            enabled = true,
+            colorArgb = colorArgb
         )
         saveGroups(groups() + created)
         return created
+    }
+
+    /** 1.2.4: 앱 칩(탭) 색을 정합니다. null 이면 색을 지웁니다. */
+    fun setGroupColor(id: String, colorArgb: Int?) {
+        saveGroups(groups().map { if (it.id == id) it.copy(colorArgb = colorArgb) else it })
+    }
+
+    /** 1.2.4: 아직 색이 없는 그룹에 팔레트에서 겸치지 않는 색을 하나 정해 둡니다. */
+    fun ensureGroupColor(id: String): MacroGroup? {
+        val current = groups()
+        val target = current.firstOrNull { it.id == id } ?: return null
+        if (target.colorArgb != null) return target
+        val picked = GroupColors.nextArgb(current.map { it.colorArgb })
+        saveGroups(current.map { if (it.id == id) it.copy(colorArgb = picked) else it })
+        return target.copy(colorArgb = picked)
     }
 
     fun renameGroup(id: String, name: String) {
