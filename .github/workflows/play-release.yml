@@ -1,0 +1,90 @@
+name: Play Release (업로드)
+
+# 수동 실행(workflow_dispatch) 전용입니다.
+# 평소 push/PR CI(ci.yml)에서는 돌지 않으므로, 릴리즈를 낼 때만
+# Actions 탭 > "Play Release (업로드)" > Run workflow 에서 track·status 를 골라 실행합니다.
+#   track  : alpha(Play Console 비공개 테스트) | internal | production
+#   status : completed(출시) | draft(초안) | inProgress(단계적 출시)
+#
+# 서명은 ci.yml 과 같은 Secrets(KEYSTORE_BASE64·KEYSTORE_PASSWORD·KEY_ALIAS·KEY_PASSWORD)를 쓰고,
+# Play Console 서비스 계정 JSON 은 PLAY_SERVICE_ACCOUNT_JSON 시크릿에 있습니다.
+
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: "Play Console 트랙 (alpha = 비공개 테스트)"
+        type: choice
+        options:
+          - alpha
+          - internal
+          - production
+        default: alpha
+      status:
+        description: "출시 상태"
+        type: choice
+        options:
+          - completed
+          - draft
+          - inProgress
+        default: completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 릴리즈 서명 AAB 빌드
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ]; then
+            echo "::error::KEYSTORE_BASE64 또는 KEYSTORE_PASSWORD 시크릿이 없습니다."
+            exit 1
+          fi
+          keystore_dir="$(mktemp -d)"
+          trap 'rm -rf "${keystore_dir}"' EXIT
+          printf '%s' "${KEYSTORE_BASE64}" | base64 -d > "${keystore_dir}/upload.jks"
+          echo "🔑 업로드 키스토어 sha256: $(sha256sum "${keystore_dir}/upload.jks" | cut -d' ' -f1) ($(stat -c%s "${keystore_dir}/upload.jks") bytes)"
+          export KEYSTORE_PATH="${keystore_dir}/upload.jks"
+          export KEY_ALIAS="${KEY_ALIAS:-rider-remote}"
+          export KEY_PASSWORD="${KEY_PASSWORD:-${KEYSTORE_PASSWORD}}"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:bundleRelease --stacktrace
+
+      - name: 릴리즈 AAB 확인
+        run: |
+          aab="$(ls app/build/outputs/bundle/release/*.aab)"
+          ls -l "${aab}"
+          echo "✅ AAB 서명 확인 (업로드 인증서):"
+          keytool -printcert -jarfile "${aab}" | grep -E "Owner|SHA256" || true
+
+      - name: Play Console 업로드
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.jdene.riderremote
+          releaseFiles: app/build/outputs/bundle/release/app-release.aab
+          track: ${{ github.event.inputs.track }}
+          status: ${{ github.event.inputs.status }}
+          whatsNewDirectory: whatsnew
