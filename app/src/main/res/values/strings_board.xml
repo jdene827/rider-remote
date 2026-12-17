@@ -5,7 +5,7 @@
     <string name="board_group_all">All</string>
     <string name="board_add_tile">Add Macro</string>
     <string name="board_empty_title">Board is empty. Press + to add a macro tile.</string>
-    <string name="board_hint">Long press tiles to reorder, tap to edit.</string>
+    <string name="board_hint">Tap a slot to edit the macro of that app, or to create one when empty. Long-press for more.</string>
     <string name="board_menu_edit">Edit</string>
     <string name="board_menu_duplicate">Duplicate</string>
     <string name="board_menu_test">Test</string>
@@ -14,6 +14,30 @@
     <string name="board_move_earlier">Move Earlier</string>
     <string name="board_move_later">Move Later</string>
     <string name="board_group_off_warning">This group is turned OFF. Macros in this group will not run.</string>
+
+    <!-- 1.2.1: single board + per-app slot mapping -->
+    <string name="board_chip_add_app">Add app</string>
+    <string name="board_chip_manage">Manage</string>
+    <string name="board_decorate">Customize</string>
+    <string name="board_decorate_cancel">Cancel</string>
+    <string name="board_decorate_done">Done</string>
+    <string name="board_decorate_hint">Drag a slot to move it, use a corner handle to resize.</string>
+    <string name="board_decorate_shape_title">Shape</string>
+    <string name="board_shape_rounded">Rounded</string>
+    <string name="board_shape_circle">Circle</string>
+    <string name="board_shape_pill">Pill</string>
+    <string name="board_slot_remove">Remove slot</string>
+    <string name="board_slot_add">Add slot</string>
+    <string name="board_slot_empty">Empty slot · tap to assign</string>
+    <string name="board_empty_board">Board is empty. Open Customize and press Add slot.</string>
+    <string name="board_permission_title">Accessibility and overlay permissions are off</string>
+    <string name="board_permission_accessibility">Accessibility service — needed to run macros</string>
+    <string name="board_permission_overlay">Display over other apps — needed for tap preview</string>
+    <string name="board_permission_open">Open</string>
+    <string name="board_overlap_blocked">Cannot place it here: it overlaps another slot.</string>
+    <string name="board_slot_menu_title">Slot</string>
+    <string name="board_menu_clear_slot">Clear this slot</string>
+    <string name="board_menu_assign_app">Make a macro for this app</string>
 
     <!-- Key Register Dialog -->
     <string name="key_register_title">Registered Remote Keys</string>

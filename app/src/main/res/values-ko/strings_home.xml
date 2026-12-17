@@ -32,4 +32,12 @@
     <string name="home_group_collapse">그룹 접기</string>
     <string name="home_group_toggle">이 그룹 매크로 실행</string>
     <string name="home_group_manage">그룹 관리</string>
+
+    <!-- 1.2.1: 설정 탭에는 권한·키 등록·앱/그룹 관리·백업만 남깁니다 -->
+    <string name="home_key_register_title">등록된 리모콘 키</string>
+    <string name="home_key_register_desc_count">%1$d개 등록됨 · 한 번 등록해 두고 매크로에서 골라 씁니다</string>
+    <string name="home_key_register_open">키 등록</string>
+    <string name="home_settings_group_title">앱·그룹 관리</string>
+    <string name="home_settings_group_desc">매크로 %1$d개 · 앱 칩과 매크로 그룹을 관리합니다</string>
+    <string name="home_settings_group_open">관리</string>
 </resources>

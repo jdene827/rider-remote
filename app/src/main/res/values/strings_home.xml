@@ -32,4 +32,12 @@
     <string name="home_group_collapse">Collapse group</string>
     <string name="home_group_toggle">Run this group</string>
     <string name="home_group_manage">Manage groups</string>
+
+    <!-- 1.2.1: settings tab keeps permissions, key register, app/group management, backup -->
+    <string name="home_key_register_title">Registered remote keys</string>
+    <string name="home_key_register_desc_count">%1$d keys registered · register once, reuse in every macro</string>
+    <string name="home_key_register_open">Register keys</string>
+    <string name="home_settings_group_title">Apps and groups</string>
+    <string name="home_settings_group_desc">%1$d macros · app chips and macro groups</string>
+    <string name="home_settings_group_open">Manage</string>
 </resources>

@@ -101,52 +101,26 @@ fun HomeScreen(
     remoteDeviceName: String,
     keyFilterMode: KeyFilterMode,
     lastKey: LastKeyReport?,
-    bindings: List<MacroBinding>,
-    groups: List<MacroGroup>,
-    collapsedGroupIds: Set<String>,
-    draftStart: ScreenPoint?,
-    draftEnd: ScreenPoint?,
+    macroCount: Int,
+    registeredKeyCount: Int,
     lastBackupAtMillis: Long,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
-    onShowAim: () -> Unit,
     onOpenRemoteDevicePicker: () -> Unit,
     onOpenKeyFilterPicker: () -> Unit,
     onClearLastKey: () -> Unit,
-    onAddNewMacro: () -> Unit,
-    onQuickAdd: () -> Unit = {},
-    onEditMacro: (MacroBinding) -> Unit,
-    onDuplicate: (MacroBinding) -> Unit,
-    onTestMacro: (MacroBinding) -> Unit,
-    onDelete: (String) -> Unit,
+    onOpenKeyRegister: () -> Unit,
+    onOpenGroupManager: () -> Unit,
     onToggleRemote: (Boolean) -> Unit,
     onToggleExecutionVisual: (Boolean) -> Unit,
     onOpenVisualStyle: () -> Unit,
-    onToggleGroup: (String, Boolean) -> Unit,
-    onToggleGroupCollapsed: (String) -> Unit,
-    onOpenGroupManager: () -> Unit,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit,
-    onMoveMacro: (groupId: String, fromIndex: Int, toIndex: Int) -> Unit = { _, _, _ -> }
+    onImportBackup: () -> Unit
 ) {
     val groupRevision by GroupStateBus.revision.collectAsState()
     LaunchedEffect(groupRevision) {
         // GroupStateBus 갱신 시 recomposition 유도
-    }
-
-    val orderedGroups = remember(groups, groupRevision) {
-        val distinct = groups.ifEmpty { listOf(MacroGroup.default()) }.distinctBy { it.id }
-        val defaultGroup = distinct.firstOrNull { it.id == MacroGroup.DEFAULT_ID }
-            ?: MacroGroup.default()
-        val others = distinct.filter { it.id != MacroGroup.DEFAULT_ID }
-        listOf(defaultGroup) + others
-    }
-    val knownGroupIds = remember(orderedGroups) { orderedGroups.map { it.id }.toSet() }
-    val bindingsByGroup = remember(bindings, knownGroupIds) {
-        bindings.groupBy { binding ->
-            if (binding.groupId in knownGroupIds) binding.groupId else MacroGroup.DEFAULT_ID
-        }
     }
 
     Scaffold(
@@ -332,192 +306,26 @@ fun HomeScreen(
             // 리모콘 키 진단 — 리모콘을 눌렀을 때 앱이 키를 받았는지, 왜 넘어갔는지 바로 보이게
             LastKeyCard(lastKey = lastKey, onClear = onClearLastKey)
 
-            // 주 액션 두 개
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                    enabled = overlayAllowed,
-                    shape = ButtonShape,
-                    onClick = onShowAim
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.home_aim_button), fontWeight = FontWeight.SemiBold)
-                }
-
-                OutlinedButton(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(52.dp),
-                    shape = ButtonShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
-                    onClick = onAddNewMacro
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.home_add_macro_button), fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            // 마지막 좌표
-            Surface(
-                shape = ButtonShape,
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            // 1.2.1: 매크로 목록은 보드로 옮겼습니다. 설정 탭에는 키 등록과 앱·그룹 관리만 남깁니다.
+            Card(
+                shape = CardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.home_draft_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (draftStart == null) {
-                                stringResource(R.string.home_draft_empty)
-                            } else {
-                                val startText = stringResource(
-                                    R.string.home_draft_start,
-                                    draftStart.x.toInt(),
-                                    draftStart.y.toInt()
-                                )
-                                val endText = draftEnd?.let {
-                                    "  " + stringResource(
-                                        R.string.home_draft_end,
-                                        it.x.toInt(),
-                                        it.y.toInt()
-                                    ).trimStart()
-                                } ?: ""
-                                startText + endText
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = if (draftStart == null) FontWeight.Normal else FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.home_macro_list_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.home_macro_count, bindings.size),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(onClick = onOpenGroupManager) {
-                    Text(
-                        text = stringResource(R.string.home_group_manage),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold
+                Column {
+                    SettingsRow(
+                        title = stringResource(R.string.home_key_register_title),
+                        description = stringResource(R.string.home_key_register_desc_count, registeredKeyCount),
+                        buttonLabel = stringResource(R.string.home_key_register_open),
+                        onClick = onOpenKeyRegister
                     )
-                }
-            }
-
-            if (bindings.isEmpty()) {
-                Surface(
-                    shape = CardShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.home_macro_empty_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = stringResource(R.string.home_macro_empty_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            } else {
-                // 1.1.4: 롱프레스 메뉴 및 드래그 순서 이동 안내 문구
-                Text(
-                    text = stringResource(R.string.home_macro_hint_long_press),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = stringResource(R.string.home_macro_drag_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = stringResource(R.string.home_macro_guide_apps),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                orderedGroups.forEach { group ->
-                    // 1.1.4: 사용자가 정한 저장 순서를 그대로 유지합니다.
-                    val groupBindings = bindingsByGroup[group.id].orEmpty()
-                    val collapsed = group.id in collapsedGroupIds
-                    val cardHeights = remember(group.id) { mutableStateMapOf<Int, Float>() }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            GroupHeader(
-                                group = group,
-                                macroCount = groupBindings.size,
-                                collapsed = collapsed,
-                                onToggleCollapsed = { onToggleGroupCollapsed(group.id) },
-                                onToggleEnabled = { enabled -> onToggleGroup(group.id, enabled) }
-                            )
-                            if (!collapsed) {
-                                groupBindings.forEachIndexed { index, binding ->
-                                    MacroCard(
-                                        binding = binding,
-                                        indexInGroup = index,
-                                        groupSize = groupBindings.size,
-                                        onHeightMeasured = { i, h -> cardHeights[i] = h },
-                                        onMove = { from, offsetY ->
-                                            val to = resolveTargetIndex(from, offsetY, groupBindings.size, cardHeights)
-                                            if (to != from) onMoveMacro(group.id, from, to)
-                                        },
-                                        onEdit = { onEditMacro(binding) },
-                                        onDuplicate = { onDuplicate(binding) },
-                                        onTest = { onTestMacro(binding) },
-                                        onDelete = { onDelete(binding.id) }
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    TileDivider()
+                    SettingsRow(
+                        title = stringResource(R.string.home_settings_group_title),
+                        description = stringResource(R.string.home_settings_group_desc, macroCount),
+                        buttonLabel = stringResource(R.string.home_settings_group_open),
+                        onClick = onOpenGroupManager
+                    )
                 }
             }
 
@@ -526,120 +334,10 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.outlineVariant
             )
             BackupCard(
-                macroCount = bindings.size,
+                macroCount = macroCount,
                 lastBackupAtMillis = lastBackupAtMillis,
                 onExport = onExportBackup,
                 onImport = onImportBackup
-            )
-            Text(
-                text = stringResource(R.string.home_macro_guide_aim),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = stringResource(R.string.home_macro_guide_presets),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun GroupHeader(
-    group: MacroGroup,
-    macroCount: Int,
-    collapsed: Boolean,
-    onToggleCollapsed: () -> Unit,
-    onToggleEnabled: (Boolean) -> Unit
-) {
-    val toggleDesc = stringResource(R.string.home_group_toggle)
-    val arrowDesc = stringResource(
-        if (collapsed) R.string.home_group_expand else R.string.home_group_collapse
-    )
-    val nameColor = if (group.enabled) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val countColor = if (group.enabled) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Surface(
-        shape = ButtonShape,
-        color = Color.Transparent,
-        border = null
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onToggleCollapsed)
-                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onToggleCollapsed) {
-                Icon(
-                    imageVector = if (collapsed) {
-                        Icons.Filled.KeyboardArrowDown
-                    } else {
-                        Icons.Filled.KeyboardArrowUp
-                    },
-                    contentDescription = arrowDesc,
-                    tint = nameColor
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = groupDisplayName(group),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = nameColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (group.autoToggleByApp && group.packageNames.isNotEmpty()) {
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.group_auto_pill),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .background(
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
-                                    PillShape
-                                )
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_group_count, macroCount),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = countColor
-                    )
-                }
-                if (group.packageNames.isNotEmpty()) {
-                    Text(
-                        text = group.packageLabels.ifEmpty { group.packageNames }.joinToString(", "),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Spacer(Modifier.width(8.dp))
-            Switch(
-                checked = group.enabled,
-                onCheckedChange = onToggleEnabled,
-                modifier = Modifier.semantics { contentDescription = toggleDesc }
             )
         }
     }
@@ -967,323 +665,6 @@ private fun TileDivider() {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MacroCard(
-    binding: MacroBinding,
-    indexInGroup: Int,
-    groupSize: Int,
-    onHeightMeasured: (index: Int, heightPx: Float) -> Unit,
-    onMove: (fromIndex: Int, offsetYPx: Float) -> Unit,
-    onEdit: () -> Unit,
-    onDuplicate: () -> Unit,
-    onTest: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val accent = RiderPalette.accentFor(binding.targetPackage)
-    val preset = DeliveryPreset.fromName(binding.preset)
-    val presetText = presetLabel(preset).takeIf { it.isNotEmpty() }
-    val buttonText = triggerLabel(binding.button)
-    val pressText = pressLabel(binding.pressType)
-    val targetSummary = targetSummaryText(binding)
-
-    // 1.1.4: 롱프레스 메뉴 상태와 드래그 순서 이동 상태
-    var showMenu by remember(binding.id) { mutableStateOf(false) }
-    var dragging by remember(binding.id) { mutableStateOf(false) }
-    var dragOffsetY by remember(binding.id) { mutableStateOf(0f) }
-    var cardHeightPx by remember(binding.id) { mutableStateOf(0f) }
-    val dragHandleDesc = stringResource(R.string.home_macro_drag_handle)
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .zIndex(if (dragging) 1f else 0f)
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged {
-                    cardHeightPx = it.height.toFloat()
-                    onHeightMeasured(indexInGroup, it.height.toFloat())
-                }
-                .graphicsLayer { translationY = if (dragging) dragOffsetY else 0f }
-                .zIndex(if (dragging) 1f else 0f)
-                .combinedClickable(
-                    onClick = onEdit,
-                    onLongClick = { showMenu = true }
-                ),
-            shape = CardShape,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 6.dp)
-            ) {
-                Row {
-                    AppBadge(
-                        targetPackage = binding.targetPackage,
-                        targetLabel = binding.targetLabel,
-                        accent = accent
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            PillTag("$buttonText · $pressText")
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = targetSummary,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = accent,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = actionTitle(binding, presetText),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (presetText != null) {
-                            Text(
-                                text = stringResource(R.string.home_preset_tag, presetText),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = detailText(binding),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    // 1.1.4: 오른쪽 순서 바꾸기 손잡이 (드래그 중 스크롤/롱프레스와 겹치지 않게 consume)
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(width = 34.dp, height = 48.dp)
-                            .semantics { contentDescription = dragHandleDesc }
-                            .pointerInput(binding.id, indexInGroup, groupSize) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        showMenu = false
-                                        dragging = true
-                                        dragOffsetY = 0f
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        dragOffsetY += amount.y
-                                    },
-                                    onDragEnd = {
-                                        val offset = dragOffsetY
-                                        dragging = false
-                                        dragOffsetY = 0f
-                                        if (offset != 0f) onMove(indexInGroup, offset)
-                                    },
-                                    onDragCancel = {
-                                        dragging = false
-                                        dragOffsetY = 0f
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        DragHandleBars(tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TextButton(onClick = onTest) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.home_macro_run_now), style = MaterialTheme.typography.labelMedium)
-                    }
-                    TextButton(onClick = onEdit) {
-                        Icon(
-                            Icons.Filled.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.common_edit), style = MaterialTheme.typography.labelMedium)
-                    }
-                    TextButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            stringResource(R.string.common_delete),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            }
-        }
-
-        // 1.1.4: 카드 길게 눌렀을 때 뜨는 복사·편집·삭제 메뉴
-        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.home_macro_menu_copy)) },
-                leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                onClick = { showMenu = false; onDuplicate() }
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.common_edit)) },
-                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                onClick = { showMenu = false; onEdit() }
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error)
-                },
-                leadingIcon = {
-                    Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                },
-                onClick = { showMenu = false; onDelete() }
-            )
-        }
-    }
-}
-
-// 1.1.4: 추가 아이콘 의존성 없이 막대 3개로 그린 순서 이동 손잡이
-@Composable
-private fun DragHandleBars(tint: Color) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        repeat(3) {
-            Box(
-                modifier = Modifier
-                    .size(width = 14.dp, height = 2.dp)
-                    .background(tint.copy(alpha = 0.75f), RoundedCornerShape(1.dp))
-            )
-        }
-    }
-}
-
-@Composable
-private fun actionTitle(binding: MacroBinding, presetText: String?): String = when (binding.actionType) {
-    ActionType.TAP -> stringResource(R.string.home_action_title_tap)
-    ActionType.SWIPE -> stringResource(R.string.home_action_title_swipe, binding.durationMs)
-    ActionType.AUTO_TEXT -> stringResource(
-        R.string.home_action_title_auto_text,
-        presetText ?: actionLabel(ActionType.AUTO_TEXT)
-    )
-    ActionType.LAUNCH_APP -> stringResource(R.string.home_action_title_launch, launchName(binding))
-    ActionType.BACK -> stringResource(R.string.home_action_title_back)
-}
-
-@Composable
-private fun launchName(binding: MacroBinding): String =
-    binding.launchLabel?.takeIf { it.isNotBlank() }
-        ?: binding.launchPackage?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.home_launch_unset)
-
-@Composable
-private fun detailText(binding: MacroBinding): String = when (binding.actionType) {
-    ActionType.SWIPE -> {
-        val coords = stringResource(
-            R.string.home_detail_swipe_coords,
-            binding.start.x.toInt(),
-            binding.start.y.toInt(),
-            binding.end.x.toInt(),
-            binding.end.y.toInt()
-        )
-        val preset = DeliveryPreset.fromName(binding.preset)
-        val looksDiagonal = kotlin.math.abs(binding.end.x - binding.start.x) > 2f
-        if (preset?.isVerticalSheetSwipe == true && looksDiagonal) {
-            // 0.2.6: 0.2.5까지 저장된 대각선 스와이프를 바로 알 수 있게.
-            "$coords\n${stringResource(R.string.home_detail_swipe_diagonal_hint)}"
-        } else {
-            coords
-        }
-    }
-    ActionType.TAP -> stringResource(
-        R.string.home_detail_tap_coords,
-        binding.start.x.toInt(),
-        binding.start.y.toInt()
-    )
-    ActionType.AUTO_TEXT -> {
-        val keywordText = if (binding.keywords.isEmpty()) {
-            stringResource(R.string.common_none)
-        } else {
-            binding.keywords.joinToString(", ")
-        }
-        stringResource(R.string.home_detail_auto_text, keywordText)
-    }
-    ActionType.LAUNCH_APP -> {
-        val pkg = binding.launchPackage?.takeIf { it.isNotBlank() }
-            ?: stringResource(R.string.home_launch_pkg_unset)
-        stringResource(R.string.home_detail_launch_app, launchName(binding), pkg)
-    }
-    ActionType.BACK -> stringResource(R.string.home_detail_back)
-}
-
-@Composable
-private fun AppBadge(targetPackage: String?, targetLabel: String?, accent: Color) {
-    val letter = when {
-        targetPackage == null -> stringResource(R.string.home_badge_all)
-        !targetLabel.isNullOrBlank() -> targetLabel.trim().take(1).uppercase()
-        else -> targetPackage.substringAfterLast('.').take(1).uppercase().ifEmpty {
-            stringResource(R.string.home_badge_all)
-        }
-    }
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .background(accent.copy(alpha = 0.16f), CircleShape)
-            .border(1.dp, accent.copy(alpha = 0.55f), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = letter,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = accent
-        )
-    }
-}
-
-@Composable
-private fun PillTag(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .background(
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
-                PillShape
-            )
-            .padding(horizontal = 9.dp, vertical = 3.dp)
-    )
-}
-
-/**
- * 1.1.0: 매크로 목록 아래 백업 카드.
- *
- * 매크로·화면 설정을 JSON 파일 하나로 내보내고, 새 폰에서 그대로 불러올 수 있게 합니다.
- * 파일이 기기에만 남으므로 서버·계정이 필요 없습니다.
- */
 @Composable
 private fun BackupCard(
     macroCount: Int,
@@ -1355,36 +736,37 @@ private fun BackupCard(
     }
 }
 
-private fun backupTimeText(atMillis: Long): String =
-    DateFormat.format("MM-dd HH:mm", atMillis).toString()
-
-private fun resolveTargetIndex(
-    fromIndex: Int,
-    offsetY: Float,
-    groupSize: Int,
-    heights: Map<Int, Float>
-): Int {
-    if (offsetY == 0f || groupSize <= 1) return fromIndex
-    var index = fromIndex
-    var remaining = offsetY
-    if (remaining > 0f) {
-        while (index < groupSize - 1) {
-            val height = heights[index] ?: return index
-            if (height <= 1f) return index
-            if (remaining >= height / 2f) {
-                remaining -= height
-                index++
-            } else break
+@Composable
+private fun SettingsRow(
+    title: String,
+    description: String,
+    buttonLabel: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-    } else {
-        while (index > 0) {
-            val height = heights[index] ?: return index
-            if (height <= 1f) return index
-            if (-remaining >= height / 2f) {
-                remaining += height
-                index--
-            } else break
+        OutlinedButton(onClick = onClick, shape = ButtonShape) {
+            Text(buttonLabel)
         }
     }
-    return index
 }
+
+private fun backupTimeText(atMillis: Long): String =
+    DateFormat.format("MM-dd HH:mm", atMillis).toString()

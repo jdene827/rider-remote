@@ -96,6 +96,8 @@ fun MacroEditDialog(
     onPickAim: (start: ScreenPoint, end: ScreenPoint, slot: AimSlot) -> Unit,
     onDismiss: () -> Unit,
     onSave: (binding: MacroBinding, overwriteDuplicate: Boolean) -> Unit,
+    // 1.2.1: 보드에서 빈 슬롯을 눌러 만들 때는 그 앱(칩) 그룹으로 바로 저장합니다.
+    initialGroupId: String? = null,
     // 1.2.0: 한 번 등록해 둔 리모콘 키를 매크로마다 골라 씁니다.
     registeredKeys: List<RegisteredKey> = emptyList(),
     onRegisterKeys: () -> Unit = {},
@@ -152,7 +154,7 @@ fun MacroEditDialog(
     }
 
     var groupId by rememberSaveable {
-        val initial = initialBinding?.groupId ?: MacroGroup.DEFAULT_ID
+        val initial = initialBinding?.groupId ?: initialGroupId ?: MacroGroup.DEFAULT_ID
         mutableStateOf(if (availableGroups.any { it.id == initial }) initial else MacroGroup.DEFAULT_ID)
     }
 
