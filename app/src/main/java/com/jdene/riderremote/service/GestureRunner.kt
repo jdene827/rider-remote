@@ -10,8 +10,10 @@ import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
+import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.ui.actionLabelRes
 import com.jdene.riderremote.ui.presetLabelRes
+import com.jdene.riderremote.ui.swipeDirectionLabelRes
 
 /**
  * 저장된 좌표로 탭·스와이프하거나 화면 텍스트 버튼을 찾아 실행합니다.
@@ -63,6 +65,11 @@ object GestureRunner {
         }
 
         if (binding.actionType == ActionType.AUTO_TEXT) {
+            // 1.2.5: 글자를 찾은 뒤 그 자리에서 미는 동작이면, 누르지 않고 스와이프합니다.
+            val swipeDirection = binding.autoTextSwipeDirection
+            if (swipeDirection != null) {
+                return runAutoTextSwipe(service, binding, swipeDirection, visualLabel)
+            }
             val clicked = runCatching {
                 TextButtonClicker.click(service, binding.keywords) { x, y ->
                     // 글자를 찾아 누르는 자리도 시각화합니다(실제로 누른 노드의 중심).
@@ -104,6 +111,52 @@ object GestureRunner {
 
         ExecutionVisual.tap(service, binding.start.x, binding.start.y, visualLabel)
         return tap(service, binding.start.x, binding.start.y)
+    }
+
+    /**
+     * 1.2.5: 글자 인식 후 `글자 찾은 자리에서 미는` 실행.
+     *
+     * 글자를 찾으면 그 노드의 위치를 기준으로 [AutoTextSwipe] 가 만든 경로로 밉니다.
+     * 못 찾았으면 `좌표 폴백` 설정에 따라 저장 좌표를 기준으로 같은 방향 스와이프를 합니다.
+     */
+    private fun runAutoTextSwipe(
+        service: AccessibilityService,
+        binding: MacroBinding,
+        direction: SwipeDirection,
+        visualLabel: String
+    ): Boolean {
+        val directionLabel = service.getString(swipeDirectionLabelRes(direction))
+        val swiped = runCatching {
+            TextButtonClicker.swipe(service, binding.keywords, direction) { fromX, fromY, toX, toY ->
+                ExecutionVisual.swipe(service, fromX, fromY, toX, toY, visualLabel)
+            }
+        }.getOrDefault(false)
+        if (swiped) {
+            lastAutoTextNote = service.getString(R.string.diag_autotext_swiped, directionLabel)
+            return true
+        }
+        if (!binding.fallbackToCoordinate) {
+            lastAutoTextNote = service.getString(R.string.diag_autotext_swipe_fallback_off, directionLabel)
+            return false
+        }
+
+        val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+        val anchorX = binding.start.x
+        val anchorY = binding.start.y
+        if (anchorX <= 0f || anchorY <= 0f || anchorX > screenWidth || anchorY > screenHeight) {
+            lastAutoTextNote = service.getString(R.string.diag_autotext_fallback_outside)
+            return false
+        }
+        val (from, to) = AutoTextSwipe.pathFrom(anchorX, anchorY, direction, screenWidth, screenHeight)
+        val duration = AutoTextSwipe.durationMs(direction)
+        ExecutionVisual.swipe(service, from.x, from.y, to.x, to.y, visualLabel)
+        lastAutoTextNote = service.getString(
+            R.string.diag_autotext_swipe_fallback,
+            directionLabel,
+            from.x.toInt(),
+            from.y.toInt()
+        )
+        return swipe(service, from, to, duration)
     }
 
     private fun swipe(

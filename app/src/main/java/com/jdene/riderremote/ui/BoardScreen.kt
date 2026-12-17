@@ -166,20 +166,39 @@ fun BoardScreen(
     val overlapMessage = stringResource(R.string.board_overlap_blocked)
     val sortDoneMessage = stringResource(R.string.board_sort_done)
 
-    /** 그 슬롯(버튼)에 붙은 동작들 — 한 번·두 번·세 번·길게 순서. */
+    /**
+     * 그 슬롯(버튼)에 붙은 동작들 — 한 번·두 번·세 번·길게 순서.
+     *
+     * 1.2.5: 앱 칩을 골랐을 때 그 앱에 **없는 누름 방식**은 앱미지정(공통) 동작을 그대로
+     * 물려받아 보여 줍니다. 예전에는 이 앱 전용 동작이 하나라도 있으면 공통 동작을
+     * 통째로 감춰, `2번만 전용`으로 바꾸면 `1번`이 보드에서 사라졌습니다.
+     */
     fun macrosForSlot(slotId: String): List<MacroBinding> {
         fun resolve(groupId: String): List<MacroBinding> =
             activeLayout.macroIdsFor(groupId, slotId).mapNotNull { bindingsById[it] }
 
-        val own = resolve(effectiveGroupId)
-        val macros = if (own.isNotEmpty() || effectiveGroupId == MacroGroup.DEFAULT_ID) {
-            own
-        } else {
-            resolve(MacroGroup.DEFAULT_ID)
+        val own = resolve(effectiveGroupId).distinctBy { it.pressType }
+        if (effectiveGroupId == MacroGroup.DEFAULT_ID) {
+            return own.sortedBy { it.pressType.ordinal }
         }
-        return macros.distinctBy { it.id }.sortedBy { it.pressType.ordinal }
+        val ownPressTypes = own.map { it.pressType }.toSet()
+        val inherited = resolve(MacroGroup.DEFAULT_ID)
+            .filter { it.pressType !in ownPressTypes }
+            .distinctBy { it.pressType }
+        return (own + inherited).sortedBy { it.pressType.ordinal }
     }
 
+    /** 이 앱(그룹)이 슬롯에서 직접 가진 동작 id. 앱미지정 칩이면 빈 집합입니다. */
+    fun ownMacroIds(slotId: String): Set<String> =
+        if (effectiveGroupId == MacroGroup.DEFAULT_ID) {
+            emptySet()
+        } else {
+            activeLayout.macroIdsFor(effectiveGroupId, slotId).toSet()
+        }
+
+    /** 그 동작이 이 앱 전용인지(앱미지정에서 물려받은 공통 동작이면 false). */
+    fun isAppOwned(slotId: String, macro: MacroBinding): Boolean =
+        effectiveGroupId == MacroGroup.DEFAULT_ID || macro.id in ownMacroIds(slotId)
     /** 지금 앱 칩이 이 슬롯의 매크로를 직접 갖고 있는지(공통 매핑을 빌려 쓰는 중이면 false). */
     fun slotOwnedByApp(slotId: String): Boolean =
         effectiveGroupId == MacroGroup.DEFAULT_ID ||
@@ -319,6 +338,12 @@ fun BoardScreen(
                     ) {
                         activeLayout.slots.forEach { slot ->
                             val macros = macrosForSlot(slot.slotId)
+                            // 1.2.5: 앱미지정에서 물려받은 동작은 슬롬에 `공통`으로 표시합니다.
+                            val borrowedIds = if (effectiveGroupId == MacroGroup.DEFAULT_ID) {
+                                emptySet()
+                            } else {
+                                macros.filterNot { isAppOwned(slot.slotId, it) }.map { it.id }.toSet()
+                            }
                             // 1.2.4: 이 앱 전용으로 만든 동작이면 그 앱 칩의 색을 슬롯에 입힙니다.
                             val appOwned = slotOwnedByApp(slot.slotId) &&
                                 effectiveGroupId != MacroGroup.DEFAULT_ID
@@ -331,6 +356,7 @@ fun BoardScreen(
                                 BoardSlotView(
                                     slot = slot,
                                     macros = macros,
+                                    borrowedIds = borrowedIds,
                                     cellDp = cellDp,
                                     cellPx = cellPx,
                                     decorating = decorating,
@@ -463,7 +489,8 @@ fun BoardScreen(
     val actionsSlot = activeLayout.slot(actionsSlotId)
     if (actionsSlot != null) {
         val slotMacros = macrosForSlot(actionsSlot.slotId)
-        val owned = slotOwnedByApp(actionsSlot.slotId)
+        val isDefaultChip = effectiveGroupId == MacroGroup.DEFAULT_ID
+        val ownIds = ownMacroIds(actionsSlot.slotId)
         // 1.2.3: 이 슬롯이 들고 있는 키 하나가 모든 동작의 키입니다.
         val keyCode = actionsSlot.keyCode
         val isAppGroup = effectiveGroupId != MacroGroup.DEFAULT_ID
@@ -473,8 +500,9 @@ fun BoardScreen(
             appName = if (isAppGroup) activeGroup?.let { groupDisplayName(it) } else null,
             appColor = if (isAppGroup) activeGroup?.colorArgb?.let { Color(it) } else null,
             macros = slotMacros,
-            showAppOwnNote = !owned && slotMacros.isNotEmpty(),
-            canClear = owned,
+            // 1.2.5: 누름 방식마다 이 앱 전용인지(공통에서 물려받았는지)를 구분합니다.
+            appOwnIds = ownIds,
+            sharedBadgeEnabled = !isDefaultChip,
             onChangeKey = {
                 actionsSlotId = null
                 keySlotId = actionsSlot.slotId
@@ -489,29 +517,22 @@ fun BoardScreen(
             },
             onTest = { binding -> onTestMacro(binding) },
             onClearPress = { binding ->
-                if (owned) {
+                // 1.2.5: 이 앱 전용 동작만 랩니다. 공통(앱미지정) 동작은 이 화면에서 지우지 않습니다.
+                if (isDefaultChip || binding.id in ownIds) {
                     onClearPress(effectiveGroupId, actionsSlot.slotId, binding.id)
-                } else {
-                    // 공통(앱미지정) 동작은 이 앱에서만 가릴 수 없으므로 그 매크로를 지웁니다.
-                    onDeleteMacro(binding.id)
                 }
             },
-            onMakeForApp = if (owned) {
+            onMakeForApp = if (isDefaultChip) {
                 null
             } else {
-                {
-                    val press = PressType.entries.firstOrNull { press ->
-                        slotMacros.none { it.pressType == press }
-                    } ?: PressType.SINGLE
+                { press ->
                     actionsSlotId = null
                     onCreateMacro(effectiveGroupId, actionsSlot.slotId, press, keyCode)
                 }
             },
             onClearAll = {
-                if (owned) {
+                if (isDefaultChip || ownIds.isNotEmpty()) {
                     onClearSlot(effectiveGroupId, actionsSlot.slotId)
-                } else {
-                    actionsSlotId = null
                 }
             },
             onDeleteAll = { confirmDeleteAll = true },
@@ -520,34 +541,45 @@ fun BoardScreen(
     }
 
     if (confirmDeleteAll) {
-        val targets = actionsSlot?.let { macrosForSlot(it.slotId) }.orEmpty()
-        AlertDialog(
-            onDismissRequest = { confirmDeleteAll = false },
-            title = { Text(stringResource(R.string.board_delete_all_title)) },
-            text = {
-                Text(stringResource(R.string.board_delete_all_body, targets.size))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        confirmDeleteAll = false
-                        actionsSlotId = null
-                        targets.forEach { onDeleteMacro(it.id) }
-                    }
-                ) {
-                    Text(
-                        text = stringResource(R.string.common_delete),
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteAll = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+        // 1.2.5: 앱 칩에서는 이 앱 전용 동작만 지웁니다(공통 동작은 보호).
+        val targets = actionsSlot?.let { slot ->
+            val all = macrosForSlot(slot.slotId)
+            if (effectiveGroupId == MacroGroup.DEFAULT_ID) {
+                all
+            } else {
+                val ownIds = ownMacroIds(slot.slotId)
+                all.filter { it.id in ownIds }
             }
-        )
+        }.orEmpty()
+        if (targets.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = { confirmDeleteAll = false },
+                title = { Text(stringResource(R.string.board_delete_all_title)) },
+                text = {
+                    Text(stringResource(R.string.board_delete_all_body, targets.size))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirmDeleteAll = false
+                            actionsSlotId = null
+                            targets.forEach { onDeleteMacro(it.id) }
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.common_delete),
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDeleteAll = false }) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -888,18 +920,26 @@ private fun ButtonActionsDialog(
     appName: String?,
     appColor: Color?,
     macros: List<MacroBinding>,
-    showAppOwnNote: Boolean,
-    canClear: Boolean,
+    /** 1.2.5: 이 앱 전용 동작 id — 여기 없는 동작은 앱미지정(공통)에서 물려받은 것입니다. */
+    appOwnIds: Set<String>,
+    /** 앱 칩을 골랐을 때만 공통 배지를 보여 줍니다(앱미지정 칩에서는 전부 자기 것입니다). */
+    sharedBadgeEnabled: Boolean,
     onChangeKey: () -> Unit,
     onAdd: (PressType) -> Unit,
     onEdit: (MacroBinding) -> Unit,
     onTest: (MacroBinding) -> Unit,
     onClearPress: (MacroBinding) -> Unit,
-    onMakeForApp: (() -> Unit)?,
+    onMakeForApp: ((PressType) -> Unit)?,
     onClearAll: () -> Unit,
     onDeleteAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    /** 그 동작이 이 앱 전용인지. 앱미지정 칩에서는 모두 전용입니다. */
+    fun owns(macro: MacroBinding): Boolean = !sharedBadgeEnabled || macro.id in appOwnIds
+
+    val ownCount = macros.count { owns(it) }
+    val sharedCount = macros.size - ownCount
+    val commonBadge = stringResource(R.string.board_common_badge)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -963,29 +1003,34 @@ private fun ButtonActionsDialog(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (showAppOwnNote && onMakeForApp != null) {
+                if (sharedCount > 0 && onMakeForApp != null) {
                     Text(
-                        text = stringResource(R.string.board_app_own_note),
+                        text = stringResource(R.string.board_app_shared_note, sharedCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TextButton(onClick = onMakeForApp) {
-                        Text(stringResource(R.string.board_make_for_app))
-                    }
                 }
                 PressType.entries.forEach { press ->
                     val macro = macros.firstOrNull { it.pressType == press }
+                    val owned = macro != null && owns(macro)
                     PressActionRow(
                         press = press,
                         binding = macro,
-                        canClear = canClear,
+                        owned = owned,
+                        commonBadge = if (macro != null && !owned) commonBadge else null,
+                        canClear = owned,
                         onAdd = { onAdd(press) },
                         onEdit = { macro?.let { onEdit(it) } },
                         onTest = { macro?.let { onTest(it) } },
-                        onClear = { macro?.let { onClearPress(it) } }
+                        onClear = { macro?.let { onClearPress(it) } },
+                        onMakeApp = if (macro != null && !owned && onMakeForApp != null) {
+                            { onMakeForApp(press) }
+                        } else {
+                            null
+                        }
                     )
                 }
-                if (macros.isNotEmpty()) {
+                if (ownCount > 0) {
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     TextButton(onClick = onClearAll) {
                         Text(stringResource(R.string.board_clear_button_all))
@@ -1012,11 +1057,15 @@ private fun ButtonActionsDialog(
 private fun PressActionRow(
     press: PressType,
     binding: MacroBinding?,
+    owned: Boolean,
+    /** 이 동작이 앱미지정(공통)에서 물려받은 것이면 그 배지 글자 */
+    commonBadge: String?,
     canClear: Boolean,
     onAdd: () -> Unit,
     onEdit: () -> Unit,
     onTest: () -> Unit,
-    onClear: () -> Unit
+    onClear: () -> Unit,
+    onMakeApp: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier
@@ -1060,6 +1109,21 @@ private fun PressActionRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                // 1.2.5: 이 앱 전용이 아니라 앱미지정(공통)에서 물려받은 동작임을 표시합니다.
+                if (commonBadge != null) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Text(
+                            text = commonBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
             }
         }
         if (binding == null) {
@@ -1074,12 +1138,14 @@ private fun PressActionRow(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
-                Icon(
-                    Icons.Filled.Edit,
-                    contentDescription = stringResource(R.string.common_edit),
-                    modifier = Modifier.size(18.dp)
-                )
+            if (owned) {
+                IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = stringResource(R.string.common_edit),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
             if (canClear) {
                 IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
@@ -1088,6 +1154,15 @@ private fun PressActionRow(
                         contentDescription = stringResource(R.string.board_press_clear),
                         modifier = Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            // 1.2.5: 공통 동작은 이 앱에서 지우지 않고, 이 앱 전용으로 하나 더 만듭니다.
+            if (!owned && onMakeApp != null) {
+                TextButton(onClick = onMakeApp) {
+                    Text(
+                        text = stringResource(R.string.board_make_for_app),
+                        style = MaterialTheme.typography.labelMedium
                     )
                 }
             }
@@ -1128,6 +1203,8 @@ private fun innerPaddingFor(shape: SlotShape): PaddingValues = when (shape) {
 private fun BoardSlotView(
     slot: BoardSlot,
     macros: List<MacroBinding>,
+    /** 1.2.5: 앱미지정(공통)에서 물려받은 동작 id — 슬롬에 `공통`으로 표시합니다. */
+    borrowedIds: Set<String>,
     cellDp: Dp,
     cellPx: Float,
     decorating: Boolean,
@@ -1254,11 +1331,13 @@ private fun BoardSlotView(
                     // @Composable 호출은 inline 람다 안에서만 가능해 joinToString 대신 미리 만들어 둡니다.
                     val pressNames = ArrayList<String>(macros.size)
                     val actionLines = ArrayList<String>(macros.size)
+                    // 1.2.5: 앱미지정에서 물려받은 동작에는 `공통`을 붙입니다.
+                    val commonBadge = stringResource(R.string.board_common_badge)
                     macros.forEach { macro ->
                         val pressName = pressLabel(macro.pressType)
                         pressNames.add(pressName)
                         // 1.2.4: `한 번 · 직접설정`, `두 번 · 수락`, `길게 · 앱실행(배달의민족)`
-                        actionLines.add(pressName + " · " + macroActionSummary(macro))
+                        actionLines.add(pressName + " · " + macroActionSummary(macro) + if (macro.id in borrowedIds) " · " + commonBadge else "")
                     }
                     Column(
                         modifier = Modifier.fillMaxSize(),

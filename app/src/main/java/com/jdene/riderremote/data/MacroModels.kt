@@ -88,7 +88,14 @@ data class MacroBinding(
     val launchLabel: String? = null,
     val groupId: String = MacroGroup.DEFAULT_ID,
     val extraTargetPackages: List<String> = emptyList(),
-    val extraTargetLabels: List<String> = emptyList()
+    val extraTargetLabels: List<String> = emptyList(),
+    /**
+     * 1.2.5: 글자 인식(`AUTO_TEXT`)에서 글자를 찾은 뒤 그 자리에서 밀 방향.
+     *
+     * null 이면 예전처럼 찾은 글자를 누르고(탭), 값이 있으면 글자 노드의 위치를 기준으로
+     * 그 방향으로 스와이프합니다(예: 쿠팡이츠 `수락` 슬라이더를 오른쪽으로 밀기).
+     */
+    val autoTextSwipeDirection: SwipeDirection? = null
 ) {
     val launchDisplayName: String
         get() = launchLabel?.takeIf { it.isNotBlank() }
@@ -134,6 +141,7 @@ data class MacroBinding(
         put("launchPackage", launchPackage ?: JSONObject.NULL)
         put("launchLabel", launchLabel ?: JSONObject.NULL)
         put("groupId", groupId)
+        put("autoTextSwipeDirection", autoTextSwipeDirection?.name ?: JSONObject.NULL)
         if (extraTargetPackages.isNotEmpty()) {
             put("extraTargetPackages", JSONArray(extraTargetPackages))
         }
@@ -208,7 +216,11 @@ data class MacroBinding(
                     .takeIf { it.isNotBlank() && it != "null" }
                     ?: MacroGroup.DEFAULT_ID,
                 extraTargetPackages = extraPackages,
-                extraTargetLabels = extraLabels
+                extraTargetLabels = extraLabels,
+                // 1.2.5: 이 값이 없는 예전 매크로는 그대로 `누르기`로 읽습니다.
+                autoTextSwipeDirection = json.optString("autoTextSwipeDirection")
+                    .takeIf { it.isNotBlank() && it != "null" }
+                    ?.let { raw -> runCatching { SwipeDirection.valueOf(raw) }.getOrNull() }
             )
         }
 

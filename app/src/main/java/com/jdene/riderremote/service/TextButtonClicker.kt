@@ -6,9 +6,15 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
+import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.SwipeDirection
+import com.jdene.riderremote.data.ScreenPoint
 
 /**
  * 화면에 떠 있는 배달앱 등의 노드 트리에서 지정한 글자(예: 수락, 거절, 도착)가 들어간 버튼을 찾아 클릭합니다.
+ *
+ * 1.2.5: 글자를 찾은 뒤 누르지 않고 **그 자리에서 방향 스와이프**를 하는 길도 함께 맡습니다
+ * ([swipe]). 쿠팡이츠 `수락`처럼 슬라이더를 끝까지 밀어야 하는 화면에서 씁니다.
  */
 object TextButtonClicker {
 
@@ -61,6 +67,115 @@ object TextButtonClicker {
             }
         }
         return false
+    }
+
+    /**
+     * 1.2.5: 글자를 찾아 누르지 않고, 그 글자 노드의 화면 영역만 돌려줍니다.
+     * 찾는 순서는 [click] 과 같습니다(플랫폼 API → 버튼 모양 DFS → 전체 DFS).
+     */
+    fun findBounds(service: AccessibilityService, keywords: List<String>): Rect? {
+        val cleaned = keywords.map { it.trim() }.filter { it.isNotEmpty() }
+        if (cleaned.isEmpty()) return null
+
+        val roots = collectRoots(service)
+        if (roots.isEmpty()) return null
+
+        findBoundsByPlatformApi(roots, cleaned)?.let { return it }
+        findBoundsDfs(roots, cleaned, requireButtonLike = true)?.let { return it }
+        return findBoundsDfs(roots, cleaned, requireButtonLike = false)
+    }
+
+    /**
+     * 1.2.5: 글자를 찾은 뒤 클릭하지 않고 그 자리에서 [direction] 방향으로 밉니다.
+     *
+     * @param onPath 실제로 밀기 직전에 (시작x, 시작y, 끝x, 끝y)로 호출됩니다. 실행 시각화가 씁니다.
+     * @return 글자를 찾아 스와이프를 보냈으면 true, 글자를 못 찾았으면 false.
+     */
+    fun swipe(
+        service: AccessibilityService,
+        keywords: List<String>,
+        direction: SwipeDirection,
+        onPath: ((Float, Float, Float, Float) -> Unit)? = null
+    ): Boolean {
+        val bounds = findBounds(service, keywords) ?: return false
+        val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+        val (from, to) = AutoTextSwipe.path(bounds, direction, screenWidth, screenHeight)
+        runCatching { onPath?.invoke(from.x, from.y, to.x, to.y) }
+        return swipeAt(service, from, to, AutoTextSwipe.durationMs(direction))
+    }
+
+    private fun findBoundsByPlatformApi(
+        roots: List<AccessibilityNodeInfo>,
+        keywords: List<String>
+    ): Rect? {
+        roots.forEach { root ->
+            keywords.forEach { keyword ->
+                val hits = runCatching { root.findAccessibilityNodeInfosByText(keyword) }.getOrNull().orEmpty()
+                val visible = hits.filter { it.isVisibleToUser }
+                val hidden = hits.filterNot { it.isVisibleToUser || isHiddenAndEmpty(it) }
+                val ordered = visible.filter { isButtonLike(it) } +
+                    visible.filterNot { isButtonLike(it) } +
+                    hidden.filter { isButtonLike(it) } +
+                    hidden.filterNot { isButtonLike(it) }
+                ordered.forEach { node ->
+                    if (matchesKeyword(node, keywords, requireButtonLike = false)) {
+                        usableBounds(node)?.let { return it }
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun findBoundsDfs(
+        roots: List<AccessibilityNodeInfo>,
+        keywords: List<String>,
+        requireButtonLike: Boolean
+    ): Rect? {
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in roots.indices.reversed()) {
+            stack.addFirst(roots[i])
+        }
+
+        var visited = 0
+        while (stack.isNotEmpty() && visited < MAX_VISITED_NODES) {
+            val node = stack.removeFirst()
+            visited++
+
+            if (isHiddenAndEmpty(node)) continue
+
+            if (matchesKeyword(node, keywords, requireButtonLike)) {
+                usableBounds(node)?.let { return it }
+            }
+
+            val childCount = node.childCount
+            for (i in (childCount - 1) downTo 0) {
+                node.getChild(i)?.let { stack.addFirst(it) }
+            }
+        }
+        return null
+    }
+
+    private fun usableBounds(node: AccessibilityNodeInfo): Rect? {
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.width() <= 0 || bounds.height() <= 0) return null
+        return bounds
+    }
+
+    private fun swipeAt(
+        service: AccessibilityService,
+        from: ScreenPoint,
+        to: ScreenPoint,
+        durationMs: Long
+    ): Boolean {
+        val path = Path().apply {
+            moveTo(from.x, from.y)
+            lineTo(to.x, to.y)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        val gesture = GestureDescription.Builder().addStroke(stroke).build()
+        return service.dispatchGesture(gesture, null, null)
     }
 
     private fun search(

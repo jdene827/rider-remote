@@ -166,6 +166,13 @@ fun MacroEditDialog(
     var fallbackToCoordinate by rememberSaveable {
         mutableStateOf(initialBinding?.fallbackToCoordinate ?: true)
     }
+    /** 1.2.5: 글자 인식 뒤 동작 — 빈 문자열이면 `누르기(기본)` */
+    var autoTextSwipeName by rememberSaveable {
+        mutableStateOf(initialBinding?.autoTextSwipeDirection?.name.orEmpty())
+    }
+    val autoTextSwipe: SwipeDirection? = remember(autoTextSwipeName) {
+        if (autoTextSwipeName.isBlank()) null else runCatching { SwipeDirection.valueOf(autoTextSwipeName) }.getOrNull()
+    }
 
     var launchPackage by rememberSaveable { mutableStateOf(initialBinding?.launchPackage.orEmpty()) }
     var launchLabel by rememberSaveable { mutableStateOf(initialBinding?.launchLabel.orEmpty()) }
@@ -645,6 +652,43 @@ fun MacroEditDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+
+                            // 1.2.5: 글자를 찾은 뒤 — 누를지(기본), 그 자리에서 밀지
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 4.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
+                            Text(
+                                text = stringResource(R.string.macro_section_text_action),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                FilterChip(
+                                    selected = autoTextSwipe == null,
+                                    onClick = { autoTextSwipeName = "" },
+                                    label = { Text(stringResource(R.string.macro_text_action_tap)) }
+                                )
+                                TEXT_SWIPE_CHOICES.forEach { direction ->
+                                    FilterChip(
+                                        selected = autoTextSwipe == direction,
+                                        onClick = { autoTextSwipeName = direction.name },
+                                        label = { Text(swipeDirectionLabel(direction)) }
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (autoTextSwipe == null) {
+                                    stringResource(R.string.macro_text_action_tap_desc)
+                                } else {
+                                    stringResource(R.string.macro_text_action_swipe_desc)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
 
@@ -1105,6 +1149,8 @@ fun MacroEditDialog(
                                 enabled = initialBinding?.enabled ?: true,
                                 keywords = if (actionType == ActionType.AUTO_TEXT) parsedKeywords else emptyList(),
                                 fallbackToCoordinate = if (actionType == ActionType.AUTO_TEXT) fallbackToCoordinate else true,
+                                // 1.2.5: 글자를 찾은 뒤 미는 방향 (누르기면 null)
+                                autoTextSwipeDirection = if (actionType == ActionType.AUTO_TEXT) autoTextSwipe else null,
                                 // 1.2.4: 프리셋을 고르지 않았으면 `직접설정`으로 남겨 보드에 그대로 보이게 합니다.
                                 preset = (preset ?: DeliveryPreset.CUSTOM).name,
                                 launchPackage = if (isLaunch) launchPackage.takeIf { it.isNotBlank() } else null,
@@ -1172,3 +1218,11 @@ private fun presetDescriptionRes(preset: DeliveryPreset?): Int = when (preset) {
 
 private const val TOUCH_COORD = "coord"
 private const val TOUCH_TEXT = "text"
+
+/** 1.2.5: 글자 인식 뒤 고를 수 있는 밀기 방향 (누르기가 기본) */
+private val TEXT_SWIPE_CHOICES = listOf(
+    SwipeDirection.RIGHT,
+    SwipeDirection.LEFT,
+    SwipeDirection.UP,
+    SwipeDirection.DOWN
+)

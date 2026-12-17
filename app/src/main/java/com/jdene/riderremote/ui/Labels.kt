@@ -13,6 +13,7 @@ import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
+import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.VisualStyle
 import kotlin.math.roundToInt
@@ -46,6 +47,18 @@ fun pressLabelRes(type: PressType): Int = when (type) {
     PressType.TRIPLE -> R.string.press_triple
     PressType.LONG -> R.string.press_long
 }
+
+/** 1.2.5: 글자 인식 뒤 미는 방향 이름 — 프리셋의 밀기 이름을 그대로 씁니다. */
+fun swipeDirectionLabelRes(direction: SwipeDirection): Int = when (direction) {
+    SwipeDirection.UP -> R.string.preset_swipe_up
+    SwipeDirection.DOWN -> R.string.preset_swipe_down
+    SwipeDirection.LEFT -> R.string.preset_swipe_left
+    SwipeDirection.RIGHT -> R.string.preset_swipe_right
+}
+
+@Composable
+fun swipeDirectionLabel(direction: SwipeDirection): String =
+    stringResource(swipeDirectionLabelRes(direction))
 
 fun triggerLabelRes(button: TriggerButton): Int = when (button.keyCode) {
     85 -> R.string.trigger_play
@@ -154,6 +167,17 @@ fun macroActionSummary(binding: MacroBinding): String {
         }
     }
     val presetText = presetLabel(DeliveryPreset.fromName(binding.preset))
+    // 1.2.5: 글자를 찾은 뒤 미는 동작이면 `수락 → 오른쪽 밀기`처럼 방향까지 보여 줍니다.
+    val textSwipe = binding.autoTextSwipeDirection
+    if (textSwipe != null) {
+        val firstWord = binding.keywords.firstOrNull()
+        val base = when {
+            presetText.isNotEmpty() -> presetText
+            firstWord != null -> safeString(R.string.macro_summary_text, firstWord)
+            else -> actionLabel(binding.actionType)
+        }
+        return safeString(R.string.macro_summary_text_swipe, base, swipeDirectionLabel(textSwipe))
+    }
     if (presetText.isNotEmpty()) return presetText
     // 1.2.4 이전에 만든 매크로(프리셋 없음)는 찾는 글자라도 같이 보여 줍니다.
     if (binding.actionType == ActionType.AUTO_TEXT) {
@@ -171,10 +195,16 @@ fun macroDetailSummary(binding: MacroBinding): String {
     return when (binding.actionType) {
         ActionType.AUTO_TEXT -> {
             val words = binding.keywords.joinToString(", ")
-            if (words.isBlank()) {
+            val keywordText = if (words.isBlank()) {
                 stringResource(R.string.macro_detail_no_keyword)
             } else {
                 safeString(R.string.macro_detail_keywords, words)
+            }
+            val direction = binding.autoTextSwipeDirection
+            if (direction == null) {
+                keywordText
+            } else {
+                safeString(R.string.macro_detail_text_swipe, keywordText, swipeDirectionLabel(direction))
             }
         }
 
