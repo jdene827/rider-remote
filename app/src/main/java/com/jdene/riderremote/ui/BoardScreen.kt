@@ -160,6 +160,10 @@ fun BoardScreen(
     val activeGroup = remember(orderedGroups, effectiveGroupId) {
         orderedGroups.firstOrNull { it.id == effectiveGroupId }
     }
+    /** 1.2.7: 매크로 줄 앞 점의 기본(공통) 색 — 상단 `앱미지정` 칩의 점 색과 같게 맞춥니다. */
+    val commonColor = groupChipColor(
+        orderedGroups.firstOrNull { it.id == MacroGroup.DEFAULT_ID } ?: MacroGroup.default()
+    )
 
     val bindingsById = remember(bindings) { bindings.associateBy { it.id } }
     val context = LocalContext.current
@@ -338,7 +342,7 @@ fun BoardScreen(
                     ) {
                         activeLayout.slots.forEach { slot ->
                             val macros = macrosForSlot(slot.slotId)
-                            // 1.2.5: 앱미지정에서 물려받은 동작은 슬롬에 `공통`으로 표시합니다.
+                            // 1.2.7: 앱미지정에서 물려받은 동작은 줄 앞 점을 공통 색으로 찍습니다.
                             val borrowedIds = if (effectiveGroupId == MacroGroup.DEFAULT_ID) {
                                 emptySet()
                             } else {
@@ -357,6 +361,8 @@ fun BoardScreen(
                                     slot = slot,
                                     macros = macros,
                                     borrowedIds = borrowedIds,
+                                    isDefaultChip = effectiveGroupId == MacroGroup.DEFAULT_ID,
+                                    commonColor = commonColor,
                                     cellDp = cellDp,
                                     cellPx = cellPx,
                                     decorating = decorating,
@@ -1203,8 +1209,12 @@ private fun innerPaddingFor(shape: SlotShape): PaddingValues = when (shape) {
 private fun BoardSlotView(
     slot: BoardSlot,
     macros: List<MacroBinding>,
-    /** 1.2.5: 앱미지정(공통)에서 물려받은 동작 id — 슬롬에 `공통`으로 표시합니다. */
+    /** 1.2.7: 앱미지정(공통)에서 물려받은 동작 id — 줄 앞 점을 공통 색으로 찍습니다. */
     borrowedIds: Set<String>,
+    /** 1.2.7: 지금 `앱미지정` 칩을 보고 있는지 — 모든 동작이 공통 색입니다. */
+    isDefaultChip: Boolean,
+    /** 1.2.7: 상단 `앱미지정` 칩 점과 같은 공통 색. */
+    commonColor: Color,
     cellDp: Dp,
     cellPx: Float,
     decorating: Boolean,
@@ -1222,8 +1232,13 @@ private fun BoardSlotView(
     val primary = macros.firstOrNull()
     val hasKey = slot.keyCode != null
     val keyText = slot.keyCode?.let { code -> slotKeyText(code, slot.keyLabel) }.orEmpty()
-    val accent = appColor ?: RiderPalette.accentFor(primary?.targetPackage)
     val allDisabled = macros.isNotEmpty() && macros.all { !it.enabled }
+    // 1.2.7: 매크로 하나하나의 점 색 — 공통(앱미지정)이면 공통 색, 이 앱 전용이면 이 앱 색.
+    fun macroDotColor(macro: MacroBinding): Color = when {
+        isDefaultChip || macro.id in borrowedIds -> commonColor
+        appColor != null -> appColor
+        else -> RiderPalette.accentFor(macro.targetPackage)
+    }
     val handleSize = 24.dp
     // 끌기를 시작한 뒤 보드가 바뀌어도 항상 최신 콜백·좌표를 쓰게 합니다.
     val currentCommit by rememberUpdatedState(onCommitRect)
@@ -1330,29 +1345,16 @@ private fun BoardSlotView(
                 } else {
                     // @Composable 호출은 inline 람다 안에서만 가능해 joinToString 대신 미리 만들어 둡니다.
                     val pressNames = ArrayList<String>(macros.size)
-                    val actionLines = ArrayList<String>(macros.size)
-                    // 1.2.5: 앱미지정에서 물려받은 동작에는 `공통`을 붙입니다.
-                    val commonBadge = stringResource(R.string.board_common_badge)
-                    macros.forEach { macro ->
-                        val pressName = pressLabel(macro.pressType)
-                        pressNames.add(pressName)
-                        // 1.2.4: `한 번 · 직접설정`, `두 번 · 수락`, `길게 · 앱실행(배달의민족)`
-                        actionLines.add(pressName + " · " + macroActionSummary(macro) + if (macro.id in borrowedIds) " · " + commonBadge else "")
-                    }
+                    macros.forEach { macro -> pressNames.add(pressLabel(macro.pressType)) }
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        // 1.2.7: 버튼 이름 옆 점은 빼고 매크로 줄마다 점을 찍습니다.
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(if (appColor != null) 9.dp else 7.dp)
-                                    .background(accent, CircleShape)
-                            )
-                            Spacer(Modifier.width(5.dp))
                             Text(
                                 text = keyText,
                                 style = MaterialTheme.typography.titleSmall,
@@ -1392,14 +1394,37 @@ private fun BoardSlotView(
                                 lineHeight = 13.sp
                             )
                         } else {
-                            Text(
-                                text = actionLines.joinToString("\n"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 14.sp
-                            )
+                            // 1.2.7: 매크로(한 번·두 번·세 번·길게)를 한 줄씩, 앞에 전용/공통 색 점과 함께 보여 줍니다.
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(1.dp)
+                            ) {
+                                macros.forEach { macro ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 3.5.dp)
+                                                .size(6.dp)
+                                                .background(macroDotColor(macro), CircleShape)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        // 1.2.4: `한 번 · 직접설정`, `두 번 · 수락`, `길게 · 앱실행(배달의민족)`
+                                        // 1.2.7: 공통 여부는 앞의 점 색으로 구분하므로 `· 공통` 글자는 뺍니다.
+                                        Text(
+                                            text = pressLabel(macro.pressType) + " · " + macroActionSummary(macro),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            lineHeight = 13.sp,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
