@@ -64,6 +64,19 @@ object AdUnits {
 
     /** 1.2.10: 지금 빌드에서 쓸 종료 확인 창 배너 단위 ID (디버그는 테스트 단위). */
     val EXIT_BANNER: String = if (BuildConfig.DEBUG) TEST_BANNER else PRODUCTION_EXIT_BANNER
+
+    /** 1.2.10: Google 이 공개한 테스트 전면 광고 단위 ID — 디버그 빌드에서 항상 테스트 광고가 나옵니다. */
+    const val TEST_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712"
+
+    /**
+     * 1.2.10: AdMob 콘솔에서 만든 실제 전면 광고 단위 — `리모콘_전면`.
+     *
+     * 설정 작업(백업 내보내기·가져오기, 앱별 그룹 추가, 키 등록 저장)이 끝난 뒤에만 씁니다.
+     */
+    const val PRODUCTION_INTERSTITIAL = "ca-app-pub-1638720085697677/3753355121"
+
+    /** 1.2.10: 지금 빌드에서 쓸 전면 광고 단위 ID (디버그는 테스트 단위). */
+    val INTERSTITIAL: String = if (BuildConfig.DEBUG) TEST_INTERSTITIAL else PRODUCTION_INTERSTITIAL
 }
 
 /** 배너 광고 영역의 높이 (AdSize.BANNER = 320x50dp) */

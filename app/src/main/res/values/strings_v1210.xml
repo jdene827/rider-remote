@@ -10,6 +10,12 @@
     <string name="rewarded_ad_show_fail">Could not show the rewarded ad.</string>
     <string name="toast_rewarded_slot_unlocked">You can now add another button. (up to %1$d)</string>
     <string name="toast_rewarded_press_unlocked">%1$s press action unlocked.</string>
+    <string name="rewarded_group_unlock_title">Add another app group</string>
+    <string name="rewarded_group_unlock_message">You can create %1$d app group(s) without ads. Watch one rewarded ad to add one more app group permanently.</string>
+    <string name="rewarded_visual_unlock_title">Unlock visual style</string>
+    <string name="rewarded_visual_unlock_message">The default style is free. Watch one rewarded ad to customize and save the tap preview's duration, color and opacity.</string>
+    <string name="toast_rewarded_group_unlocked">You can now add another app group. (up to %1$d)</string>
+    <string name="toast_rewarded_visual_unlocked">Visual style unlocked.</string>
 
     <!-- 1.2.10: 보드 슬롯/누름 방식 잠금 표시 -->
     <string name="board_slot_count">Buttons %1$d / %2$d</string>
