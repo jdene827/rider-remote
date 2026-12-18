@@ -464,6 +464,9 @@ data class BoardLayout(
         /** 기본 타일 크기(칸) — 3열이면 한 슬롯이 정확히 8칸 폭입니다. */
         const val DEFAULT_TILE = 8
 
+        /** 1.2.10: 새 보드에 처음 만들어 두는 빈 슬롯 수 (= 광고 없이 쓰는 무료 버튼 수) */
+        const val DEFAULT_BOARD_SLOTS = RewardStore.FREE_SLOT_LIMIT
+
         /** 타일 사이 가로 간격(칸) — 3열이 칸에 딱 맞도록 0 */
         const val GAP = 0
 
@@ -541,8 +544,12 @@ data class BoardLayout(
          * 1.2.0 → 1.2.1 최초 변환.
          *
          * 1.2.0의 3열 카드 배치를 지금 격자 기준(타일 8칸 + 간격 0칸)으로 옮겨 슬롯을 만들고,
-         * 그룹마다 순서대로 매크로를 붙입니다. 매크로가 하나도 없어도 빈 슬롯 6개(2줄)는
-         * 만들어 두어, 첫 화면에서 바로 자리를 눌러 매크로를 지정할 수 있게 합니다.
+         * 그룹마다 순서대로 매크로를 붙입니다. 매크로가 하나도 없어도 빈 슬롯
+         * [DEFAULT_BOARD_SLOTS]개는 만들어 두어, 첫 화면에서 바로 자리를 눌러 매크로를
+         * 지정할 수 있게 합니다.
+         *
+         * 1.2.10: 보상형 광고 없이 쓸 수 있는 버튼이 5개라, 새 보드의 기본 빈 슬롯을
+         * 6개에서 5개로 줄였습니다. (이미 보드가 있는 기존 설치는 그대로 유지됩니다.)
          *
          * 1.2.2: 만든 뒤 [consolidated] 로 같은 버튼의 동작들을 한 슬롯에 모읍니다.
          */
@@ -556,7 +563,7 @@ data class BoardLayout(
             }
 
             val needed = byGroup.values.maxOfOrNull { it.size } ?: 0
-            val tileCount = maxOf(needed, 6)
+            val tileCount = maxOf(needed, DEFAULT_BOARD_SLOTS)
             val step = DEFAULT_TILE + GAP
             val slots = (0 until tileCount).map { index ->
                 val col = index % 3

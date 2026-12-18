@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.10: 보상형 광고로 여는 잠금 해제 (버튼 +1개 · 두 번/세 번/길게 동작) -->
+    <string name="rewarded_slot_unlock_title">버튼 추가 잠금 해제</string>
+    <string name="rewarded_slot_unlock_message">버튼은 광고 없이 %1$d개까지 쓸 수 있습니다. 보상형 광고를 한 번 끝까지 보면 버튼 1개를 영구히 더 추가할 수 있습니다.</string>
+    <string name="rewarded_press_unlock_title">%1$s 동작 잠금 해제</string>
+    <string name="rewarded_press_unlock_message">한 번 누르기 동작은 무료입니다. 보상형 광고를 한 번 끝까지 보면 모든 버튼에서 %1$s 누르기 동작을 영구히 쓸 수 있습니다.</string>
+    <string name="rewarded_unlock_confirm">광고 보고 열기</string>
+    <string name="rewarded_ad_load_fail">보상형 광고를 불러오지 못했습니다. 다시 시도해 주세요.</string>
+    <string name="rewarded_ad_show_fail">보상형 광고를 표시하지 못했습니다.</string>
+    <string name="toast_rewarded_slot_unlocked">버튼 1개를 더 추가할 수 있습니다. (최대 %1$d개)</string>
+    <string name="toast_rewarded_press_unlocked">%1$s 누르기 동작이 열렸습니다.</string>
+
+    <!-- 1.2.10: 보드 슬롯/누름 방식 잠금 표시 -->
+    <string name="board_slot_count">버튼 %1$d / %2$d</string>
+    <string name="board_press_locked_summary">광고를 보면 열려요</string>
+    <string name="board_press_unlock_button">광고 보기</string>
+</resources>

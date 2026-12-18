@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.10: 보상형 광고로 여는 잠금 해제 (버튼 +1개 · 두 번/세 번/길게 동작) -->
+    <string name="rewarded_slot_unlock_title">Add another button</string>
+    <string name="rewarded_slot_unlock_message">You can use %1$d buttons without ads. Watch one rewarded ad to add one more button permanently.</string>
+    <string name="rewarded_press_unlock_title">Unlock %1$s action</string>
+    <string name="rewarded_press_unlock_message">Single press is free. Watch one rewarded ad to use the %1$s press action on every button permanently.</string>
+    <string name="rewarded_unlock_confirm">Watch ad</string>
+    <string name="rewarded_ad_load_fail">Could not load the rewarded ad. Please try again.</string>
+    <string name="rewarded_ad_show_fail">Could not show the rewarded ad.</string>
+    <string name="toast_rewarded_slot_unlocked">You can now add another button. (up to %1$d)</string>
+    <string name="toast_rewarded_press_unlocked">%1$s press action unlocked.</string>
+
+    <!-- 1.2.10: 보드 슬롯/누름 방식 잠금 표시 -->
+    <string name="board_slot_count">Buttons %1$d / %2$d</string>
+    <string name="board_press_locked_summary">Watch an ad to unlock</string>
+    <string name="board_press_unlock_button">Watch ad</string>
+</resources>

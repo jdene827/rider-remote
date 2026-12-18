@@ -32,6 +32,16 @@ object AdUnits {
     /** 1.1.10: AdMob 콘솔에서 만든 실제 배너 단위 — `리모콘_하단배너`. */
     const val PRODUCTION_BANNER = "ca-app-pub-1638720085697677/9984682989"
 
+    /** 1.2.10: Google 이 공개한 테스트 보상형 광고 단위 ID — 디버그 빌드에서 항상 테스트 광고가 나옵니다. */
+    const val TEST_REWARDED = "ca-app-pub-3940256099942544/5224354917"
+
+    /**
+     * 1.2.10: AdMob 콘솔에서 만든 실제 보상형 광고 단위 — `리모콘_보상형`.
+     *
+     * 잠금 해제(버튼 +1개 · 두 번/세 번/길게 동작)를 광고로 여는 데 씁니다.
+     */
+    const val PRODUCTION_REWARDED = "ca-app-pub-1638720085697677/4134151581"
+
     /**
      * 지금 빌드에서 쓸 배너 단위 ID.
      *
@@ -40,36 +50,43 @@ object AdUnits {
      * - 릴리즈 빌드(Play 스토어 배포용): 실제 단위.
      */
     val BANNER: String = if (BuildConfig.DEBUG) TEST_BANNER else PRODUCTION_BANNER
+
+    /** 1.2.10: 지금 빌드에서 쓸 보상형 광고 단위 ID (디버그는 테스트 단위). */
+    val REWARDED: String = if (BuildConfig.DEBUG) TEST_REWARDED else PRODUCTION_REWARDED
 }
 
 /** 배너 광고 영역의 높이 (AdSize.BANNER = 320x50dp) */
 private val BannerHeight = 50.dp
 
 /**
- * 홈 화면 최하단에 붙이는 배너 광고.
+ * 홈 화면 맨 위에 붙이는 배너 광고.
  *
- * - 광고를 받으면 [BannerHeight] 만큼 자리를 차지하고, 못 받으면 0dp 로 접힙니다.
+ * 1.2.10: 로드 전에 높이를 0dp 로 잡아 두면 AdMob SDK 가 "광고를 띄울 공간이 없다"고
+ * 판단해 로드를 거부할 수 있습니다(실기기에서 배너가 안 나오던 원인). 그래서 처음부터
+ * 가로 전체 × [BannerHeight] (50dp) 크기를 실제로 확보해 두고 `loadAd()` 를 부릅니다.
+ * - 광고를 못 받아 온 `onAdFailedToLoad` 일 때만 0dp 로 접힙니다.
+ * - 다시 `onAdLoaded` 가 오면 [BannerHeight] 로 펼칩니다.
  * - 컴포지션에서 벗어날 때 `destroy()` 로 정리합니다.
  */
 @Composable
 fun HomeBannerAd(modifier: Modifier = Modifier) {
-    var loaded by remember { mutableStateOf(false) }
+    var adFailed by remember { mutableStateOf(false) }
 
     AndroidView(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (loaded) BannerHeight else 0.dp),
+            .height(if (adFailed) 0.dp else BannerHeight),
         factory = { context ->
             AdView(context).apply {
                 setAdSize(AdSize.BANNER)
                 adUnitId = AdUnits.BANNER
                 adListener = object : AdListener() {
                     override fun onAdLoaded() {
-                        loaded = true
+                        adFailed = false
                     }
 
                     override fun onAdFailedToLoad(adError: LoadAdError) {
-                        loaded = false
+                        adFailed = true
                     }
                 }
                 // 디버그 빌드는 테스트 단위 ID 라 기기 지정 없이도 테스트 광고가 나옵니다.

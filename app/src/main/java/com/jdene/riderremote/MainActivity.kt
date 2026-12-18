@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.jdene.riderremote.ads.HomeBannerAd
+import com.jdene.riderremote.ads.RewardedAdManager
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
@@ -50,6 +52,7 @@ import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RegisteredKey
+import com.jdene.riderremote.data.RewardStore
 import com.jdene.riderremote.data.SlotKeyChoice
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
@@ -98,6 +101,23 @@ class MainActivity : ComponentActivity() {
     private val boardDraft = mutableStateOf<BoardLayout?>(null)
     /** 1.2.2: 보드 슬롯(물리 버튼)에서 "한 번/두 번/세 번/길게" 중 하나를 추가하러 열 때의 대상. */
     private val pendingSlot = mutableStateOf<PendingSlotTarget?>(null)
+    /**
+     * 1.2.10: 보상형 광고로 여는 잠금 해제 요청.
+     *
+     * - [Slot]: 무료 버튼 상한에 닿아 슬롯을 더 추가할 때 — 광고를 다 보면 버튼 +1개.
+     * - [Press]: 잠긴 누름 방식(두 번·세 번·길게)을 쓰려 할 때 — 광고를 다 보면 그 동작 종류 전체.
+     */
+    private sealed interface RewardUnlockTarget {
+        data class Slot(val onGranted: () -> Unit) : RewardUnlockTarget
+        data class Press(val press: PressType, val onGranted: () -> Unit) : RewardUnlockTarget
+    }
+
+    /** 1.2.10: 안내 창을 띄워 둔 광고 잠금 해제 요청. null 이면 안내 창이 없습니다. */
+    private val pendingRewardUnlock = mutableStateOf<RewardUnlockTarget?>(null)
+    /** 1.2.10: 지금 쓸 수 있는 버튼(보드 슬롯) 수 상한 — 기본 5개 + 광고로 늘린 수 */
+    private val allowedSlotCount = mutableStateOf(RewardStore.FREE_SLOT_LIMIT)
+    /** 1.2.10: 보상형 광고로 영구히 열어 둔 누름 방식(두 번·세 번·길게) */
+    private val unlockedPressTypes = mutableStateOf<Set<PressType>>(emptySet())
     /** 1.2.1: 보드 상단에서 고른 앱 칩(그룹 id) — 탭을 오가도 유지합니다. */
     private val boardGroupId = mutableStateOf(MacroGroup.DEFAULT_ID)
     private val collapsedGroupIds = mutableStateOf<Set<String>>(emptySet())
@@ -136,6 +156,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = MacroStore(this)
+        // 1.2.10: 1.2.9 이하에서 올라온 설치는 쓰던 버튼 수와 누름 방식을 그대로 유지하게 맞춥니다.
+        RewardStore.migrateIfNeeded(this, store)
+        // 1.2.10: 보상형 광고를 하나 미리 받아 둡니다.
+        RewardedAdManager.preload(this)
         consumedAimSeq = store.appliedAimSeq
 
         // 다른 앱 화면에 가서 좌표를 찍고 돌아올 때 앱이 다시 만들어져도 편집 중이던 매크로를 되살립니다.
@@ -157,7 +181,21 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    // 1.2.10: 배너를 앱 최상단으로 옮깁니다. 상태 표시줄 아래에 붙도록 여기서
+                    // statusBarsPadding() 을 주고, 자식 화면의 TopAppBar 는 이미 소비된 상태 표시줄
+                    // 인셋을 다시 더하지 않습니다.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                    ) {
+                        // 1.2.0: 광고 배너는 앱 전체에서 한 개, 보드·설정 두 탭 모두에서 보이는 자리(탭 바 바로 위)에 놓습니다.
+                        // 1.2.10: 탭 바 위 → 앱 최상단(상단 타이틀·콘텐츠 위)으로 옮깁니다.
+                        // 1.2.1: 꾸미기 모드에서는 슬롯 핸들을 누리지 않도록 배너를 숨깁니다.
+                        if (!(currentTab == "board" && boardDraft.value != null)) {
+                            HomeBannerAd()
+                        }
+
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -277,7 +315,16 @@ class MainActivity : ComponentActivity() {
                                     onDeleteMacro = ::deleteMacro,
                                     onAssignSlotKey = ::handleAssignSlotKey,
                                     onDetachSlotKey = ::handleDetachSlotKey,
-                                    registeredKeys = registeredKeys.value
+                                    registeredKeys = registeredKeys.value,
+                                    // 1.2.10: 보상형 광고 잠금 해제 상태와 요청
+                                    allowedSlotCount = allowedSlotCount.value,
+                                    unlockedPressTypes = unlockedPressTypes.value,
+                                    onRequestSlotUnlock = { onGranted ->
+                                        pendingRewardUnlock.value = RewardUnlockTarget.Slot(onGranted)
+                                    },
+                                    onRequestPressUnlock = { press, onGranted ->
+                                        pendingRewardUnlock.value = RewardUnlockTarget.Press(press, onGranted)
+                                    }
                                 )
                             } else {
                                 HomeScreen(
@@ -314,13 +361,6 @@ class MainActivity : ComponentActivity() {
                                     onImportBackup = ::startImportBackup
                                 )
                             }
-                        }
-
-                        // 1.2.0: 광고 배너는 앱 전체에서 한 개, 보드·설정 두 탭 모두에서 보이는 자리(탭 바 바로 위)에 놓습니다.
-                        // 시스템 내비게이션 바에 가리지 않도록 탭 바 아래가 아니라 위에 둡니다.
-                        // 1.2.1: 꾸미기 모드에서는 슬롯 핸들을 누리지 않도록 배너를 숨깁니다.
-                        if (!(currentTab == "board" && boardDraft.value != null)) {
-                            HomeBannerAd()
                         }
 
                         NavigationBar {
@@ -482,6 +522,26 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
+                    // 1.2.10: 보상형 광고로 잠금을 열기 전 안내 창
+                    pendingRewardUnlock.value?.let { target ->
+                        val press = (target as? RewardUnlockTarget.Press)?.press
+                        RewardedUnlockDialog(
+                            title = if (press != null) {
+                                getString(R.string.rewarded_press_unlock_title, getString(pressLabelRes(press)))
+                            } else {
+                                getString(R.string.rewarded_slot_unlock_title)
+                            },
+                            message = if (press != null) {
+                                getString(R.string.rewarded_press_unlock_message, getString(pressLabelRes(press)))
+                            } else {
+                                getString(R.string.rewarded_slot_unlock_message, allowedSlotCount.value)
+                            },
+                            confirmLabel = getString(R.string.rewarded_unlock_confirm),
+                            onDismiss = { pendingRewardUnlock.value = null },
+                            onConfirm = { confirmRewardedUnlock(target) }
+                        )
+                    }
+
                     // 1.1.0: 백업 파일을 읽은 뒤, 기존 매크로를 바꿀지 한 번 묻습니다.
                     pendingImport.value?.let { parsed ->
                         BackupImportDialog(
@@ -591,6 +651,48 @@ class MainActivity : ComponentActivity() {
         draftEnd.value = store.draftEnd
         lastBackupAtMillis.value = store.lastBackupAtMillis
         registeredKeys.value = store.registeredKeys()
+        // 1.2.10: 보상형 광고로 여는 잠금 해제 상태
+        allowedSlotCount.value = RewardStore.allowedSlotCount(this)
+        unlockedPressTypes.value = RewardStore.unlockedPressTypes(this)
+    }
+
+    /**
+     * 1.2.10: 안내 창에서 `광고 보고 열기`를 누르면 보상형 광고를 보여 주고,
+     * 광고를 끝까지 봐서 보상을 받았을 때만 잠금을 엽니다.
+     */
+    private fun confirmRewardedUnlock(target: RewardUnlockTarget) {
+        pendingRewardUnlock.value = null
+        RewardedAdManager.show(
+            activity = this,
+            onRewardEarned = {
+                when (target) {
+                    is RewardUnlockTarget.Slot -> {
+                        val nextAllowed = RewardStore.grantSlotBonus(this)
+                        Toast.makeText(
+                            this,
+                            getString(R.string.toast_rewarded_slot_unlocked, nextAllowed),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
+                    is RewardUnlockTarget.Press -> {
+                        if (RewardStore.unlockPress(this, target.press)) {
+                            Toast.makeText(
+                                this,
+                                getString(
+                                    R.string.toast_rewarded_press_unlocked,
+                                    getString(pressLabelRes(target.press))
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+                refreshState()
+                // 광고로 잠금이 열렸으니 하려던 동작(슬롯 추가·매크로 편집 열기)을 이어서 합니다.
+                target.onGranted()
+            }
+        )
     }
 
     /**
@@ -966,6 +1068,8 @@ class MainActivity : ComponentActivity() {
         pendingImport.value = null
 
         val count = MacroBackup.applyTo(store, parsed)
+        // 1.2.10: 되살린 버튼 수·누름 방식이 잠금에 막히지 않게 광고 해제 상한을 올려 둡니다.
+        RewardStore.adoptRestoredUsage(this, store)
         refreshState()
 
         var message = getString(R.string.toast_backup_imported, count)

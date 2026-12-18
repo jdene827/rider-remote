@@ -125,7 +125,7 @@ fun HomeScreen(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        // 1.2.0: 광고 배너는 MainActivity 의 탭 바 아래(앱 맨 아래) 한 곳으로 옮겼습니다.
+        // 1.2.0: 광고 배너는 MainActivity 한 곳에서 그리고, 1.2.10부터 앱 최상단에 붙습니다.
         // 이 화면(설정 탭)에서는 그리지 않아 배너가 두 번 불리지 않습니다.
         bottomBar = {},
         topBar = {
