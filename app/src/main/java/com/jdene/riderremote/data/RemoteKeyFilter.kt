@@ -1,7 +1,10 @@
 package com.jdene.riderremote.data
 
+import android.content.Context
 import android.os.Build
 import android.view.KeyEvent
+import androidx.annotation.StringRes
+import com.jdene.riderremote.R
 
 /**
  * 리모콘 키를 어디까지 받을지 정하는 범위 (0.2.5).
@@ -26,8 +29,38 @@ enum class KeyFilterMode(val storageValue: String) {
     }
 }
 
-/** 키 하나를 받을지 결정한 결과. 홈 화면 '최근 키 입력' 진단 줄에 그대로 보여 줍니다. */
-data class RemoteKeyDecision(val passed: Boolean, val reason: String)
+/**
+ * 키 하나를 받을지 결정한 결과. 홈 화면 '최근 키 입력' 진단 줄에 그대로 보여 줍니다.
+ *
+ * 1.2.9: 사유(reason)를 한글로 하드코딩하던 것을 문자열 리소스([reasonRes] + [reasonArgs])로
+ * 바꿔, 영어 화면에서는 영어로, 한국어 화면에서는 한국어로 표시되게 했습니다.
+ */
+data class RemoteKeyDecision(
+    val passed: Boolean,
+    @StringRes val reasonRes: Int,
+    val reasonArgs: List<String> = emptyList()
+) {
+    /** 지금 기기 언어 설정에 맞는 진단 사유 문구. */
+    fun reasonText(context: Context): String =
+        if (reasonArgs.isEmpty()) context.getString(reasonRes)
+        else context.getString(reasonRes, *reasonArgs.toTypedArray())
+}
+
+private fun reason(
+    passed: Boolean,
+    @StringRes resId: Int,
+    vararg args: String
+): RemoteKeyDecision = RemoteKeyDecision(passed, resId, args.toList())
+
+/** 기기 이름이 있으면 이름을 넣은 리소스, 없으면 '이름 없음' 전용 리소스를 씁니다. */
+private fun namedReason(
+    passed: Boolean,
+    @StringRes namedResId: Int,
+    @StringRes noNameResId: Int,
+    deviceName: String?
+): RemoteKeyDecision =
+    if (deviceName == null) reason(passed, noNameResId)
+    else reason(passed, namedResId, deviceName)
 
 /**
  * [KeyEvent]가 리모콘에서 온 키인지 판단합니다.
@@ -78,41 +111,58 @@ object RemoteKeyFilter {
         // 1) 외부 입력 장치로 확인된 키
         if (isExternal(event)) {
             if (wanted.isNotEmpty() && deviceName != null && !nameMatches(deviceName, wanted)) {
-                return RemoteKeyDecision(false, "지정한 '$wanted'와 다른 기기 · $deviceName")
+                return reason(false, R.string.diag_keyfilter_other_device, wanted, deviceName)
             }
-            return RemoteKeyDecision(true, "외부 기기 · ${deviceName ?: "이름 없음"}")
+            return namedReason(
+                true,
+                R.string.diag_keyfilter_external,
+                R.string.diag_keyfilter_external_no_name,
+                deviceName
+            )
         }
 
         // 2) 모든 키 허용 모드
         if (mode == KeyFilterMode.ALL_DEVICES) {
             if (wanted.isNotEmpty() && deviceName != null && !nameMatches(deviceName, wanted)) {
-                return RemoteKeyDecision(false, "지정한 '$wanted'와 다른 기기 · $deviceName")
+                return reason(false, R.string.diag_keyfilter_other_device, wanted, deviceName)
             }
-            return RemoteKeyDecision(
-                true,
-                if (deviceName == null) "모든 키 허용 · 기기 정보 없음" else "모든 키 허용 · $deviceName"
-            )
+            return if (deviceName == null) {
+                reason(true, R.string.diag_keyfilter_all_devices_no_info)
+            } else {
+                reason(true, R.string.diag_keyfilter_all_devices, deviceName)
+            }
         }
 
         // 3) 0.2.4 방식: 외부 장치가 아니면 막습니다.
         if (mode == KeyFilterMode.EXTERNAL_ONLY) {
-            return RemoteKeyDecision(
-                false,
-                if (deviceName == null) "외부 기기 아님(기기 정보 없음) · '외부 기기만' 모드" else "외부 기기 아님 · $deviceName"
-            )
+            return if (deviceName == null) {
+                reason(false, R.string.diag_keyfilter_not_external_no_info)
+            } else {
+                reason(false, R.string.diag_keyfilter_not_external, deviceName)
+            }
         }
 
         // 4) 0.2.5 기본: 폰 본체 버튼만 막고 가상·미디어·이름 없는 키는 받습니다.
         if (deviceName != null && looksBuiltIn(deviceName)) {
-            return RemoteKeyDecision(false, "폰 본체 버튼 · $deviceName")
+            return reason(false, R.string.diag_keyfilter_builtin, deviceName)
         }
         if (wanted.isNotEmpty() && deviceName != null && !nameMatches(deviceName, wanted)) {
-            return RemoteKeyDecision(false, "지정한 '$wanted'와 다른 기기 · $deviceName")
+            return reason(false, R.string.diag_keyfilter_other_device, wanted, deviceName)
         }
         return when {
-            device == null -> RemoteKeyDecision(true, "기기 정보 없는 키 · 가상·미디어로 수신")
-            device.isVirtual -> RemoteKeyDecision(true, "가상 기기 · ${deviceName ?: "이름 없음"}")
-            else -> RemoteKeyDecision(true, "외부 확인 안 됨 · ${deviceName ?: "이름 없음"}")
+            device == null -> reason(true, R.string.diag_keyfilter_no_device_info)
+            device.isVirtual -> namedReason(
+                true,
+                R.string.diag_keyfilter_virtual,
+                R.string.diag_keyfilter_virtual_no_name,
+                deviceName
+            )
+            else -> namedReason(
+                true,
+                R.string.diag_keyfilter_unverified_external,
+                R.string.diag_keyfilter_unverified_external_no_name,
+                deviceName
+            )
         }
     }
 }

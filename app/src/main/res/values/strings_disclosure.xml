@@ -2,8 +2,8 @@
 <resources>
     <string name="disclosure_title">Accessibility Service disclosure</string>
     <string name="disclosure_body_1">Remote Switch uses the Accessibility Service only to perform touch actions when you press a button on a paired Bluetooth remote or external switch: it looks in the currently open app and windows for a button with text you have registered yourself, then taps or swipes it.</string>
-    <string name="disclosure_body_2">To do this, it reads the package name of the current app and on-screen text (such as button and menu labels) on your device only, to find the text you registered. What it reads is not stored and is not sent to the developer or any third party, and the screen is not captured or recorded. It does not collect other screen content such as passwords or messages.</string>
-    <string name="disclosure_body_3">The Accessibility Service runs only after you turn it on in Settings, and only when you press a remote button. It does not inspect the screen or repeat actions automatically in the background, and you can turn it off at any time.</string>
+    <string name="disclosure_body_2">To do this, it checks only the current app\'s package name when the window changes to load the button layout assigned to that app, and when you press a remote button it reads on-screen button and menu text (such as button and menu labels) on your device only, to find the text you registered. What it reads is not stored and is not sent to the developer or any third party, and the screen is not captured or recorded. It does not collect other screen content such as passwords or messages.</string>
+    <string name="disclosure_body_3">The Accessibility Service runs only after you turn it on in Settings. Touch macros run only when you press a remote button; there is no automatic repetition or autonomous clicking. You can turn it off at any time.</string>
     <string name="disclosure_accept">Agree and open settings</string>
     <string name="disclosure_decline">Decline</string>
     <string name="disclosure_privacy_link">View privacy policy</string>

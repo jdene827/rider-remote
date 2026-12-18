@@ -4,7 +4,7 @@
     <string name="diag_verdict_not_initialized">차단 — 설정을 아직 읽지 못했습니다(서비스 다시 켜기)</string>
     <string name="diag_verdict_blocked_reason">차단 — %1$s</string>
     <string name="diag_verdict_remote_disabled">차단 — \'리모콘 매크로 사용\'이 꺼져 있습니다</string>
-    <string name="diag_verdict_blocked_own_app">차단 — 앱 화면 오클릭(광고 보호) 방지를 위해 매크로가 실행되지 않습니다</string>
+    <string name="diag_verdict_blocked_own_app">차단 — Remote Switch 화면에서는 매크로가 실행되지 않습니다</string>
     <string name="diag_verdict_blocked_no_macro">차단 — %1$s · %2$s</string>
     <string name="diag_verdict_passed_has_macro">통과 — %1$s · 매크로 있음</string>
     <string name="diag_no_binding_format">이 버튼에 맞는 매크로가 없습니다 · 화면 앞 앱: %1$s</string>
@@ -26,4 +26,19 @@
     <string name="diag_reason_launch_failed">앱을 열지 못함</string>
     <string name="diag_reason_back_failed">뒤로가기 동작을 실행하지 못함</string>
     <string name="diag_reason_unknown">사유 확인 불가</string>
+
+    <!-- 1.2.9: 리모콘 키 필터 판정 사유(기기 언어에 맞춰 표시) -->
+    <string name="diag_keyfilter_other_device">지정한 \'%1$s\'와 다른 기기 · %2$s</string>
+    <string name="diag_keyfilter_external">외부 기기 · %1$s</string>
+    <string name="diag_keyfilter_external_no_name">외부 기기 · 이름 없음</string>
+    <string name="diag_keyfilter_all_devices_no_info">모든 키 허용 · 기기 정보 없음</string>
+    <string name="diag_keyfilter_all_devices">모든 키 허용 · %1$s</string>
+    <string name="diag_keyfilter_not_external_no_info">외부 기기 아님(기기 정보 없음) · \'외부 기기만\' 모드</string>
+    <string name="diag_keyfilter_not_external">외부 기기 아님 · %1$s</string>
+    <string name="diag_keyfilter_builtin">폰 본체 버튼 · %1$s</string>
+    <string name="diag_keyfilter_no_device_info">기기 정보 없는 키 · 가상·미디어로 수신</string>
+    <string name="diag_keyfilter_virtual">가상 기기 · %1$s</string>
+    <string name="diag_keyfilter_virtual_no_name">가상 기기 · 이름 없음</string>
+    <string name="diag_keyfilter_unverified_external">외부 확인 안 됨 · %1$s</string>
+    <string name="diag_keyfilter_unverified_external_no_name">외부 확인 안 됨 · 이름 없음</string>
 </resources>

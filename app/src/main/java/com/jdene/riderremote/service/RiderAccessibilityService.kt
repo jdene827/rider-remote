@@ -1,6 +1,7 @@
 package com.jdene.riderremote.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -39,8 +40,18 @@ class RiderAccessibilityService : AccessibilityService() {
     private class KeyPressState(val keyCode: Int) {
         var tapCount = 0
         var longPressFired = false
+
+        /** 1.2.9: 두 번·세 번 누르기 매크로가 있는 키인지 — 없으면 280ms 기다리지 않고 한 번 누르기를 바로 실행합니다. */
+        var waitForMultiTap = false
+        var hasTripleBinding = false
+
+        /** 1.2.9: 길게 누르기 매크로가 있는 키인지 — 없으면 420ms 타이머를 걸지 않아 길게 눌러도 입력이 사라지지 않습니다. */
+        var hasLongBinding = false
         var longPressRunnable: Runnable? = null
         var resolveRunnable: Runnable? = null
+
+        /** 1.2.9: UP 이벤트가 오지 않은 채 남은 눌림 상태를 일정 시간 뒤 정리하는 안전 타이머. */
+        var staleRunnable: Runnable? = null
     }
 
     private val downKeys = mutableSetOf<Int>()
@@ -85,7 +96,7 @@ class RiderAccessibilityService : AccessibilityService() {
         val decision = RemoteKeyFilter.decide(event, store.keyFilterMode, store.remoteDeviceName)
         if (!decision.passed) {
             if (startOfPress) {
-                val blockedVerdict = getString(R.string.diag_verdict_blocked_reason, decision.reason)
+                val blockedVerdict = getString(R.string.diag_verdict_blocked_reason, decision.reasonText(this))
                 publishReport(event, passed = false, verdict = blockedVerdict)
             }
             return false
@@ -109,14 +120,18 @@ class RiderAccessibilityService : AccessibilityService() {
 
         if (!store.hasBindingFor(event.keyCode, foregroundPackage())) {
             if (startOfPress) {
-                val noMacroVerdict = getString(R.string.diag_verdict_blocked_no_macro, decision.reason, noBindingText())
+                val noMacroVerdict = getString(
+                    R.string.diag_verdict_blocked_no_macro,
+                    decision.reasonText(this),
+                    noBindingText()
+                )
                 publishReport(event, passed = false, verdict = noMacroVerdict)
             }
             return false
         }
 
         if (startOfPress) {
-            val passedVerdict = getString(R.string.diag_verdict_passed_has_macro, decision.reason)
+            val passedVerdict = getString(R.string.diag_verdict_passed_has_macro, decision.reasonText(this))
             publishReport(event, passed = true, verdict = passedVerdict)
         }
 
@@ -125,10 +140,15 @@ class RiderAccessibilityService : AccessibilityService() {
 
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
-                // 1.2.8: 같은 키의 반복 DOWN(repeatCount > 0)이나 이미 눌려 있는 키의 중복 DOWN만 무시합니다.
-                if (event.repeatCount > 0 || keyCode in downKeys) return true
+                // 1.2.9: 같은 키의 반복 DOWN(repeatCount > 0)은 무시합니다.
+                if (event.repeatCount > 0) return true
 
-                downKeys.add(keyCode)
+                // 1.2.9: UP 이벤트가 누락돼 downKeys 에 남아 있는 키라면, 이전 눌림 상태와
+                // 예약된 타이머를 먼저 정리하고 이번 DOWN 을 새 누름으로 처리합니다.
+                if (keyCode in downKeys) {
+                    clearState(keyCode)
+                }
+
                 val state = keyStates.getOrPut(keyCode) { KeyPressState(keyCode) }
                 // 두 번·세 번 누르기를 기다리는 중이었다면 이번 DOWN으로 이어 갑니다.
                 cancelResolve(state)
@@ -138,7 +158,26 @@ class RiderAccessibilityService : AccessibilityService() {
                     state.longPressFired = false
                 }
                 state.tapCount += 1
-                scheduleLongPress(state)
+
+                if (state.tapCount == 1) {
+                    // 1.2.9: 이 키에 두 번·세 번·길게 누르기 매크로가 있는지 한 번만 확인합니다.
+                    val fg = foregroundPackage()
+                    val hasDouble = store.hasPressBinding(keyCode, PressType.DOUBLE, fg)
+                    state.hasTripleBinding = store.hasPressBinding(keyCode, PressType.TRIPLE, fg)
+                    state.hasLongBinding = store.hasPressBinding(keyCode, PressType.LONG, fg)
+                    state.waitForMultiTap = hasDouble || state.hasTripleBinding
+                    // 길게 누르기 매크로가 없는 키는 420ms 타이머를 걸지 않습니다.
+                    // (예전에는 420ms가 지나면 fire(LONG) 실패와 함께 longPressFired 가 서서
+                    //  UP 때 한 번 누르기가 사라졌습니다.)
+                }
+
+                downKeys.add(keyCode)
+                if (state.hasLongBinding) {
+                    scheduleLongPress(state)
+                } else {
+                    cancelLongPress(state)
+                }
+                scheduleStaleCleanup(state)
                 return true
             }
 
@@ -148,14 +187,25 @@ class RiderAccessibilityService : AccessibilityService() {
                 }
                 val state = keyStates[keyCode] ?: return false
                 cancelLongPress(state)
+                cancelStale(state)
                 if (state.longPressFired) {
                     clearState(keyCode)
                     return true
                 }
 
-                if (state.tapCount >= 2 && !store.hasTripleBinding(keyCode, foregroundPackage())) {
+                if (state.tapCount >= 2 && !state.hasTripleBinding) {
                     if (!fire(keyCode, PressType.DOUBLE)) {
                         reportMissing(button, PressType.DOUBLE)
+                    }
+                    clearState(keyCode)
+                    return true
+                }
+
+                // 1.2.9: 두 번·세 번 누르기 매크로가 없는 키는 280ms 기다리지 않고
+                // UP 에서 한 번 누르기를 바로 실행합니다.
+                if (!state.waitForMultiTap) {
+                    if (!fire(keyCode, PressType.SINGLE)) {
+                        reportMissing(button, PressType.SINGLE)
                     }
                     clearState(keyCode)
                     return true
@@ -176,8 +226,11 @@ class RiderAccessibilityService : AccessibilityService() {
             if (current !== state) return@Runnable
             current.longPressRunnable = null
             if (current.keyCode !in downKeys) return@Runnable
-            current.longPressFired = true
-            fire(current.keyCode, PressType.LONG)
+            // 1.2.9: 길게 누르기 매크로가 실제로 실행됐을 때만 길게 누르기로 소비합니다.
+            // 실행되지 않았으면(매크로가 없어졌거나 실행할 수 없으면) UP 에서 한 번 누르기로 처리됩니다.
+            if (fire(current.keyCode, PressType.LONG)) {
+                current.longPressFired = true
+            }
         }
         state.longPressRunnable = runnable
         handler.postDelayed(runnable, LONG_PRESS_MS)
@@ -215,11 +268,47 @@ class RiderAccessibilityService : AccessibilityService() {
         state.resolveRunnable = null
     }
 
+    /** 1.2.9: UP 이벤트가 끝내 오지 않은 키를 일정 시간 뒤 정리하는 안전 타이머. */
+    private fun scheduleStaleCleanup(state: KeyPressState) {
+        cancelStale(state)
+        val runnable = Runnable {
+            val current = keyStates[state.keyCode]
+            if (current !== state) return@Runnable
+            current.staleRunnable = null
+            if (current.keyCode in downKeys) {
+                clearState(current.keyCode)
+            }
+        }
+        state.staleRunnable = runnable
+        handler.postDelayed(runnable, STALE_PRESS_TIMEOUT_MS)
+    }
+
+    private fun cancelStale(state: KeyPressState) {
+        state.staleRunnable?.let { handler.removeCallbacks(it) }
+        state.staleRunnable = null
+    }
+
     private fun clearState(keyCode: Int) {
         val state = keyStates.remove(keyCode) ?: return
         cancelLongPress(state)
         cancelResolve(state)
+        cancelStale(state)
         downKeys.remove(keyCode)
+    }
+
+    /**
+     * 1.2.9: 눌림 상태와 예약된 대기 타이머를 모두 정리합니다.
+     * UP 이벤트 누락 · 서비스 해제(onUnbind/onDestroy) · 창 전환에서 사용합니다.
+     */
+    private fun resetPressState() {
+        handler.removeCallbacksAndMessages(null)
+        keyStates.values.forEach { state ->
+            cancelLongPress(state)
+            cancelResolve(state)
+            cancelStale(state)
+        }
+        keyStates.clear()
+        downKeys.clear()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -227,6 +316,8 @@ class RiderAccessibilityService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: return
         lastForegroundPackage = pkg
+        // 1.2.9: 창이 바뀌면 이전 창에서 남은 눌림 상태와 예약된 대기 타이머를 정리합니다.
+        resetPressState()
         runCatching {
             if (store.applyForegroundPackage(pkg)) {
                 GroupStateBus.publish()
@@ -236,17 +327,20 @@ class RiderAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
+    override fun onUnbind(intent: Intent?): Boolean {
+        // 1.2.9: 접근성 서비스가 꺼지거나 연결이 해제되면 남은 눌림 상태와 대기 타이머를 정리합니다.
+        resetPressState()
+        if (instance == this) {
+            instance = null
+        }
+        return super.onUnbind(intent)
+    }
+
     override fun onDestroy() {
         if (instance == this) {
             instance = null
         }
-        handler.removeCallbacksAndMessages(null)
-        keyStates.values.forEach { state ->
-            cancelLongPress(state)
-            cancelResolve(state)
-        }
-        keyStates.clear()
-        downKeys.clear()
+        resetPressState()
         ExecutionVisual.dismissAll()
         super.onDestroy()
     }
@@ -383,5 +477,8 @@ class RiderAccessibilityService : AccessibilityService() {
 
         private const val DOUBLE_TAP_WAIT_MS = 280L
         private const val LONG_PRESS_MS = 420L
+
+        /** 1.2.9: UP 이벤트가 오지 않은 키의 눌림 상태를 정리하는 최대 대기 시간. */
+        private const val STALE_PRESS_TIMEOUT_MS = 10_000L
     }
 }
