@@ -15,4 +15,10 @@
     <string name="board_slot_count">Buttons %1$d / %2$d</string>
     <string name="board_press_locked_summary">Watch an ad to unlock</string>
     <string name="board_press_unlock_button">Watch ad</string>
+
+    <!-- 1.2.10: 뒤로가기 종료 확인 창(광고 포함) -->
+    <string name="exit_dialog_title">Exit the app?</string>
+    <string name="exit_dialog_message">If you exit, the app closes and the remote macros stop.</string>
+    <string name="exit_dialog_confirm">Exit</string>
+    <string name="exit_dialog_cancel">Cancel</string>
 </resources>

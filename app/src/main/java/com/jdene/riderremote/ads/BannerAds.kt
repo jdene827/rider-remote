@@ -2,6 +2,7 @@ package com.jdene.riderremote.ads
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +54,16 @@ object AdUnits {
 
     /** 1.2.10: 지금 빌드에서 쓸 보상형 광고 단위 ID (디버그는 테스트 단위). */
     val REWARDED: String = if (BuildConfig.DEBUG) TEST_REWARDED else PRODUCTION_REWARDED
+
+    /**
+     * 1.2.10: 종료 확인 창에 넣는 배너 광고 단위.
+     *
+     * AdMob 콘솔에 종료 전용 단위를 따로 만들지 않아 기존 하단 배너 단위를 그대로 씁니다.
+     */
+    const val PRODUCTION_EXIT_BANNER = PRODUCTION_BANNER
+
+    /** 1.2.10: 지금 빌드에서 쓸 종료 확인 창 배너 단위 ID (디버그는 테스트 단위). */
+    val EXIT_BANNER: String = if (BuildConfig.DEBUG) TEST_BANNER else PRODUCTION_EXIT_BANNER
 }
 
 /** 배너 광고 영역의 높이 (AdSize.BANNER = 320x50dp) */
@@ -90,6 +101,48 @@ fun HomeBannerAd(modifier: Modifier = Modifier) {
                     }
                 }
                 // 디버그 빌드는 테스트 단위 ID 라 기기 지정 없이도 테스트 광고가 나옵니다.
+                loadAd(AdRequest.Builder().build())
+            }
+        },
+        onRelease = { view ->
+            view.destroy()
+        }
+    )
+}
+
+/** 종료 확인 창 배너 크기 (AdSize.MEDIUM_RECTANGLE = 300x250dp) */
+private val ExitBannerWidth = 300.dp
+private val ExitBannerHeight = 250.dp
+
+/**
+ * 1.2.10: `앱을 종료할까요?` 확인 창 안에 넣는 중간 사각형 배너 광고.
+ *
+ * - 배너와 마찬가지로 로드 전부터 300×250dp 크기를 확보한 상태에서 `loadAd()` 를 부릅니다.
+ * - 광고를 못 받아 온 `onAdFailedToLoad` 일 때만 높이가 0dp 로 접힙니다.
+ * - 컴포지션에서 벗어날 때 `destroy()` 로 정리합니다.
+ */
+@Composable
+fun ExitBannerAd(modifier: Modifier = Modifier) {
+    var adFailed by remember { mutableStateOf(false) }
+
+    AndroidView(
+        modifier = modifier.size(
+            width = ExitBannerWidth,
+            height = if (adFailed) 0.dp else ExitBannerHeight
+        ),
+        factory = { context ->
+            AdView(context).apply {
+                setAdSize(AdSize.MEDIUM_RECTANGLE)
+                adUnitId = AdUnits.EXIT_BANNER
+                adListener = object : AdListener() {
+                    override fun onAdLoaded() {
+                        adFailed = false
+                    }
+
+                    override fun onAdFailedToLoad(adError: LoadAdError) {
+                        adFailed = true
+                    }
+                }
                 loadAd(AdRequest.Builder().build())
             }
         },

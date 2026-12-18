@@ -15,4 +15,10 @@
     <string name="board_slot_count">버튼 %1$d / %2$d</string>
     <string name="board_press_locked_summary">광고를 보면 열려요</string>
     <string name="board_press_unlock_button">광고 보기</string>
+
+    <!-- 1.2.10: 뒤로가기 종료 확인 창(광고 포함) -->
+    <string name="exit_dialog_title">앱을 종료할까요?</string>
+    <string name="exit_dialog_message">종료하면 앱이 닫히고 리모콘 매크로가 멈춥니다.</string>
+    <string name="exit_dialog_confirm">종료</string>
+    <string name="exit_dialog_cancel">취소</string>
 </resources>

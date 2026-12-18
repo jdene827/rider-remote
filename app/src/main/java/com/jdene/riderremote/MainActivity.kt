@@ -8,6 +8,7 @@ import android.provider.Settings
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -108,8 +109,9 @@ class MainActivity : ComponentActivity() {
      * - [Press]: 잠긴 누름 방식(두 번·세 번·길게)을 쓰려 할 때 — 광고를 다 보면 그 동작 종류 전체.
      */
     private sealed interface RewardUnlockTarget {
-        data class Slot(val onGranted: () -> Unit) : RewardUnlockTarget
-        data class Press(val press: PressType, val onGranted: () -> Unit) : RewardUnlockTarget
+        val onGranted: () -> Unit
+        data class Slot(override val onGranted: () -> Unit) : RewardUnlockTarget
+        data class Press(val press: PressType, override val onGranted: () -> Unit) : RewardUnlockTarget
     }
 
     /** 1.2.10: 안내 창을 띄워 둔 광고 잠금 해제 요청. null 이면 안내 창이 없습니다. */
@@ -149,6 +151,8 @@ class MainActivity : ComponentActivity() {
     private val registeredKeys = mutableStateOf<List<RegisteredKey>>(emptyList())
     /** 1.1.8: 접근성 설정을 열기 전에 보여 주는 명시적 동의 화면 */
     private val showAccessibilityDisclosure = mutableStateOf(false)
+    /** 1.2.10: 뒤로가기 시 보여 주는 `앱을 종료할까요?` 확인 창(중간 사각형 배너 광고 포함) */
+    private val showExitDialog = mutableStateOf(false)
 
     /** 앱이 기억하는 마지막 조준점 저장 횟수 (이미 편집 화면에 적용한 것인지 판단) */
     private var consumedAimSeq = 0
@@ -181,6 +185,12 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    // 1.2.10: 뒤로가기로 바로 종료하지 않고 종료 확인 창(광고 포함)을 먼저 띄웁니다.
+                    // (다른 대화상자가 열려 있으면 그 창이 뒤로가기를 먼저 받아 닫힙니다.)
+                    BackHandler {
+                        if (!showExitDialog.value) showExitDialog.value = true
+                    }
+
                     // 1.2.10: 배너를 앱 최상단으로 옮깁니다. 상태 표시줄 아래에 붙도록 여기서
                     // statusBarsPadding() 을 주고, 자식 화면의 TopAppBar 는 이미 소비된 상태 표시줄
                     // 인셋을 다시 더하지 않습니다.
@@ -520,6 +530,17 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
+                    }
+
+                    // 1.2.10: 뒤로가기 종료 확인 창
+                    if (showExitDialog.value) {
+                        ExitConfirmDialog(
+                            onConfirm = {
+                                showExitDialog.value = false
+                                finish()
+                            },
+                            onDismiss = { showExitDialog.value = false }
+                        )
                     }
 
                     // 1.2.10: 보상형 광고로 잠금을 열기 전 안내 창
