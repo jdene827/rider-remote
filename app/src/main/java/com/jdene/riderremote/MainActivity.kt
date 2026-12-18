@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.jdene.riderremote.ads.HomeBannerAd
+import com.jdene.riderremote.ads.InterstitialAdManager
 import com.jdene.riderremote.ads.RewardedAdManager
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
@@ -112,6 +113,8 @@ class MainActivity : ComponentActivity() {
         val onGranted: () -> Unit
         data class Slot(override val onGranted: () -> Unit) : RewardUnlockTarget
         data class Press(val press: PressType, override val onGranted: () -> Unit) : RewardUnlockTarget
+        data class Group(override val onGranted: () -> Unit) : RewardUnlockTarget
+        data class Visual(override val onGranted: () -> Unit) : RewardUnlockTarget
     }
 
     /** 1.2.10: 안내 창을 띄워 둔 광고 잠금 해제 요청. null 이면 안내 창이 없습니다. */
@@ -120,6 +123,12 @@ class MainActivity : ComponentActivity() {
     private val allowedSlotCount = mutableStateOf(RewardStore.FREE_SLOT_LIMIT)
     /** 1.2.10: 보상형 광고로 영구히 열어 둔 누름 방식(두 번·세 번·길게) */
     private val unlockedPressTypes = mutableStateOf<Set<PressType>>(emptySet())
+    /** 1.2.10: 지금 만들 수 있는 앱별 전용 그룹 수 상한 — 기본 1개 + 광고로 늘린 수 */
+    private val appGroupAllowance = mutableStateOf(RewardStore.FREE_APP_GROUP_LIMIT)
+    /** 1.2.10: 실행 시각화의 고급 꾸미기(기본을 벗어난 스타일 저장)가 열려 있는지 */
+    private val visualStyleUnlocked = mutableStateOf(false)
+    /** 1.2.10: 키 등록 창을 열 때의 등록 키 목록 — 닫을 때 바뀌었는지 비교해 전면 광고를 띄웁니다. */
+    private var keySnapshotBeforeDialog: List<Pair<Int, String>> = emptyList()
     /** 1.2.1: 보드 상단에서 고른 앱 칩(그룹 id) — 탭을 오가도 유지합니다. */
     private val boardGroupId = mutableStateOf(MacroGroup.DEFAULT_ID)
     private val collapsedGroupIds = mutableStateOf<Set<String>>(emptySet())
@@ -164,6 +173,8 @@ class MainActivity : ComponentActivity() {
         RewardStore.migrateIfNeeded(this, store)
         // 1.2.10: 보상형 광고를 하나 미리 받아 둡니다.
         RewardedAdManager.preload(this)
+        // 1.2.10: 설정 작업 뒤에 띄우는 전면 광고도 미리 받아 둡니다(첫 실행 쿨타임 시작 포함).
+        InterstitialAdManager.preload(this)
         consumedAimSeq = store.appliedAimSeq
 
         // 다른 앱 화면에 가서 좌표를 찍고 돌아올 때 앱이 다시 만들어져도 편집 중이던 매크로를 되살립니다.
@@ -223,14 +234,18 @@ class MainActivity : ComponentActivity() {
                                     overlayAllowed = overlayAllowed.value,
                                     onOpenAccessibility = ::openAccessibilitySettings,
                                     onOpenOverlay = ::openOverlaySettings,
-                                    onOpenKeyRegister = { showKeyRegisterDialog.value = true },
+                                    onOpenKeyRegister = { openKeyRegisterDialog() },
                                     onOpenGroupManager = { showGroupManagerDialog.value = true },
                                     onAddAppGroup = { packageName, label ->
-                                        // 1.2.4: 앱을 추가하면 팔레트에서 겹치지 않는 색을 하나 정해 둡니다(관리에서 변경).
-                                        val color = GroupColors.nextArgb(store.groups().map { it.colorArgb })
-                                        val created = store.addGroup(label, color)
-                                        store.setGroupApps(created.id, listOf(packageName), listOf(label))
-                                        refreshState()
+                                        // 1.2.10: 앱별 그룹은 기본 1개까지 무료 — 넘으면 보상형 광고를 먼저 봅니다.
+                                        ensureAppGroupAllowance { viaReward ->
+                                            // 1.2.4: 앱을 추가하면 팔레트에서 겹치지 않는 색을 하나 정해 둡니다(관리에서 변경).
+                                            val color = GroupColors.nextArgb(store.groups().map { it.colorArgb })
+                                            val created = store.addGroup(label, color)
+                                            store.setGroupApps(created.id, listOf(packageName), listOf(label))
+                                            refreshState()
+                                            if (!viaReward) InterstitialAdManager.showIfReady(this@MainActivity)
+                                        }
                                     },
                                     onStartDecorating = {
                                         val current = store.boardLayout()
@@ -356,7 +371,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
                                     onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
                                     onClearLastKey = { KeyDiagnostics.clear() },
-                                    onOpenKeyRegister = { showKeyRegisterDialog.value = true },
+                                    onOpenKeyRegister = { openKeyRegisterDialog() },
                                     onOpenGroupManager = { showGroupManagerDialog.value = true },
                                     onToggleRemote = { enabled ->
                                         remoteEnabled.value = enabled
@@ -422,6 +437,11 @@ class MainActivity : ComponentActivity() {
                             onDismiss = {
                                 showKeyRegisterDialog.value = false
                                 refreshState()
+                                // 1.2.10: 키 등록·변경이 실제로 저장됐으면 설정 작업 완료로 보고 전면 광고를 띄웁니다.
+                                val after = store.registeredKeys().map { it.keyCode to it.label }
+                                if (after != keySnapshotBeforeDialog) {
+                                    InterstitialAdManager.showIfReady(this@MainActivity)
+                                }
                             }
                         )
                     }
@@ -431,8 +451,12 @@ class MainActivity : ComponentActivity() {
                             groups = groups.value,
                             bindings = bindings.value,
                             onAddGroup = { name ->
-                                store.addGroup(name)
-                                refreshState()
+                                // 1.2.10: 앱별 그룹은 기본 1개까지 무료 — 넘으면 보상형 광고를 먼저 봅니다.
+                                ensureAppGroupAllowance { viaReward ->
+                                    store.addGroup(name)
+                                    refreshState()
+                                    if (!viaReward) InterstitialAdManager.showIfReady(this@MainActivity)
+                                }
                             },
                             onRenameGroup = { id, name ->
                                 store.renameGroup(id, name)
@@ -518,7 +542,7 @@ class MainActivity : ComponentActivity() {
                                 autoResolveDuplicates = pendingSlot.value?.lockKey == true,
                                 // 1.2.0: 등록해 둔 리모콘 키를 편집 화면에서 골라 씁니다.
                                 registeredKeys = registeredKeys.value,
-                                onRegisterKeys = { showKeyRegisterDialog.value = true },
+                                onRegisterKeys = { openKeyRegisterDialog() },
                                 onLearnKey = { key ->
                                     store.addRegisteredKey(
                                         keyCode = key.keyCode,
@@ -545,18 +569,25 @@ class MainActivity : ComponentActivity() {
 
                     // 1.2.10: 보상형 광고로 잠금을 열기 전 안내 창
                     pendingRewardUnlock.value?.let { target ->
-                        val press = (target as? RewardUnlockTarget.Press)?.press
-                        RewardedUnlockDialog(
-                            title = if (press != null) {
-                                getString(R.string.rewarded_press_unlock_title, getString(pressLabelRes(press)))
-                            } else {
-                                getString(R.string.rewarded_slot_unlock_title)
-                            },
-                            message = if (press != null) {
-                                getString(R.string.rewarded_press_unlock_message, getString(pressLabelRes(press)))
-                            } else {
+                        val title = when (target) {
+                            is RewardUnlockTarget.Press ->
+                                getString(R.string.rewarded_press_unlock_title, getString(pressLabelRes(target.press)))
+                            is RewardUnlockTarget.Group -> getString(R.string.rewarded_group_unlock_title)
+                            is RewardUnlockTarget.Visual -> getString(R.string.rewarded_visual_unlock_title)
+                            is RewardUnlockTarget.Slot -> getString(R.string.rewarded_slot_unlock_title)
+                        }
+                        val message = when (target) {
+                            is RewardUnlockTarget.Press ->
+                                getString(R.string.rewarded_press_unlock_message, getString(pressLabelRes(target.press)))
+                            is RewardUnlockTarget.Group ->
+                                getString(R.string.rewarded_group_unlock_message, appGroupAllowance.value)
+                            is RewardUnlockTarget.Visual -> getString(R.string.rewarded_visual_unlock_message)
+                            is RewardUnlockTarget.Slot ->
                                 getString(R.string.rewarded_slot_unlock_message, allowedSlotCount.value)
-                            },
+                        }
+                        RewardedUnlockDialog(
+                            title = title,
+                            message = message,
                             confirmLabel = getString(R.string.rewarded_unlock_confirm),
                             onDismiss = { pendingRewardUnlock.value = null },
                             onConfirm = { confirmRewardedUnlock(target) }
@@ -675,6 +706,31 @@ class MainActivity : ComponentActivity() {
         // 1.2.10: 보상형 광고로 여는 잠금 해제 상태
         allowedSlotCount.value = RewardStore.allowedSlotCount(this)
         unlockedPressTypes.value = RewardStore.unlockedPressTypes(this)
+        appGroupAllowance.value = RewardStore.allowedAppGroupCount(this)
+        visualStyleUnlocked.value = RewardStore.isVisualStyleUnlocked(this)
+    }
+
+    /** 1.2.10: 키 등록 창을 열 때의 목록을 기억해 둡니다(닫을 때 바뀌었는지 비교용). */
+    private fun openKeyRegisterDialog() {
+        keySnapshotBeforeDialog = store.registeredKeys().map { it.keyCode to it.label }
+        showKeyRegisterDialog.value = true
+    }
+
+    /** 1.2.10: 지금 있는 앱별 전용 그룹(기본/공통 그룹 제외) 수 */
+    private fun currentAppGroupCount(): Int =
+        groups.value.count { it.id != MacroGroup.DEFAULT_ID }
+
+    /**
+     * 1.2.10: 앱별 그룹을 추가하기 전에 무료 상한(기본 1개 + 광고로 늘린 수)을 확인합니다.
+     * 상한에 닿았으면 보상형 광고 안내를 띄우고, 광고를 끝까지 본 뒤에만 [onGranted] 를 부릅니다.
+     * (`viaReward = true` 면 방금 보상형 광고를 봤으므로 이어서 전면 광고는 띄우지 않습니다.)
+     */
+    private fun ensureAppGroupAllowance(onGranted: (viaReward: Boolean) -> Unit) {
+        if (currentAppGroupCount() < appGroupAllowance.value) {
+            onGranted(false)
+        } else {
+            pendingRewardUnlock.value = RewardUnlockTarget.Group { onGranted(true) }
+        }
     }
 
     /**
@@ -704,6 +760,25 @@ class MainActivity : ComponentActivity() {
                                     R.string.toast_rewarded_press_unlocked,
                                     getString(pressLabelRes(target.press))
                                 ),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+
+                    is RewardUnlockTarget.Group -> {
+                        val nextAllowed = RewardStore.grantGroupBonus(this)
+                        Toast.makeText(
+                            this,
+                            getString(R.string.toast_rewarded_group_unlocked, nextAllowed),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
+                    is RewardUnlockTarget.Visual -> {
+                        if (RewardStore.unlockVisualStyle(this)) {
+                            Toast.makeText(
+                                this,
+                                getString(R.string.toast_rewarded_visual_unlocked),
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -908,8 +983,21 @@ class MainActivity : ComponentActivity() {
         ).show()
     }
 
-    /** 시각화 꾸미기 결과를 저장하고 홈 화면 요약을 바로 갱신합니다. */
+    /**
+     * 1.2.10: 시각화 꾸미기 결과를 저장하고 홈 화면 요약을 바로 갱신합니다.
+     *
+     * 기본 스타일은 무료지만, 기본을 벗어난 스타일(시간·색·투명도 변경)을 저장할 때는
+     * 보상형 광고를 한 번 끝까지 봐야 영구히 열립니다.
+     */
     private fun handleSaveVisualStyle(style: VisualStyle) {
+        if (style.clamped != VisualStyle() && !visualStyleUnlocked.value) {
+            pendingRewardUnlock.value = RewardUnlockTarget.Visual { saveVisualStyle(style) }
+            return
+        }
+        saveVisualStyle(style)
+    }
+
+    private fun saveVisualStyle(style: VisualStyle) {
         store.saveVisualStyle(style)
         visualStyle.value = store.visualStyle
         showVisualStyleDialog.value = false
@@ -1033,6 +1121,8 @@ class MainActivity : ComponentActivity() {
                         getString(R.string.toast_backup_exported, count),
                         Toast.LENGTH_SHORT
                     ).show()
+                    // 1.2.10: 설정 작업(백업 내보내기)이 끝난 뒤 전면 광고(5분 쿨타임)
+                    InterstitialAdManager.showIfReady(this@MainActivity)
                 } else {
                     Toast.makeText(
                         this@MainActivity,
@@ -1098,6 +1188,8 @@ class MainActivity : ComponentActivity() {
             message += "\n" + getString(R.string.toast_backup_import_skipped, parsed.skipped)
         }
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        // 1.2.10: 설정 작업(백업 불러오기)이 끝난 뒤 전면 광고(5분 쿨타임)
+        InterstitialAdManager.showIfReady(this)
     }
 
     private companion object {
