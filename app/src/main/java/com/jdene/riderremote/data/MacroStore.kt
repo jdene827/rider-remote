@@ -191,6 +191,10 @@ class MacroStore(context: Context) {
      * 저장된 값이 없으면(1.2.0 → 1.2.1 첫 실행) 1.2.0의 매크로 목록을 26칸 기준 타일로 옮겨
      * 슬롯·매핑을 만들고, 옮기기 전 값을 `board_v1_backup` 에 보관합니다.
      */
+    /** 1.2.10: 1.2.9 이하에서 쓰던 저장값이 이미 있는지(보상형 잠금 마이그레이션 판단용). */
+    fun hasStoredState(): Boolean =
+        prefs.contains(KEY_BOARD_LAYOUT_V2) || prefs.contains(KEY_BINDINGS) || prefs.contains(KEY_MACRO_GROUPS)
+
     fun boardLayout(): BoardLayout {
         val raw = prefs.getString(KEY_BOARD_LAYOUT_V2, null)
         val stored = BoardLayout.fromJson(raw)

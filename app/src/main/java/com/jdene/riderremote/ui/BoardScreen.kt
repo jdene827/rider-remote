@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -84,6 +85,7 @@ import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RegisteredKey
+import com.jdene.riderremote.data.RewardStore
 import com.jdene.riderremote.data.SlotKeyChoice
 import com.jdene.riderremote.data.SlotShape
 import com.jdene.riderremote.data.TriggerButton
@@ -139,7 +141,14 @@ fun BoardScreen(
     // 1.2.3: 슬롯에 리모콘 키를 정하거나 해제합니다. (중복 키·실패면 false)
     onAssignSlotKey: (slotId: String, choice: SlotKeyChoice) -> Boolean,
     onDetachSlotKey: (slotId: String) -> Unit,
-    registeredKeys: List<RegisteredKey> = emptyList()
+    registeredKeys: List<RegisteredKey> = emptyList(),
+    // 1.2.10: 보상형 광고로 여는 잠금 해제 — 무료 버튼 상한(기본 5 + 광고로 늘린 수)과
+    //         광고로 열어 둔 누름 방식(두 번·세 번·길게).
+    allowedSlotCount: Int = RewardStore.FREE_SLOT_LIMIT,
+    unlockedPressTypes: Set<PressType> = emptySet(),
+    // 1.2.10: 잠긴 버튼/동작을 쓰려 할 때 광고 안내를 띄우고, 시청을 마치면 onGranted 를 부릅니다.
+    onRequestSlotUnlock: (() -> Unit) -> Unit = { it() },
+    onRequestPressUnlock: (PressType, () -> Unit) -> Unit = { _, onGranted -> onGranted() }
 ) {
     val decorating = draft != null
     val activeLayout = draft ?: layout
@@ -307,7 +316,12 @@ fun BoardScreen(
 
             if (decorating) {
                 Text(
-                    text = stringResource(R.string.board_decorate_hint),
+                    text = stringResource(R.string.board_decorate_hint) + " · " +
+                        stringResource(
+                            R.string.board_slot_count,
+                            activeLayout.slots.size,
+                            allowedSlotCount
+                        ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -423,17 +437,26 @@ fun BoardScreen(
                         selectedSlotId = null
                     },
                     onAddSlot = {
-                        val (x, y) = activeLayout.freePosition()
-                        val created = BoardSlot(
-                            slotId = UUID.randomUUID().toString(),
-                            x = x,
-                            y = y,
-                            w = BoardLayout.DEFAULT_TILE,
-                            h = BoardLayout.DEFAULT_TILE,
-                            shape = SlotShape.ROUNDED
-                        )
-                        onChangeDraft(activeLayout.withSlot(created))
-                        selectedSlotId = created.slotId
+                        // 1.2.10: 무료 버튼 상한(기본 5개 + 광고로 늘린 수)에 닿았으면
+                        //         먼저 보상형 광고 안내를 띄우고, 시청을 마치면 슬롯을 하나 더 놓습니다.
+                        val addSlotNow: () -> Unit = {
+                            val (x, y) = activeLayout.freePosition()
+                            val created = BoardSlot(
+                                slotId = UUID.randomUUID().toString(),
+                                x = x,
+                                y = y,
+                                w = BoardLayout.DEFAULT_TILE,
+                                h = BoardLayout.DEFAULT_TILE,
+                                shape = SlotShape.ROUNDED
+                            )
+                            onChangeDraft(activeLayout.withSlot(created))
+                            selectedSlotId = created.slotId
+                        }
+                        if (activeLayout.slots.size >= allowedSlotCount) {
+                            onRequestSlotUnlock(addSlotNow)
+                        } else {
+                            addSlotNow()
+                        }
                     },
                     onSort = {
                         onChangeDraft(activeLayout.autoArranged())
@@ -518,6 +541,11 @@ fun BoardScreen(
             // 1.2.5: 누름 방식마다 이 앱 전용인지(공통에서 물려받았는지)를 구분합니다.
             appOwnIds = ownIds,
             sharedBadgeEnabled = !isDefaultChip,
+            unlockedPressTypes = unlockedPressTypes,
+            onRequestPressUnlock = { press, onGranted ->
+                actionsSlotId = null
+                onRequestPressUnlock(press, onGranted)
+            },
             onChangeKey = {
                 actionsSlotId = null
                 keySlotId = actionsSlot.slotId
@@ -939,6 +967,10 @@ private fun ButtonActionsDialog(
     appOwnIds: Set<String>,
     /** 앱 칩을 골랐을 때만 공통 배지를 보여 줍니다(앱미지정 칩에서는 전부 자기 것입니다). */
     sharedBadgeEnabled: Boolean,
+    /** 1.2.10: 보상형 광고로 열어 둔 누름 방식(두 번·세 번·길게). 한 번 누르기는 항상 무료입니다. */
+    unlockedPressTypes: Set<PressType>,
+    /** 1.2.10: 잠긴 동작을 쓰려 할 때 광고 안내를 띄우고, 시청을 마치면 onGranted 를 부릅니다. */
+    onRequestPressUnlock: (PressType, () -> Unit) -> Unit,
     onChangeKey: () -> Unit,
     onAdd: (PressType) -> Unit,
     onEdit: (MacroBinding) -> Unit,
@@ -1028,18 +1060,41 @@ private fun ButtonActionsDialog(
                 PressType.entries.forEach { press ->
                     val macro = macros.firstOrNull { it.pressType == press }
                     val owned = macro != null && owns(macro)
+                    // 1.2.10: 한 번 누르기만 무료, 나머지 누름 방식은 보상형 광고로 엽니다.
+                    val pressLocked = isPressLocked(press, unlockedPressTypes)
                     PressActionRow(
                         press = press,
                         binding = macro,
                         owned = owned,
+                        locked = pressLocked,
                         commonBadge = if (macro != null && !owned) commonBadge else null,
                         canClear = owned,
-                        onAdd = { onAdd(press) },
-                        onEdit = { macro?.let { onEdit(it) } },
+                        onAdd = {
+                            if (pressLocked) {
+                                onRequestPressUnlock(press) { onAdd(press) }
+                            } else {
+                                onAdd(press)
+                            }
+                        },
+                        onEdit = {
+                            macro?.let { target ->
+                                if (pressLocked) {
+                                    onRequestPressUnlock(press) { onEdit(target) }
+                                } else {
+                                    onEdit(target)
+                                }
+                            }
+                        },
                         onTest = { macro?.let { onTest(it) } },
                         onClear = { macro?.let { onClearPress(it) } },
                         onMakeApp = if (macro != null && !owned && onMakeForApp != null) {
-                            { onMakeForApp(press) }
+                            {
+                                if (pressLocked) {
+                                    onRequestPressUnlock(press) { onMakeForApp(press) }
+                                } else {
+                                    onMakeForApp(press)
+                                }
+                            }
                         } else {
                             null
                         }
@@ -1068,11 +1123,17 @@ private fun ButtonActionsDialog(
     )
 }
 
+/** 1.2.10: 이 누름 방식이 보상형 광고 잠금 상태인지. 한 번 누르기(SINGLE)는 항상 무료입니다. */
+private fun isPressLocked(press: PressType, unlockedPressTypes: Set<PressType>): Boolean =
+    press != PressType.SINGLE && press !in unlockedPressTypes
+
 @Composable
 private fun PressActionRow(
     press: PressType,
     binding: MacroBinding?,
     owned: Boolean,
+    /** 1.2.10: 보상형 광고로 열기 전인 잠긴 동작 */
+    locked: Boolean,
     /** 이 동작이 앱미지정(공통)에서 물려받은 것이면 그 배지 글자 */
     commonBadge: String?,
     canClear: Boolean,
@@ -1092,20 +1153,35 @@ private fun PressActionRow(
             shape = RoundedCornerShape(8.dp),
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
         ) {
-            Text(
-                text = pressLabel(press),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-            )
+            ) {
+                if (locked) {
+                    Icon(
+                        Icons.Filled.Lock,
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = pressLabel(press),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
             if (binding == null) {
                 Text(
-                    text = stringResource(R.string.board_press_not_set),
+                    text = stringResource(
+                        if (locked) R.string.board_press_locked_summary else R.string.board_press_not_set
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1143,7 +1219,11 @@ private fun PressActionRow(
         }
         if (binding == null) {
             TextButton(onClick = onAdd) {
-                Text(stringResource(R.string.board_press_add))
+                Text(
+                    stringResource(
+                        if (locked) R.string.board_press_unlock_button else R.string.board_press_add
+                    )
+                )
             }
         } else {
             IconButton(onClick = onTest, modifier = Modifier.size(36.dp)) {
