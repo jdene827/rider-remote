@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 1.2.0: macro editor — registered remote keys -->
-    <string name="editor_key_register">+ Register key</string>
-    <string name="editor_key_hint">Register a key once and reuse it for every macro.</string>
 </resources>

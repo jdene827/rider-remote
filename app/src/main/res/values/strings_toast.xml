@@ -2,7 +2,6 @@
 <resources>
     <string name="toast_overlay_permission">Please enable &quot;Display over other apps&quot; permission first</string>
     <string name="toast_aim_guide">Switch to the target app, drag the aim markers, and tap Save</string>
-    <string name="toast_macro_added">Macro added (%1$s / %2$s)</string>
     <string name="toast_macro_saved">Macro saved</string>
     <string name="toast_remote_all">Set to all remotes</string>
     <string name="toast_remote_named">Set to \'%1$s\' remote</string>

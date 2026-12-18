@@ -2,7 +2,6 @@
 <resources>
     <string name="toast_overlay_permission">화면 위 오버레이 권한을 먼저 켜 주세요</string>
     <string name="toast_aim_guide">대상 앱 화면으로 넘어가 조준점을 끌어다 놓고 \'저장\'을 누르세요</string>
-    <string name="toast_macro_added">매크로가 추가되었습니다 (%1$s/%2$s)</string>
     <string name="toast_macro_saved">매크로를 저장했습니다</string>
     <string name="toast_remote_all">모든 리모콘으로 설정했습니다</string>
     <string name="toast_remote_named">\'%1$s\' 리모콘으로 설정했습니다</string>

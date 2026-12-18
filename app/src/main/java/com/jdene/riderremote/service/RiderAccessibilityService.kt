@@ -29,34 +29,25 @@ class RiderAccessibilityService : AccessibilityService() {
     private lateinit var store: MacroStore
     private val handler = Handler(Looper.getMainLooper())
 
-    private var pressedButton: TriggerButton? = null
-    private var tapCount = 0
-    private var longPressFired = false
+    /**
+     * 1.2.8: 키마다 누름 상태를 따로 가집니다.
+     *
+     * 예전에는 `isDown: Boolean` 하나만 있어 첫 키가 올라가기 전에 다른 키를 누르면 그 DOWN이
+     * 무시됐습니다. 이제 눌린 키 집합(`downKeys`)과 키별 상태(`keyStates`)로 동시 입력을 받으면서
+     * 키 하나의 한 번·두 번·세 번·길게 누르기 판정은 예전과 똑같이 유지합니다.
+     */
+    private class KeyPressState(val keyCode: Int) {
+        var tapCount = 0
+        var longPressFired = false
+        var longPressRunnable: Runnable? = null
+        var resolveRunnable: Runnable? = null
+    }
 
-    private var isDown = false
+    private val downKeys = mutableSetOf<Int>()
+    private val keyStates = mutableMapOf<Int, KeyPressState>()
 
     /** 1.1.5: 마지막으로 본 화면(TYPE_WINDOW_STATE_CHANGED)의 앱 패키지. rootInActiveWindow 가 비는 순간을 메웁니다. */
     private var lastForegroundPackage: String? = null
-
-    private val longPressTask = Runnable {
-        pressedButton?.let { button ->
-            longPressFired = true
-            fire(button.keyCode, PressType.LONG)
-        }
-    }
-
-    private val resolveTask = Runnable {
-        val button = pressedButton
-        if (button != null && !longPressFired) {
-            val type = when {
-                tapCount >= 3 -> PressType.TRIPLE
-                tapCount == 2 -> PressType.DOUBLE
-                else -> PressType.SINGLE
-            }
-            if (!fire(button.keyCode, type)) reportMissing(button, type)
-        }
-        resetPress()
-    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -129,58 +120,106 @@ class RiderAccessibilityService : AccessibilityService() {
             publishReport(event, passed = true, verdict = passedVerdict)
         }
 
-        val button = TriggerButton.of(event.keyCode)
+        val keyCode = event.keyCode
+        val button = TriggerButton.of(keyCode)
 
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
-                if (isDown) return true
+                // 1.2.8: 같은 키의 반복 DOWN(repeatCount > 0)이나 이미 눌려 있는 키의 중복 DOWN만 무시합니다.
+                if (event.repeatCount > 0 || keyCode in downKeys) return true
 
-                isDown = true
-                handler.removeCallbacks(resolveTask)
+                downKeys.add(keyCode)
+                val state = keyStates.getOrPut(keyCode) { KeyPressState(keyCode) }
+                // 두 번·세 번 누르기를 기다리는 중이었다면 이번 DOWN으로 이어 갑니다.
+                cancelResolve(state)
 
-                if (pressedButton?.keyCode != button.keyCode) {
-                    handler.removeCallbacks(longPressTask)
-                    pressedButton = button
-                    tapCount = 0
-                    longPressFired = false
-                } else if (longPressFired) {
-                    tapCount = 0
-                    longPressFired = false
+                if (state.longPressFired) {
+                    state.tapCount = 0
+                    state.longPressFired = false
                 }
-
-                tapCount += 1
-                handler.removeCallbacks(longPressTask)
-                handler.postDelayed(longPressTask, LONG_PRESS_MS)
+                state.tapCount += 1
+                scheduleLongPress(state)
                 return true
             }
 
             KeyEvent.ACTION_UP -> {
-                if (!isDown) return pressedButton?.keyCode == button.keyCode
-
-                isDown = false
-                handler.removeCallbacks(longPressTask)
-                if (pressedButton?.keyCode != button.keyCode) {
-                    return false
+                if (!downKeys.remove(keyCode)) {
+                    return keyStates.containsKey(keyCode)
                 }
-                if (longPressFired) {
-                    resetPress()
+                val state = keyStates[keyCode] ?: return false
+                cancelLongPress(state)
+                if (state.longPressFired) {
+                    clearState(keyCode)
                     return true
                 }
 
-                if (tapCount >= 2 && !store.hasTripleBinding(button.keyCode, foregroundPackage())) {
-                    if (!fire(button.keyCode, PressType.DOUBLE)) {
+                if (state.tapCount >= 2 && !store.hasTripleBinding(keyCode, foregroundPackage())) {
+                    if (!fire(keyCode, PressType.DOUBLE)) {
                         reportMissing(button, PressType.DOUBLE)
                     }
-                    resetPress()
+                    clearState(keyCode)
                     return true
                 }
 
-                handler.removeCallbacks(resolveTask)
-                handler.postDelayed(resolveTask, DOUBLE_TAP_WAIT_MS)
+                scheduleResolve(state)
                 return true
             }
         }
         return false
+    }
+
+    /** 1.2.8: 이 키의 길게 누르기 타이머를 다시 겁니다. 다른 키의 타이머는 건드리지 않습니다. */
+    private fun scheduleLongPress(state: KeyPressState) {
+        cancelLongPress(state)
+        val runnable = Runnable {
+            val current = keyStates[state.keyCode]
+            if (current !== state) return@Runnable
+            current.longPressRunnable = null
+            if (current.keyCode !in downKeys) return@Runnable
+            current.longPressFired = true
+            fire(current.keyCode, PressType.LONG)
+        }
+        state.longPressRunnable = runnable
+        handler.postDelayed(runnable, LONG_PRESS_MS)
+    }
+
+    /** 1.2.8: 이 키의 두 번·세 번 누르기 판정을 잠시 기다립니다. */
+    private fun scheduleResolve(state: KeyPressState) {
+        cancelResolve(state)
+        val runnable = Runnable {
+            val current = keyStates[state.keyCode]
+            if (current !== state) return@Runnable
+            current.resolveRunnable = null
+            if (!current.longPressFired) {
+                val type = when {
+                    current.tapCount >= 3 -> PressType.TRIPLE
+                    current.tapCount == 2 -> PressType.DOUBLE
+                    else -> PressType.SINGLE
+                }
+                val button = TriggerButton.of(current.keyCode)
+                if (!fire(current.keyCode, type)) reportMissing(button, type)
+            }
+            clearState(current.keyCode)
+        }
+        state.resolveRunnable = runnable
+        handler.postDelayed(runnable, DOUBLE_TAP_WAIT_MS)
+    }
+
+    private fun cancelLongPress(state: KeyPressState) {
+        state.longPressRunnable?.let { handler.removeCallbacks(it) }
+        state.longPressRunnable = null
+    }
+
+    private fun cancelResolve(state: KeyPressState) {
+        state.resolveRunnable?.let { handler.removeCallbacks(it) }
+        state.resolveRunnable = null
+    }
+
+    private fun clearState(keyCode: Int) {
+        val state = keyStates.remove(keyCode) ?: return
+        cancelLongPress(state)
+        cancelResolve(state)
+        downKeys.remove(keyCode)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -202,12 +241,19 @@ class RiderAccessibilityService : AccessibilityService() {
             instance = null
         }
         handler.removeCallbacksAndMessages(null)
+        keyStates.values.forEach { state ->
+            cancelLongPress(state)
+            cancelResolve(state)
+        }
+        keyStates.clear()
+        downKeys.clear()
         ExecutionVisual.dismissAll()
         super.onDestroy()
     }
 
     fun executeBinding(binding: MacroBinding): Boolean {
-        return GestureRunner.run(this, binding)
+        // 1.2.8: 제스처가 시스템에 받아들여졌으면(완료 또는 대기 중) true.
+        return GestureRunner.run(this, binding).accepted
     }
 
     private fun isOwnAppForeground(): Boolean = OwnAppState.isForeground
@@ -248,14 +294,58 @@ class RiderAccessibilityService : AccessibilityService() {
         if (!this::store.isInitialized) return false
         if (isOwnAppForeground()) return false
         val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return false
-        GestureRunner.run(this, binding)
         val pLabel = getString(pressLabelRes(pressType))
-        val note = GestureRunner.lastAutoTextNote
-        var execVerdict = getString(R.string.diag_verdict_executed_format, pLabel, actionText(binding))
-        if (!note.isNullOrBlank()) execVerdict = "$execVerdict · $note"
+        val action = actionText(binding)
+        // 1.2.8: 진단 카드에는 이번 키 입력 기록이 그대로 떠 있을 때만 결과를 덮어씁니다.
+        val reportAtMillis = KeyDiagnostics.last.value?.atMillis
+        val result = GestureRunner.run(this, binding) { asyncResult ->
+            val verdict = executionVerdict(pLabel, action, asyncResult)
+            if (reportAtMillis != null) {
+                KeyDiagnostics.updateVerdictIf(reportAtMillis, verdict)
+            } else {
+                KeyDiagnostics.updateVerdict(verdict)
+            }
+        }
+        KeyDiagnostics.updateVerdict(executionVerdict(pLabel, action, result))
         GestureRunner.lastAutoTextNote = null
-        KeyDiagnostics.updateVerdict(execVerdict)
         return true
+    }
+
+    /** 1.2.8: 실제 실행 결과(완료·대기·실패·취소)와 사유를 진단 카드 문구로 만듭니다. */
+    private fun executionVerdict(
+        pressLabel: String,
+        action: String,
+        result: GestureRunner.ExecutionResult
+    ): String {
+        val base = when (result.status) {
+            GestureRunner.Status.EXECUTED ->
+                getString(R.string.diag_verdict_executed_format, pressLabel, action)
+            GestureRunner.Status.PENDING ->
+                getString(R.string.diag_verdict_pending_format, pressLabel, action)
+            GestureRunner.Status.FAILED ->
+                getString(
+                    R.string.diag_verdict_failed_format,
+                    pressLabel,
+                    action,
+                    result.reason ?: result.note ?: getString(R.string.diag_reason_unknown)
+                )
+            GestureRunner.Status.CANCELLED ->
+                getString(
+                    R.string.diag_verdict_cancelled_format,
+                    pressLabel,
+                    action,
+                    result.reason ?: getString(R.string.diag_reason_gesture_cancelled)
+                )
+        }
+        val note = result.note
+        return if (!note.isNullOrBlank() &&
+            result.status != GestureRunner.Status.FAILED &&
+            result.status != GestureRunner.Status.CANCELLED
+        ) {
+            "$base · $note"
+        } else {
+            base
+        }
     }
 
     private fun reportMissing(button: TriggerButton, pressType: PressType) {
@@ -285,15 +375,6 @@ class RiderAccessibilityService : AccessibilityService() {
             ActionType.LAUNCH_APP -> getString(R.string.diag_action_launch_format, binding.launchDisplayName)
             ActionType.TAP, ActionType.SWIPE, ActionType.BACK -> presetText ?: getString(actionLabelRes(binding.actionType))
         }
-    }
-
-    private fun resetPress() {
-        pressedButton = null
-        tapCount = 0
-        longPressFired = false
-        isDown = false
-        handler.removeCallbacks(longPressTask)
-        handler.removeCallbacks(resolveTask)
     }
 
     companion object {

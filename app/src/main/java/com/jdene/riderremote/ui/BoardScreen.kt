@@ -66,6 +66,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -164,6 +166,12 @@ fun BoardScreen(
     val commonColor = groupChipColor(
         orderedGroups.firstOrNull { it.id == MacroGroup.DEFAULT_ID } ?: MacroGroup.default()
     )
+    /** 1.2.8: 앱 칩 전용 매크로의 점 색 — targetPackage 가 비어 있어도 그 앱 칩의 색을 씁니다. */
+    val activeGroupColor = if (effectiveGroupId != MacroGroup.DEFAULT_ID && activeGroup != null) {
+        groupChipColor(activeGroup)
+    } else {
+        null
+    }
 
     val bindingsById = remember(bindings) { bindings.associateBy { it.id } }
     val context = LocalContext.current
@@ -363,6 +371,7 @@ fun BoardScreen(
                                     borrowedIds = borrowedIds,
                                     isDefaultChip = effectiveGroupId == MacroGroup.DEFAULT_ID,
                                     commonColor = commonColor,
+                                    appGroupColor = activeGroupColor,
                                     cellDp = cellDp,
                                     cellPx = cellPx,
                                     decorating = decorating,
@@ -1200,6 +1209,29 @@ private fun innerPaddingFor(shape: SlotShape): PaddingValues = when (shape) {
 }
 
 /**
+ * 1.2.8: 매크로가 앱 전용인지 공통인지 보여 주는 점.
+ *
+ * 전용은 앱 칩 색으로 꽉 채우고, 공통은 같은 색의 테두리(속 빈 원)로 그려 색만으로 구분하지 못하는
+ * 사용자도 채움/테두리 모양 차이로 구분할 수 있게 했습니다.
+ */
+@Composable
+private fun MacroScopeDot(common: Boolean, color: Color, size: Dp) {
+    if (common) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .border(if (size >= 6.dp) 1.3.dp else 1.dp, color, CircleShape)
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .background(color, CircleShape)
+        )
+    }
+}
+
+/**
  * 슬롯 하나.
  *
  * 꾸미기 모드에서만 본체 드래그(이동)와 네 모서리 핸들(크기 조절)이 살아 있습니다.
@@ -1215,6 +1247,8 @@ private fun BoardSlotView(
     isDefaultChip: Boolean,
     /** 1.2.7: 상단 `앱미지정` 칩 점과 같은 공통 색. */
     commonColor: Color,
+    /** 1.2.8: 지금 고른 앱 칩의 색 — 앱 전용 매크로인데 `targetPackage` 가 비어 있어도 구분할 수 있게 씁니다. */
+    appGroupColor: Color?,
     cellDp: Dp,
     cellPx: Float,
     decorating: Boolean,
@@ -1233,12 +1267,36 @@ private fun BoardSlotView(
     val hasKey = slot.keyCode != null
     val keyText = slot.keyCode?.let { code -> slotKeyText(code, slot.keyLabel) }.orEmpty()
     val allDisabled = macros.isNotEmpty() && macros.all { !it.enabled }
-    // 1.2.7: 매크로 하나하나의 점 색 — 공통(앱미지정)이면 공통 색, 이 앱 전용이면 이 앱 색.
+    // 1.2.8: 공통(앱미지정에서 물려받은) 동작인지 — 앱 칩에서 만든 매크로도 targetPackage 가 비어 있을 수 있어
+    //         매크로의 targetPackage 가 아니라 지금 보고 있는 칩과 슬롯 소유 여부로 판단합니다.
+    fun isCommonMacro(macro: MacroBinding): Boolean =
+        isDefaultChip || macro.id in borrowedIds
+    // 1.2.7: 매크로 하나하나의 점 색 — 공통(앱미지정)이면 공통 색, 이 앱 전용이면 이 앱 칩 색.
     fun macroDotColor(macro: MacroBinding): Color = when {
-        isDefaultChip || macro.id in borrowedIds -> commonColor
+        isCommonMacro(macro) -> commonColor
+        appGroupColor != null -> appGroupColor
         appColor != null -> appColor
         else -> RiderPalette.accentFor(macro.targetPackage)
     }
+    // 1.2.8: 스크린리더용 슬롯 설명(예: `1번 · 한 번 수락(공통)`).
+    val commonScope = stringResource(R.string.board_semantics_scope_common)
+    val appScope = stringResource(R.string.board_semantics_scope_app)
+    val slotDescription = if (!hasKey) {
+        stringResource(R.string.board_slot_key_empty)
+    } else if (macros.isEmpty()) {
+        "$keyText · ${stringResource(R.string.board_slot_no_action)}"
+    } else {
+        val parts = mutableListOf<String>()
+        for (macro in macros) {
+            val scope = if (isCommonMacro(macro)) commonScope else appScope
+            val pressText = pressLabel(macro.pressType)
+            val actionText = macroActionSummary(macro)
+            parts.add("$pressText $actionText($scope)")
+        }
+        "$keyText · " + parts.joinToString(", ")
+    }
+    // 1.2.7: 매크로 줄 높이를 sp 와 같은 기준(폰트 배율 반영)으로 잡아 점을 첫 줄 가운데에 맞춥니다.
+    val macroLineHeight = with(LocalDensity.current) { 13.sp.toDp() }
     val handleSize = 24.dp
     // 끌기를 시작한 뒤 보드가 바뀌어도 항상 최신 콜백·좌표를 쓰게 합니다.
     val currentCommit by rememberUpdatedState(onCommitRect)
@@ -1294,6 +1352,7 @@ private fun BoardSlotView(
             .offset { IntOffset((rect.x * cellPx).roundToInt(), (rect.y * cellPx).roundToInt()) }
             .size(width = cellDp * rect.w, height = cellDp * rect.h)
             .zIndex(if (selected || live != null) 3f else 1f)
+            .semantics { contentDescription = slotDescription }
             .then(dragModifier)
     ) {
         Surface(
@@ -1384,15 +1443,33 @@ private fun BoardSlotView(
                                 lineHeight = 13.sp
                             )
                         } else if (compact) {
-                            // 자리가 좁으면 어떤 누름 방식이 들어 있는지만 보여 줍니다.
-                            Text(
-                                text = pressNames.joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                lineHeight = 13.sp
-                            )
+                            // 1.2.8: 좁은 슬롯에서도 전용/공통 구분 점이 완전히 사라지지 않게 작은 점 줄을 유지합니다.
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                if (macros.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        macros.forEach { macro ->
+                                            MacroScopeDot(
+                                                common = isCommonMacro(macro),
+                                                color = macroDotColor(macro),
+                                                size = 4.dp
+                                            )
+                                        }
+                                    }
+                                }
+                                // 자리가 좁으면 어떤 누름 방식이 들어 있는지만 보여 줍니다.
+                                Text(
+                                    text = pressNames.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    lineHeight = 13.sp
+                                )
+                            }
                         } else {
                             // 1.2.7: 매크로(한 번·두 번·세 번·길게)를 한 줄씩, 앞에 전용/공통 색 점과 함께 보여 줍니다.
                             Column(
@@ -1404,13 +1481,20 @@ private fun BoardSlotView(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.Top
                                     ) {
+                                        // 1.2.8: 첫 줄 텍스트 높이(13.sp) 상자 가운데에 점을 놓아 폰트 배율이 바뀌어도 어긋나지 않게 합니다.
                                         Box(
                                             modifier = Modifier
-                                                .padding(top = 3.5.dp)
-                                                .size(6.dp)
-                                                .background(macroDotColor(macro), CircleShape)
-                                        )
-                                        Spacer(Modifier.width(4.dp))
+                                                .height(macroLineHeight)
+                                                .width(10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            MacroScopeDot(
+                                                common = isCommonMacro(macro),
+                                                color = macroDotColor(macro),
+                                                size = 6.dp
+                                            )
+                                        }
+                                        Spacer(Modifier.width(3.dp))
                                         // 1.2.4: `한 번 · 직접설정`, `두 번 · 수락`, `길게 · 앱실행(배달의민족)`
                                         // 1.2.7: 공통 여부는 앞의 점 색으로 구분하므로 `· 공통` 글자는 뺍니다.
                                         Text(

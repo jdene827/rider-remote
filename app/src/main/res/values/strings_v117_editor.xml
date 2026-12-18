@@ -1,5 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="macro_group_apps_info">Apps in this group: %1$s\nGroup apps are only used for group auto ON/OFF and are separate from the macro target app.</string>
-    <string name="macro_group_apps_apply">Use group apps as target</string>
 </resources>

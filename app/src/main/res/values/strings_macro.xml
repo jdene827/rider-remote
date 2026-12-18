@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="macro_preset_desc_confirm">Find and click the confirm button on screen</string>
-    <string name="macro_preset_desc_cancel">Find and click the cancel button on screen</string>
-    <string name="macro_preset_desc_select">Find and click the select button on screen</string>
     <string name="macro_preset_desc_swipe_up" formatted="false">Swipe up along the center vertical line (84% ↔ 38%)</string>
     <string name="macro_preset_desc_swipe_down" formatted="false">Swipe down along the center vertical line (38% ↔ 84%)</string>
     <string name="macro_preset_desc_swipe_right" formatted="false">Slide right horizontally at 88% screen height</string>
     <string name="macro_preset_desc_back">Perform system Back action without coordinates</string>
     <string name="macro_preset_desc_launch">Open the selected application</string>
-    <string name="macro_device_unknown">Unknown device</string>
-    <string name="macro_device_external">External remote</string>
-    <string name="macro_device_virtual">Virtual / media key</string>
     <string name="macro_keyword_confirm">Confirm</string>
     <string name="macro_keyword_cancel">Cancel</string>
     <string name="macro_keyword_select">Select</string>
@@ -20,7 +14,6 @@
     <string name="macro_aim_saved_hint">The aim overlay opens at the saved coordinates (%1$d, %2$d).</string>
     <string name="macro_aim_saved_hint_swipe">The aim overlay opens at the saved coordinates (%1$d, %2$d) → (%3$d, %4$d).</string>
     <string name="group_name_default">Any app</string>
-    <string name="macro_section_group">Group</string>
     <string name="group_manage_title">Macro groups</string>
     <string name="group_manage_desc">Turn a group off to skip its macros without deleting them.</string>
     <string name="group_add_hint">New group name</string>

@@ -31,6 +31,16 @@ object KeyDiagnostics {
         _last.value = current.copy(verdict = verdict, passed = true)
     }
 
+    /**
+     * 1.2.8: 제스처 완료/취소 콜백이 늦게 도착해도 그 사이 새 키 입력 기록이 떴다면
+     * 예전 기록을 덮어쓰지 않도록, 지정한 기록(`atMillis`)이 아직 최신일 때만 갱신합니다.
+     */
+    fun updateVerdictIf(atMillis: Long, verdict: String) {
+        val current = _last.value ?: return
+        if (current.atMillis != atMillis) return
+        _last.value = current.copy(verdict = verdict, passed = true)
+    }
+
     fun clear() {
         _last.value = null
     }
