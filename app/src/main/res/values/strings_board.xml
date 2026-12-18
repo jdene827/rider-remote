@@ -2,18 +2,8 @@
 <resources>
     <string name="board_title">Remote Board</string>
     <string name="board_key_register">Key Register</string>
-    <string name="board_group_all">All</string>
-    <string name="board_add_tile">Add Macro</string>
-    <string name="board_empty_title">Board is empty. Press + to add a macro tile.</string>
     <string name="board_hint">Tap a slot to edit that button&#8217;s single, double, triple and long press actions. An empty slot asks for its remote key first.</string>
-    <string name="board_menu_edit">Edit</string>
-    <string name="board_menu_duplicate">Duplicate</string>
-    <string name="board_menu_test">Test</string>
-    <string name="board_menu_delete">Delete</string>
     <string name="board_off_badge">OFF</string>
-    <string name="board_move_earlier">Move Earlier</string>
-    <string name="board_move_later">Move Later</string>
-    <string name="board_group_off_warning">This group is turned OFF. Macros in this group will not run.</string>
 
     <!-- 1.2.1: single board + per-app slot mapping -->
     <string name="board_chip_add_app">Add app</string>
@@ -28,17 +18,12 @@
     <string name="board_shape_pill">Pill</string>
     <string name="board_slot_remove">Remove slot</string>
     <string name="board_slot_add">Add slot</string>
-    <string name="board_slot_empty">Empty slot · tap to assign</string>
-    <string name="board_slot_empty_short">Empty slot</string>
     <string name="board_empty_board">Board is empty. Open Customize and press Add slot.</string>
     <string name="board_permission_title">Accessibility and overlay permissions are off</string>
     <string name="board_permission_accessibility">Accessibility service — needed to run macros</string>
     <string name="board_permission_overlay">Display over other apps — needed for tap preview</string>
     <string name="board_permission_open">Open</string>
     <string name="board_overlap_blocked">Cannot place it here: it overlaps another slot.</string>
-    <string name="board_slot_menu_title">Slot</string>
-    <string name="board_menu_clear_slot">Clear this slot</string>
-    <string name="board_menu_assign_app">Make a macro for this app</string>
 
     <!-- 1.2.2: one physical button = one slot (single/double/triple/long) -->
     <string name="board_sort">Re-arrange</string>
@@ -52,10 +37,8 @@
     <string name="board_delete_button_all">Delete all actions</string>
     <string name="board_delete_all_title">Delete every action on this button?</string>
     <string name="board_delete_all_body">%1$d actions will be deleted and cannot be undone.</string>
-    <string name="board_app_own_note">This app is using the shared button actions.</string>
     <string name="board_app_badge">This app · %1$s</string>
     <string name="board_make_for_app">Make actions for this app</string>
-    <string name="board_slot_summary_more">+%1$d</string>
 
     <!-- 1.2.3: one slot = one fixed remote key · 12-column snap grid -->
     <string name="board_slot_key_empty">Empty slot · tap to pick a key</string>
@@ -79,8 +62,6 @@
     <string name="toast_board_key_detached_only">Key unlinked from this slot.</string>
     <string name="toast_board_slot_removed">%1$d slots removed · %2$d actions cleared</string>
     <string name="toast_board_slot_removed_only">%1$d slots removed.</string>
-    <string name="macro_slot_locked_value">Key · %1$s  ·  Press · %2$s</string>
-    <string name="macro_slot_locked_hint">The slot fixes the key and press. Pick another key in the button actions screen to change them.</string>
 
     <!-- Key Register Dialog -->
     <string name="key_register_title">Registered Remote Keys</string>
@@ -95,4 +76,8 @@
     <string name="key_register_badge_virtual">Virtual</string>
     <string name="key_register_rename_title">Rename Key Label</string>
     <string name="key_register_rename_hint">Enter custom label</string>
+
+    <!-- 1.2.8: 보드 슬롯 스크린리더 설명 -->
+    <string name="board_semantics_scope_common">shared</string>
+    <string name="board_semantics_scope_app">app-only</string>
 </resources>

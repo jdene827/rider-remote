@@ -14,4 +14,16 @@
     <string name="diag_missing_other_types_format">Blocked — No %1$s macro · This button has macro(s) for %2$s</string>
     <string name="diag_missing_none_format">Blocked — No %1$s macro · Select \'%2$s\' in macro editor</string>
     <string name="diag_action_launch_format">Launch App · %1$s</string>
+
+    <!-- 1.2.8: 실제 실행 결과와 실패·취소 사유 -->
+    <string name="diag_verdict_pending_format">Running — %1$s · %2$s</string>
+    <string name="diag_verdict_failed_format">Not executed — %1$s · %2$s (%3$s)</string>
+    <string name="diag_verdict_cancelled_format">Cancelled — %1$s · %2$s (%3$s)</string>
+    <string name="diag_reason_own_app">Not run while Remote Switch is open</string>
+    <string name="diag_reason_coord_outside">Saved coordinates are off-screen</string>
+    <string name="diag_reason_gesture_rejected">The system rejected the gesture request</string>
+    <string name="diag_reason_gesture_cancelled">The system cancelled the gesture</string>
+    <string name="diag_reason_launch_failed">Could not open the app</string>
+    <string name="diag_reason_back_failed">Could not perform the back action</string>
+    <string name="diag_reason_unknown">Unknown reason</string>
 </resources>

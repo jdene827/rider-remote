@@ -11,6 +11,7 @@ import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.SwipeDirection
+import com.jdene.riderremote.data.isUsableOnScreen
 import com.jdene.riderremote.ui.actionLabelRes
 import com.jdene.riderremote.ui.presetLabelRes
 import com.jdene.riderremote.ui.swipeDirectionLabelRes
@@ -27,18 +28,66 @@ import com.jdene.riderremote.ui.swipeDirectionLabelRes
  * (시각화에 보이는 선과 실제로 미는 경로가 어긋나지 않게)
  * 또 프리셋(위로 밀기·아래로 밀기) 스와이프가 대각선으로 저장돼 있으면
  * [DeliveryPreset.resolveSwipePoints]가 화면 수직 중앙선 좌표로 바로잡아 실행합니다.
+ *
+ * 1.2.8: 실행 결과를 [ExecutionResult]로 돌려줍니다. 제스처 실패·취소·조기 반환을
+ * 호출자(`RiderAccessibilityService.fire`)가 구분해 진단 카드에 실제 사유를 남길 수 있습니다.
+ * 또한 `TAP`·`SWIPE`도 실행 전에 저장 좌표가 화면 안인지 [isUsableOnScreen]로 검사합니다.
  */
 object GestureRunner {
 
-    /** 마지막 `화면 버튼 자동` 실행 결과. 리모콘 키 진단 카드 문구 뒤에 덧붙입니다. */
+    /** 1.2.8: 한 번의 매크로 실행 결과 상태. */
+    enum class Status {
+        /** 실행을 마쳤습니다. */
+        EXECUTED,
+
+        /** 제스처를 시스템에 넘겼고 완료/취소 콜백을 기다리는 중입니다. */
+        PENDING,
+
+        /** 실행하지 못했거나 시스템이 거부했습니다. */
+        FAILED,
+
+        /** 시스템이 제스처를 취소했습니다(완료 콜백 대신 취소 콜백). */
+        CANCELLED
+    }
+
+    /**
+     * 1.2.8: [run]의 반환값.
+     *
+     * @param note 자동 글자 인식처럼 사람이 읽는 상세 메모(있으면 진단 문구 뒤에 붙입니다).
+     * @param reason 실패·취소 사유(진단 문구에 표시합니다).
+     */
+    data class ExecutionResult(
+        val status: Status,
+        val note: String? = null,
+        val reason: String? = null
+    ) {
+        /** 실행 요청이 받아들여졌는지(완료 또는 제스처 대기 중). */
+        val accepted: Boolean
+            get() = status == Status.EXECUTED || status == Status.PENDING
+    }
+
+    /**
+     * 마지막 `화면 버튼 자동` 실행 결과 메모.
+     * 테스트 실행 토스트와 기존 호출부 호환을 위해 계속 유지합니다.
+     */
     var lastAutoTextNote: String? = null
 
-    fun run(service: AccessibilityService, binding: MacroBinding): Boolean {
+    /**
+     * 매크로 하나를 실행합니다.
+     *
+     * @param onResult 제스처를 비동기로 넘긴 경우(PENDING)에만 나중에 완료(EXECUTED) 또는
+     *                 취소(CANCELLED) 결과를 알려 줍니다. 즉시 끝난 결과는 반환값으로 돌려줍니다.
+     */
+    fun run(
+        service: AccessibilityService,
+        binding: MacroBinding,
+        onResult: ((ExecutionResult) -> Unit)? = null
+    ): ExecutionResult {
         lastAutoTextNote = null
 
         // Remote Switch 앱 화면 위에서는 오클릭 및 광고 터치 방지를 위해 제스처를 실행하지 않습니다.
         if (OwnAppState.isForeground) {
-            return false
+            return result(Status.FAILED, reason = service.getString(R.string.diag_reason_own_app))
         }
 
         // 화면에 보여 줄 이름은 사용자가 고른 프리셋 이름(확인·위로 밀기 등)을 먼저 씁니다.
@@ -55,20 +104,30 @@ object GestureRunner {
                 service,
                 service.getString(R.string.toast_exec_launch, binding.launchDisplayName)
             )
-            return AppLauncher.launch(service, binding.launchPackage, binding.launchLabel)
+            val launched = AppLauncher.launch(service, binding.launchPackage, binding.launchLabel)
+            return if (launched) {
+                result(Status.EXECUTED)
+            } else {
+                result(Status.FAILED, reason = service.getString(R.string.diag_reason_launch_failed))
+            }
         }
 
         // '뒤로가기'는 좌표 대신 접근성 전역 동작을 부릅니다. 어느 앱에서든 시스템 뒤로가기와 같습니다.
         if (binding.actionType == ActionType.BACK) {
             ExecutionVisual.badge(service, service.getString(actionLabelRes(ActionType.BACK)))
-            return service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            val wentBack = service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            return if (wentBack) {
+                result(Status.EXECUTED)
+            } else {
+                result(Status.FAILED, reason = service.getString(R.string.diag_reason_back_failed))
+            }
         }
 
         if (binding.actionType == ActionType.AUTO_TEXT) {
             // 1.2.5: 글자를 찾은 뒤 그 자리에서 미는 동작이면, 누르지 않고 스와이프합니다.
             val swipeDirection = binding.autoTextSwipeDirection
             if (swipeDirection != null) {
-                return runAutoTextSwipe(service, binding, swipeDirection, visualLabel)
+                return runAutoTextSwipe(service, binding, swipeDirection, visualLabel, onResult)
             }
             val clicked = runCatching {
                 TextButtonClicker.click(service, binding.keywords) { x, y ->
@@ -77,40 +136,50 @@ object GestureRunner {
                 }
             }.getOrDefault(false)
             if (clicked) {
-                lastAutoTextNote = service.getString(R.string.diag_autotext_clicked)
-                return true
+                return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked))
             }
             if (!binding.fallbackToCoordinate) {
-                lastAutoTextNote = service.getString(R.string.diag_autotext_fallback_off)
-                return false
+                val note = service.getString(R.string.diag_autotext_fallback_off)
+                return result(Status.FAILED, note = note, reason = note)
             }
             val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
-            val fallbackX = binding.start.x
-            val fallbackY = binding.start.y
-            if (fallbackX <= 0f || fallbackY <= 0f || fallbackX > screenWidth || fallbackY > screenHeight) {
-                lastAutoTextNote = service.getString(R.string.diag_autotext_fallback_outside)
-                return false
+            val fallback = binding.start
+            if (!fallback.isUsableOnScreen(screenWidth, screenHeight)) {
+                val note = service.getString(R.string.diag_autotext_fallback_outside)
+                return result(Status.FAILED, note = note, reason = note)
             }
-            ExecutionVisual.tap(service, fallbackX, fallbackY, visualLabel)
-            lastAutoTextNote = service.getString(
+            ExecutionVisual.tap(service, fallback.x, fallback.y, visualLabel)
+            val note = service.getString(
                 R.string.diag_autotext_fallback,
-                fallbackX.toInt(),
-                fallbackY.toInt()
+                fallback.x.toInt(),
+                fallback.y.toInt()
             )
-            return tap(service, fallbackX, fallbackY)
+            return dispatch(service, tapGesture(fallback.x, fallback.y), note, onResult)
         }
 
         if (binding.actionType == ActionType.SWIPE) {
             val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
             val (from, to) = DeliveryPreset.resolveSwipePoints(binding, screenWidth, screenHeight)
+            // 1.2.8: 화면 밖 저장 좌표는 실행하지 않고 실패 사유를 남깁니다.
+            if (!from.isUsableOnScreen(screenWidth, screenHeight) ||
+                !to.isUsableOnScreen(screenWidth, screenHeight)
+            ) {
+                return result(Status.FAILED, reason = service.getString(R.string.diag_reason_coord_outside))
+            }
             val duration = binding.durationMs.toLong().coerceAtLeast(120L)
             // 시각화와 실제 제스처에 같은 좌표를 씁니다.
             ExecutionVisual.swipe(service, from.x, from.y, to.x, to.y, visualLabel)
-            return swipe(service, from, to, duration)
+            return dispatch(service, swipeGesture(from, to, duration), null, onResult)
         }
 
-        ExecutionVisual.tap(service, binding.start.x, binding.start.y, visualLabel)
-        return tap(service, binding.start.x, binding.start.y)
+        // TAP: 1.2.8부터 저장 좌표가 화면 안인지 검사한 뒤 실행합니다.
+        val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+        val start = binding.start
+        if (!start.isUsableOnScreen(screenWidth, screenHeight)) {
+            return result(Status.FAILED, reason = service.getString(R.string.diag_reason_coord_outside))
+        }
+        ExecutionVisual.tap(service, start.x, start.y, visualLabel)
+        return dispatch(service, tapGesture(start.x, start.y), null, onResult)
     }
 
     /**
@@ -123,8 +192,9 @@ object GestureRunner {
         service: AccessibilityService,
         binding: MacroBinding,
         direction: SwipeDirection,
-        visualLabel: String
-    ): Boolean {
+        visualLabel: String,
+        onResult: ((ExecutionResult) -> Unit)?
+    ): ExecutionResult {
         val directionLabel = service.getString(swipeDirectionLabelRes(direction))
         val swiped = runCatching {
             TextButtonClicker.swipe(service, binding.keywords, direction) { fromX, fromY, toX, toY ->
@@ -132,52 +202,104 @@ object GestureRunner {
             }
         }.getOrDefault(false)
         if (swiped) {
-            lastAutoTextNote = service.getString(R.string.diag_autotext_swiped, directionLabel)
-            return true
+            val note = service.getString(R.string.diag_autotext_swiped, directionLabel)
+            return result(Status.EXECUTED, note = note)
         }
         if (!binding.fallbackToCoordinate) {
-            lastAutoTextNote = service.getString(R.string.diag_autotext_swipe_fallback_off, directionLabel)
-            return false
+            val note = service.getString(R.string.diag_autotext_swipe_fallback_off, directionLabel)
+            return result(Status.FAILED, note = note, reason = note)
         }
 
         val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
-        val anchorX = binding.start.x
-        val anchorY = binding.start.y
-        if (anchorX <= 0f || anchorY <= 0f || anchorX > screenWidth || anchorY > screenHeight) {
-            lastAutoTextNote = service.getString(R.string.diag_autotext_fallback_outside)
-            return false
+        val anchor = binding.start
+        if (!anchor.isUsableOnScreen(screenWidth, screenHeight)) {
+            val note = service.getString(R.string.diag_autotext_fallback_outside)
+            return result(Status.FAILED, note = note, reason = note)
         }
-        val (from, to) = AutoTextSwipe.pathFrom(anchorX, anchorY, direction, screenWidth, screenHeight)
+        val (from, to) = AutoTextSwipe.pathFrom(anchor.x, anchor.y, direction, screenWidth, screenHeight)
+        if (!from.isUsableOnScreen(screenWidth, screenHeight) ||
+            !to.isUsableOnScreen(screenWidth, screenHeight)
+        ) {
+            val note = service.getString(R.string.diag_autotext_fallback_outside)
+            return result(Status.FAILED, note = note, reason = note)
+        }
         val duration = AutoTextSwipe.durationMs(direction)
         ExecutionVisual.swipe(service, from.x, from.y, to.x, to.y, visualLabel)
-        lastAutoTextNote = service.getString(
+        val note = service.getString(
             R.string.diag_autotext_swipe_fallback,
             directionLabel,
             from.x.toInt(),
             from.y.toInt()
         )
-        return swipe(service, from, to, duration)
+        return dispatch(service, swipeGesture(from, to, duration), note, onResult)
     }
 
-    private fun swipe(
-        service: AccessibilityService,
-        from: ScreenPoint,
-        to: ScreenPoint,
-        durationMs: Long
-    ): Boolean {
+    private fun tapGesture(x: Float, y: Float): GestureDescription {
+        val path = Path().apply { moveTo(x, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
+        return GestureDescription.Builder().addStroke(stroke).build()
+    }
+
+    private fun swipeGesture(from: ScreenPoint, to: ScreenPoint, durationMs: Long): GestureDescription {
         val path = Path().apply {
             moveTo(from.x, from.y)
             lineTo(to.x, to.y)
         }
         val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
-        val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return service.dispatchGesture(gesture, null, null)
+        return GestureDescription.Builder().addStroke(stroke).build()
     }
 
-    private fun tap(service: AccessibilityService, x: Float, y: Float): Boolean {
-        val path = Path().apply { moveTo(x, y) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 60L)
-        val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return service.dispatchGesture(gesture, null, null)
+    /**
+     * 1.2.8: 제스처를 시스템에 넘기고 결과를 [ExecutionResult]로 돌려줍니다.
+     *
+     * `dispatchGesture`가 false를 돌려주면 즉시 실패입니다. true면 PENDING을 돌려주고,
+     * 시스템이 완료/취소 콜백을 보내면 [onResult]로 실제 결과를 알려 줍니다.
+     */
+    private fun dispatch(
+        service: AccessibilityService,
+        gesture: GestureDescription,
+        note: String?,
+        onResult: ((ExecutionResult) -> Unit)?
+    ): ExecutionResult {
+        val callback = if (onResult != null) {
+            object : AccessibilityService.GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    onResult(result(Status.EXECUTED, note = note))
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    onResult(
+                        result(
+                            Status.CANCELLED,
+                            note = note,
+                            reason = service.getString(R.string.diag_reason_gesture_cancelled)
+                        )
+                    )
+                }
+            }
+        } else {
+            null
+        }
+        val accepted = runCatching {
+            service.dispatchGesture(gesture, callback, null)
+        }.getOrDefault(false)
+        return if (accepted) {
+            result(Status.PENDING, note = note)
+        } else {
+            result(
+                Status.FAILED,
+                note = note,
+                reason = service.getString(R.string.diag_reason_gesture_rejected)
+            )
+        }
+    }
+
+    private fun result(
+        status: Status,
+        note: String? = null,
+        reason: String? = null
+    ): ExecutionResult {
+        if (!note.isNullOrBlank()) lastAutoTextNote = note
+        return ExecutionResult(status = status, note = note, reason = reason)
     }
 }

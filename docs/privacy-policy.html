@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개인정보처리방침 · 블루투스 리모콘 스위치 (Remote Switch)</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0 auto; max-width: 46rem; padding: 2rem 1.25rem 4rem;
+         font: 16px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo",
+               "Malgun Gothic", Roboto, sans-serif; }
+  h1 { font-size: 1.5rem; margin-bottom: .25rem; }
+  h2 { font-size: 1.125rem; margin-top: 2.25rem; padding-bottom: .35rem;
+       border-bottom: 1px solid currentColor; border-color: rgba(128,128,128,.35); }
+  .meta { color: #767676; font-size: .875rem; margin-top: 0; }
+  ol { padding-left: 1.25rem; }
+  li { margin: .5rem 0; }
+  a { color: #0969da; }
+  hr { margin: 3rem 0; border: 0; border-top: 1px solid rgba(128,128,128,.35); }
+</style>
+</head>
+<body>
+
+<h1>개인정보처리방침</h1>
+<p class="meta">블루투스 리모콘 스위치 (Remote Switch · com.jdene.riderremote)<br>
+시행일 2026년 12월 18일</p>
+
+<h2>1. 수집하거나 전송되는 정보</h2>
+<p>앱은 계정 가입 없이 사용하며, 이름·연락처·위치 정보를 수집하지 않습니다. 다만 앱에 포함된
+Google 광고·오류 분석·통계 SDK를 통해 아래 정보가 Google로 전송될 수 있습니다.</p>
+<ul>
+  <li><strong>광고(Google AdMob, play-services-ads 23.6.0)</strong>: 광고 ID, IP 주소, 기기·앱 정보,
+  광고 상호작용 정보</li>
+  <li><strong>오류 분석·통계(Firebase Analytics, Firebase Crashlytics)</strong>: 앱 인스턴스 ID,
+  충돌 로그, 진단 정보, 기기·앱 정보(기기 모델, OS 버전, 앱 버전 등), 앱 사용 이벤트</li>
+</ul>
+<p>이 정보는 광고 게재, 오류 진단·분석, 앱 사용 통계 목적으로 사용됩니다. 사용자가 만든 매크로 설정,
+등록한 글자, 좌표 등 앱 기능 데이터는 개발자 서버로 전송되지 않습니다.</p>
+
+<h2>2. 접근성 서비스</h2>
+<p>앱은 접근성 서비스를 <strong>사용자가 리모콘·외부 스위치의 버튼을 눌렀을 때</strong>, 현재 열린 앱 및
+창에서 사용자가 직접 등록한 글자 버튼을 찾아 탭·스와이프하는 동작을 실행하는 데에만 사용합니다.
+이를 위해 현재 앱의 패키지명과 사용자가 등록한 글자를 찾기 위한 화면의 버튼·메뉴 글자
+(접근성 노드의 text·contentDescription 등)를 기기 안에서만 읽습니다.</p>
+<p>접근성 서비스가 읽은 내용은 저장하지 않으며, 광고·통계·오류 분석을 포함해 외부로 전송하지
+않습니다. 화면을 캡처·녹화하지 않으며, 비밀번호·메시지 등 다른 화면 내용은 수집하지 않습니다.
+접근성 서비스는 사용자가 기기 설정에서 직접 켠 경우에만 동작하고, 리모콘 버튼을 눌렀을 때만
+실행됩니다. 백그라운드에서 화면을 자동으로 판단하거나 같은 동작을 자동으로 반복 실행하지 않으며,
+언제든 설정에서 끌 수 있습니다.</p>
+
+<h2>3. 광고</h2>
+<p>앱은 홈 화면 하단의 배너 광고 한 곳에서만 Google AdMob을 사용합니다. Google의 개인정보 처리
+방식은 <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google 파트너 사이트 정책</a>을
+따릅니다. 기기 설정에서 광고 ID를 재설정하거나 맞춤 광고를 끌 수 있습니다.</p>
+
+<h2>4. 오류 분석 및 통계 (Firebase)</h2>
+<p>앱은 오류 진단과 사용 통계를 위해 Google Firebase Analytics 및 Firebase Crashlytics를 사용하며,
+위 1항에 적은 앱 인스턴스 ID·충돌 로그·진단 정보·기기 및 앱 정보·사용 이벤트가 Google로 전송됩니다.
+이 정보는 개인을 식별하는 데 사용되지 않습니다. 자세한 처리 방식은
+<a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase 개인정보 보호 안내</a>와
+<a href="https://policies.google.com/privacy" rel="noopener">Google 개인정보처리방침</a>을 따릅니다.</p>
+
+<h2>5. 보관 및 삭제</h2>
+<p>앱은 매크로·화면 설정·등록 글자·좌표·접근성 동의 여부 등 사용자 데이터를 <strong>기기 안에만</strong>
+저장하며 개발자 서버에는 저장하지 않습니다. 기기 백업에도 포함되지 않도록 설정되어 있으며
+(<code>android:allowBackup="false"</code>), 앱을 삭제하면 함께 삭제됩니다. 광고·오류 분석·통계를 위해
+Google에 전송된 정보는 Google의 보관·삭제 정책을 따릅니다.</p>
+
+<h2>6. 아동</h2>
+<p>이 앱은 만 13세 미만 아동을 대상으로 하지 않습니다.</p>
+
+<h2>7. 문의</h2>
+<p>개인정보 관련 문의: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a></p>
+
+<hr>
+
+<h1 id="en">Privacy Policy</h1>
+<p class="meta">Remote Switch (com.jdene.riderremote)<br>
+Effective date: December 18, 2026</p>
+
+<h2>1. Information collected or transmitted</h2>
+<p>The app needs no account and does not collect your name, contact details or location. However,
+the Google advertising, crash-reporting and analytics SDKs included in the app may send the
+following information to Google.</p>
+<ul>
+  <li><strong>Ads (Google AdMob, play-services-ads 23.6.0)</strong>: advertising ID, IP address,
+  device and app information, and ad interaction data.</li>
+  <li><strong>Crash reporting and analytics (Firebase Analytics, Firebase Crashlytics)</strong>:
+  app instance ID, crash logs, diagnostic information, device and app information (device model,
+  OS version, app version, etc.), and app usage events.</li>
+</ul>
+<p>This information is used to serve ads, diagnose and analyze errors, and measure app usage.
+Data you create in the app, such as macro settings, registered text and coordinates, is not sent
+to the developer's servers.</p>
+
+<h2>2. Accessibility Service</h2>
+<p>The app uses the Accessibility Service <strong>only when you press a button on a paired Bluetooth
+remote or external switch</strong>, to look in the currently open app and windows for a button with
+text you have registered yourself and tap or swipe it. To do this, it reads the package name of the
+current app and on-screen button and menu text (such as accessibility node text and
+contentDescription) on the device only, in order to find the text you registered.</p>
+<p>What the Accessibility Service reads is not stored and is not transmitted anywhere, including
+for ads, analytics or crash reporting. The screen is not captured or recorded, and other screen
+content such as passwords or messages is not collected. The service runs only after you turn it on
+in the device settings and only when you press a remote button. It does not inspect the screen or
+repeat actions automatically in the background, and you can turn it off at any time.</p>
+
+<h2>3. Ads</h2>
+<p>The app uses Google AdMob in one banner at the bottom of the home screen only. Google's handling of
+data is described at
+<a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google's partner sites policy</a>.
+You can reset your advertising ID or turn off ad personalization in device settings.</p>
+
+<h2>4. Crash reporting and analytics (Firebase)</h2>
+<p>The app uses Google Firebase Analytics and Firebase Crashlytics to diagnose errors and measure
+usage. As described in section 1, app instance ID, crash logs, diagnostic information, device and
+app information, and usage events are sent to Google. This information is not used to identify you.
+See the
+<a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase Privacy and Security</a>
+page and the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a>
+for details.</p>
+
+<h2>5. Retention and deletion</h2>
+<p>The app stores user data such as macros, screen settings, registered text, coordinates and your
+accessibility consent <strong>on the device only</strong> and not on any developer server. It is
+excluded from device backup (<code>android:allowBackup="false"</code>) and is removed when you
+uninstall the app. Information sent to Google for ads, crash reporting and analytics is retained
+and deleted according to Google's policies.</p>
+
+<h2>6. Children</h2>
+<p>The app is not directed to children under 13.</p>
+
+<h2>7. Contact</h2>
+<p>Privacy inquiries: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a></p>
+
+</body>
+</html>

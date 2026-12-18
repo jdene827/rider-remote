@@ -4,22 +4,7 @@
     <string name="home_required_remote_title">External Bluetooth remote required</string>
     <string name="home_required_remote_message">An external Bluetooth remote or switch device is required for this app to work.</string>
     <string name="home_required_remote_hint">Pair the remote in Bluetooth settings first, then pick it under Target Remote Device below.</string>
-    <string name="home_preset_tag">Preset · %1$s</string>
     <string name="home_macro_run_now">Run now</string>
-    <string name="home_action_title_tap">→ Tap</string>
-    <string name="home_action_title_swipe">→ Swipe (%1$dms)</string>
-    <string name="home_action_title_auto_text">→ %1$s</string>
-    <string name="home_action_title_launch">→ Launch App · %1$s</string>
-    <string name="home_action_title_back">→ Back</string>
-    <string name="home_launch_unset">App not set</string>
-    <string name="home_launch_pkg_unset">Package not set</string>
-    <string name="home_detail_swipe_coords">Coords (%1$d, %2$d) → (%3$d, %4$d)</string>
-    <string name="home_detail_swipe_diagonal_hint">Diagonal path detected — tap \'Reset to preset coordinates\' in Edit to align to the vertical center line.</string>
-    <string name="home_detail_tap_coords">Coords (%1$d, %2$d)</string>
-    <string name="home_detail_auto_text">Target text · %1$s</string>
-    <string name="home_detail_launch_app">App to launch · %1$s (%2$s)</string>
-    <string name="home_detail_back">Android system Back · Works without coordinates</string>
-    <string name="home_badge_all">A</string>
     <string name="home_backup_title">Macro backup</string>
     <string name="home_backup_desc">Save your macros and screen settings as one JSON file, and bring them back on a new phone.</string>
     <string name="home_backup_export">Export</string>
@@ -28,10 +13,6 @@
     <string name="home_backup_never">No backup yet · %1$d macros</string>
     <string name="home_backup_file_hint">The file also stores the target app IDs of your macros.</string>
     <string name="home_group_count">%1$d macros</string>
-    <string name="home_group_expand">Expand group</string>
-    <string name="home_group_collapse">Collapse group</string>
-    <string name="home_group_toggle">Run this group</string>
-    <string name="home_group_manage">Manage groups</string>
 
     <!-- 1.2.1: settings tab keeps permissions, key register, app/group management, backup -->
     <string name="home_key_register_title">Registered remote keys</string>

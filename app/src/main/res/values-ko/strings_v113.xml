@@ -3,7 +3,6 @@
     <string name="app_picker_multi_title">앱 여러 개 선택</string>
     <string name="app_picker_confirm">선택 완료 (%1$d)</string>
     <string name="app_picker_empty">고른 앱이 없습니다 (모든 앱)</string>
-    <string name="macro_target_multi_hint">앱을 여러 개 고를 수 있습니다.</string>
     <string name="macro_target_summary_more">%1$s 외 %2$d개</string>
     <string name="macro_section_details">세부 설정</string>
     <string name="macro_details_expand">세부 설정 펼치기</string>
@@ -13,8 +12,4 @@
     <string name="group_apps_button">앱 %1$d개</string>
     <string name="group_apps_none">지정된 앱 없음 (수동 ON/OFF)</string>
     <string name="group_apps_none_desc">앱을 지정하면 자동 ON/OFF를 쓸 수 있습니다.</string>
-    <string name="group_apps_pick_title">그룹에 쓸 앱</string>
-    <string name="group_auto_pill">앱 자동</string>
-    <string name="home_macro_long_press_hint">카드를 길게 누르면 복사</string>
-    <string name="home_macro_duplicate_done">매크로를 복사했습니다</string>
 </resources>

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Remote Switch</string>
     <string name="accessibility_service_label">Remote Switch · Remote key detection</string>
-    <string name="accessibility_description">An accessibility helper tool that executes saved screen actions (tap, swipe, screen text click, app launch) when pressing external Bluetooth remote buttons (Play, Previous, Next, Volume). Device body buttons are not affected.</string>
+    <string name="accessibility_description">An accessibility helper tool that runs actions you set up (tap, swipe, find and tap a text button you registered in the currently open app and windows, launch an app) when you press a paired Bluetooth remote button (Play, Previous, Next, Volume). It runs only on remote button presses and does not inspect the screen or repeat actions automatically in the background. Device body buttons are not affected.</string>
 
     <!-- Common -->
     <string name="common_confirm">Confirm</string>
@@ -10,12 +10,8 @@
     <string name="common_save">Save</string>
     <string name="common_delete">Delete</string>
     <string name="common_close">Close</string>
-    <string name="common_back">Back</string>
-    <string name="common_none">None</string>
     <string name="common_edit">Edit</string>
     <string name="common_test">Test</string>
-    <string name="common_quick_add">Quick Add</string>
-    <string name="common_change">Change</string>
     <string name="common_on">ON</string>
     <string name="common_off">OFF</string>
     <string name="common_settings">Settings</string>
@@ -54,21 +50,8 @@
     <string name="home_tile_filter_title">Remote Key Filter Range</string>
     <string name="home_tile_filter_change">Change</string>
 
-    <string name="home_aim_button">Show Aim Overlay</string>
-    <string name="home_add_macro_button">Add Macro</string>
     
-    <string name="home_draft_title">Last Coordinates</string>
-    <string name="home_draft_empty">None yet — Show aim overlay and drag over target</string>
-    <string name="home_draft_start">Start %1$d, %2$d</string>
-    <string name="home_draft_end">  ·  End %1$d, %2$d</string>
 
-    <string name="home_macro_list_title">Macros</string>
-    <string name="home_macro_count">%1$d items</string>
-    <string name="home_macro_empty_title">No macros registered</string>
-    <string name="home_macro_empty_desc">Add macros with coordinates to trigger actions instantly with remote buttons.</string>
-    <string name="home_macro_guide_apps">Grouped by app. App-specific macros run only when that app is in the foreground.</string>
-    <string name="home_macro_guide_aim">Switching to target apps with aim overlay active lets you drag circles to tap/swipe.</string>
-    <string name="home_macro_guide_presets">Choosing presets like Confirm, Cancel, Select, Swipe Up, Swipe Down, Back fills settings instantly. Back executes system back without coordinates.</string>
 
     <!-- Diagnostics -->
     <string name="diag_card_title">Recent Key Input (Remote Diagnostics)</string>
@@ -149,18 +132,6 @@ Connect your remote via Bluetooth and reopen.</string>
     <string name="macro_detail_launch">App: %1$s</string>
     <string name="macro_detail_back">No coordinates</string>
     <string name="group_color_title">App color</string>
-    <string name="macro_preset_desc">Selecting a preset fills settings below. Custom coordinates are preserved except for vertical swipe presets which reset to center guidelines (84% ↔ 38%).</string>
-    <string name="macro_section_button">Remote Button</string>
-    <string name="macro_learn_button">Auto-Detect Button</string>
-    <string name="macro_learn_cancel">Cancel Detection</string>
-    <string name="macro_learn_hint">Please press your remote button once...</string>
-    <string name="macro_learned_result">Detected: %1$s (%2$s)</string>
-    <string name="macro_learned_device">Device: %1$s · %2$s</string>
-    <string name="macro_learned_warning">Key not verified as external device. Enabled if filter mode is set to \'Include Virtual\'.</string>
-    <string name="macro_section_press">Press Type</string>
-    <string name="macro_section_target">Target App</string>
-    <string name="macro_target_any">Any App (No Restriction)</string>
-    <string name="macro_target_any_desc">Executes regardless of active screen.</string>
     <string name="macro_section_action">Action Type</string>
     <string name="macro_swipe_duration">Swipe Duration: %1$dms</string>
     <string name="macro_autotext_keywords">Target Button Text</string>
@@ -168,7 +139,6 @@ Connect your remote via Bluetooth and reopen.</string>
     <string name="macro_autotext_empty_warning">Select at least one keyword or coordinate fallback cannot be used.</string>
     <string name="macro_autotext_fallback">Fallback to saved coordinates if text not found</string>
     <string name="macro_autotext_icon_hint">For icon buttons without text, use \'Point with Aim Overlay\' below to record target location.</string>
-    <string name="macro_launch_desc">Opens the selected app immediately when remote button is pressed. No coordinates needed.</string>
     <string name="macro_launch_empty">No app selected</string>
     <string name="macro_launch_empty_desc">Choose from installed apps</string>
     <string name="macro_launch_picker_button">Select App</string>
@@ -209,15 +179,12 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
     <string name="app_picker_all_section">All Apps</string>
 
     <!-- Presets -->
-    <string name="preset_confirm">Confirm</string>
     <string name="preset_custom">Custom</string>
     <string name="preset_tap">Tap</string>
     <string name="preset_accept">Accept</string>
     <string name="preset_reject">Reject</string>
     <string name="preset_new">New</string>
     <string name="preset_swipe_left">Swipe Left</string>
-    <string name="preset_cancel">Cancel</string>
-    <string name="preset_select">Select</string>
     <string name="preset_swipe_up">Swipe Up</string>
     <string name="preset_swipe_down">Swipe Down</string>
     <string name="preset_swipe_right">Swipe Right</string>

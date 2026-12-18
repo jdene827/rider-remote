@@ -4,22 +4,7 @@
     <string name="home_required_remote_title">외부 블루투스 리모콘 필요</string>
     <string name="home_required_remote_message">이 앱은 외부 블루투스 리모콘/스위치 기기와 연결해야 작동합니다.</string>
     <string name="home_required_remote_hint">블루투스 설정에서 리모콘을 페어링한 뒤, 아래 리모콘 기기 지정에서 그 기기를 골라 주세요.</string>
-    <string name="home_preset_tag">프리셋 · %1$s</string>
     <string name="home_macro_run_now">지금 실행</string>
-    <string name="home_action_title_tap">→ 탭</string>
-    <string name="home_action_title_swipe">→ 스와이프 (%1$dms)</string>
-    <string name="home_action_title_auto_text">→ %1$s</string>
-    <string name="home_action_title_launch">→ 앱 열기 · %1$s</string>
-    <string name="home_action_title_back">→ 뒤로가기</string>
-    <string name="home_launch_unset">앱 미지정</string>
-    <string name="home_launch_pkg_unset">패키지 미지정</string>
-    <string name="home_detail_swipe_coords">좌표 (%1$d, %2$d) → (%3$d, %4$d)</string>
-    <string name="home_detail_swipe_diagonal_hint">대각선으로 잡혀 있음 — 편집에서 \'프리셋 기본 좌표로 되돌리기\'를 누르면 세로 중앙선으로 맞춰집니다</string>
-    <string name="home_detail_tap_coords">좌표 (%1$d, %2$d)</string>
-    <string name="home_detail_auto_text">찾는 글자 · %1$s</string>
-    <string name="home_detail_launch_app">실행할 앱 · %1$s (%2$s)</string>
-    <string name="home_detail_back">안드로이드 시스템 뒤로가기 · 좌표 없이 동작합니다</string>
-    <string name="home_badge_all">전</string>
     <string name="home_backup_title">매크로 백업</string>
     <string name="home_backup_desc">매크로와 화면 설정을 JSON 파일 하나로 저장하고, 새 폰에서 그대로 불러올 수 있습니다.</string>
     <string name="home_backup_export">설정 내보내기</string>
@@ -28,10 +13,6 @@
     <string name="home_backup_never">아직 백업 없음 · 매크로 %1$d개</string>
     <string name="home_backup_file_hint">백업 파일에는 매크로 대상 앱의 패키지명이 함께 저장됩니다.</string>
     <string name="home_group_count">%1$d개</string>
-    <string name="home_group_expand">그룹 펼치기</string>
-    <string name="home_group_collapse">그룹 접기</string>
-    <string name="home_group_toggle">이 그룹 매크로 실행</string>
-    <string name="home_group_manage">그룹 관리</string>
 
     <!-- 1.2.1: 설정 탭에는 권한·키 등록·앱/그룹 관리·백업만 남깁니다 -->
     <string name="home_key_register_title">등록된 리모콘 키</string>

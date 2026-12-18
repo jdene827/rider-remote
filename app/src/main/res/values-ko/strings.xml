@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">블루투스 리모콘 스위치</string>
     <string name="accessibility_service_label">블루투스 리모콘 스위치 · 리모콘 키 감지</string>
-    <string name="accessibility_description">외부 블루투스 리모콘의 버튼(재생/이전/다음/볼륨)을 눌렀을 때 저장된 화면 동작(탭·스와이프·화면 글자 누르기·앱 열기)을 실행하는 접근성 보조 도구입니다. 폰 본체 버튼은 건드리지 않습니다.</string>
+    <string name="accessibility_description">외부 블루투스 리모콘의 버튼(재생/이전/다음/볼륨)을 눌렀을 때 사용자가 정한 동작(탭·스와이프·현재 열린 앱과 창에서 직접 등록한 글자 버튼 찾아 누르기·앱 열기)을 실행하는 접근성 보조 도구입니다. 리모콘 버튼을 눌렀을 때만 실행되며 백그라운드 자동 판단이나 자동 반복 실행은 없습니다. 폰 본체 버튼은 건드리지 않습니다.</string>
 
     <!-- Common -->
     <string name="common_confirm">확인</string>
@@ -10,12 +10,8 @@
     <string name="common_save">저장</string>
     <string name="common_delete">삭제</string>
     <string name="common_close">닫기</string>
-    <string name="common_back">뒤로</string>
-    <string name="common_none">없음</string>
     <string name="common_edit">편집</string>
     <string name="common_test">테스트</string>
-    <string name="common_quick_add">빠른 추가</string>
-    <string name="common_change">변경</string>
     <string name="common_on">ON</string>
     <string name="common_off">OFF</string>
     <string name="common_settings">설정</string>
@@ -54,21 +50,8 @@
     <string name="home_tile_filter_title">리모콘 키 인식 범위</string>
     <string name="home_tile_filter_change">변경</string>
 
-    <string name="home_aim_button">조준점 띄우기</string>
-    <string name="home_add_macro_button">매크로 추가</string>
     
-    <string name="home_draft_title">마지막 좌표</string>
-    <string name="home_draft_empty">아직 없습니다 — 조준점을 띄워 버튼 위에 끌어다 놓으세요</string>
-    <string name="home_draft_start">시작 %1$d, %2$d</string>
-    <string name="home_draft_end">  ·  끝 %1$d, %2$d</string>
 
-    <string name="home_macro_list_title">매크로</string>
-    <string name="home_macro_count">%1$d개</string>
-    <string name="home_macro_empty_title">등록된 매크로가 없습니다</string>
-    <string name="home_macro_empty_desc">좌표를 찍고 매크로를 추가하면 리모콘 버튼 하나로 바로 동작합니다.</string>
-    <string name="home_macro_guide_apps">앱별로 묶어서 보여 줍니다. 특정 앱 매크로는 그 앱이 화면 앞에 있을 때만 동작합니다.</string>
-    <string name="home_macro_guide_aim">조준점을 띄운 채 화면으로 넘어가 원을 끌어다 놓으면 그 자리에 탭·스와이프합니다.</string>
-    <string name="home_macro_guide_presets">확인·취소·선택·위로 밀기·아래로 밀기·뒤로가기를 고르면 설정이 한 번에 채워집니다. 뒤로가기는 좌표 없이 시스템 뒤로가기를 실행합니다.</string>
 
     <!-- Diagnostics -->
     <string name="diag_card_title">최근 키 입력 (리모콘 진단)</string>
@@ -149,18 +132,6 @@
     <string name="macro_detail_launch">앱: %1$s</string>
     <string name="macro_detail_back">좌표 없음</string>
     <string name="group_color_title">앱 색</string>
-    <string name="macro_preset_desc">누르면 아래 설정이 한 번에 채워집니다. 좌표를 직접 맞춘 뒤 프리셋을 누르면 그 좌표를 그대로 두지만, 위로 밀기·아래로 밀기는 세로 중앙선(84% ↔ 38%)으로 다시 맞춥니다.</string>
-    <string name="macro_section_button">리모콘 버튼</string>
-    <string name="macro_learn_button">버튼 눌러서 자동 인식</string>
-    <string name="macro_learn_cancel">자동 인식 취소</string>
-    <string name="macro_learn_hint">리모콘 버튼을 한 번 눌러주세요...</string>
-    <string name="macro_learned_result">인식됨: %1$s (%2$s)</string>
-    <string name="macro_learned_device">기기: %1$s · %2$s</string>
-    <string name="macro_learned_warning">외부 기기로 확인되지 않은 키입니다. \'리모콘 키 인식 범위\'가 \'가상·미디어 포함\'(기본)이면 매크로가 그대로 동작합니다.</string>
-    <string name="macro_section_press">누름 방식</string>
-    <string name="macro_section_target">대상 앱</string>
-    <string name="macro_target_any">모든 앱 (제한 없음)</string>
-    <string name="macro_target_any_desc">어떤 앱이 화면에 떠 있어도 실행됩니다.</string>
     <string name="macro_section_action">동작 종류</string>
     <string name="macro_swipe_duration">스와이프 시간: %1$dms</string>
     <string name="macro_autotext_keywords">찾을 버튼 글자</string>
@@ -168,7 +139,6 @@
     <string name="macro_autotext_empty_warning">찾을 글자를 하나 이상 골라 주세요. 비어 있으면 좌표만 누를 수 없습니다.</string>
     <string name="macro_autotext_fallback">못 찾으면 저장된 좌표를 누르기</string>
     <string name="macro_autotext_icon_hint">글자가 없는 아이콘 버튼이면 아래 \'조준점으로 위치 찍기\'로 아이콘 위치를 한 번 찍어 두세요. 찾는 글자를 못 찾았을 때 그 자리를 누릅니다.</string>
-    <string name="macro_launch_desc">리모콘 버튼을 누르면 이 앱이 바로 열립니다. 좌표는 쓰지 않습니다.</string>
     <string name="macro_launch_empty">앱을 고르지 않음</string>
     <string name="macro_launch_empty_desc">설치된 앱에서 직접 고를 수 있습니다</string>
     <string name="macro_launch_picker_button">앱 직접 고르기</string>
@@ -209,9 +179,6 @@
     <string name="app_picker_all_section">전체 앱</string>
 
     <!-- Presets -->
-    <string name="preset_confirm">확인</string>
-    <string name="preset_cancel">취소</string>
-    <string name="preset_select">선택</string>
     <string name="preset_custom">직접설정</string>
     <string name="preset_tap">탭</string>
     <string name="preset_accept">수락</string>

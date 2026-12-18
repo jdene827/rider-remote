@@ -11,7 +11,8 @@ import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.ScreenPoint
 
 /**
- * 화면에 떠 있는 배달앱 등의 노드 트리에서 지정한 글자(예: 수락, 거절, 도착)가 들어간 버튼을 찾아 클릭합니다.
+ * 화면에 떠 있는 현재 앱·창의 노드 트리에서 지정한 글자(예: 수락, 거절, 도착)가 들어간 버튼을 찾아 클릭합니다.
+ * 대상 앱을 특정 앱으로 제한하지 않으며, 사용자가 리모콘을 눌렀을 때만 등록한 글자를 찾습니다.
  *
  * 1.2.5: 글자를 찾은 뒤 누르지 않고 **그 자리에서 방향 스와이프**를 하는 길도 함께 맡습니다
  * ([swipe]). 쿠팡이츠 `수락`처럼 슬라이더를 끝까지 밀어야 하는 화면에서 씁니다.
@@ -19,11 +20,23 @@ import com.jdene.riderremote.data.ScreenPoint
  * 1.2.6: 화면에 보이지 않는 노드는 글자 매칭 대상에서 뺍니다(`isVisibleToUser`).
  * 누르기는 **버튼 모양 노드만** 허용하고, 버튼이 아닌 일반 글자로 내려가는 폴백을 없앴습니다.
  * `node.extras`(숨은 번들 메타데이터)도 글자 후보에서 뺐습니다.
+ *
+ * 1.2.8: 버튼 모양 판정(`isButtonLike`)이 조상 6단계의 클릭 가능한 리스트 항목까지 통과시켜
+ * 일반 텍스트를 오클릭하던 문제를 줄였습니다. 조상 탐색을 3단계로 줄이고, 글자 노드가
+ * 클릭 가능한 조상보다 지나치게 작으면(높이 32%·면적 8% 미만) 리스트 항목 안의 일반 글자로 봅니다.
+ * 대상 앱은 제한하지 않으며, 사용자가 리모콘을 눌렀을 때 현재 열린 앱·창에서 등록한 글자를 찾습니다.
  */
 object TextButtonClicker {
 
     private const val MAX_VISITED_NODES = 6000
+    /** 1.2.8: 클릭 가능한 버튼을 찾기 위해 거슬러 올라가는 최대 조상 단계. */
+    private const val MAX_BUTTON_ANCESTOR_STEPS = 3
+    /** 1.2.8: 버튼 클릭 시 실제 눌림 동작을 찾기 위해 올라가는 최대 조상 단계. */
     private const val MAX_PARENT_STEPS = 6
+    /** 1.2.8: 글자 노드 높이가 클릭 가능한 조상 높이의 이 비율보다 작으면 리스트 항목 내부 글자로 봅니다. */
+    private const val MIN_BUTTON_LABEL_HEIGHT_RATIO = 0.32f
+    /** 1.2.8: 글자 노드 면적이 클릭 가능한 조상 면적의 이 비율보다 작아도 리스트 항목 내부 글자로 봅니다. */
+    private const val MIN_BUTTON_LABEL_AREA_RATIO = 0.08f
     private const val TAP_DURATION_MS = 60L
 
     /**
@@ -267,12 +280,39 @@ object TextButtonClicker {
     }
 
     private fun isButtonLike(node: AccessibilityNodeInfo): Boolean {
+        val nodeBounds = Rect()
+        node.getBoundsInScreen(nodeBounds)
+        val hasNodeBounds = nodeBounds.width() > 0 && nodeBounds.height() > 0
+
         var current: AccessibilityNodeInfo? = node
         var step = 0
-        while (current != null && step <= MAX_PARENT_STEPS) {
-            if (current.isClickable) return true
-            if (current.className?.toString()?.contains("Button", ignoreCase = true) == true) {
-                return true
+        while (current != null && step <= MAX_BUTTON_ANCESTOR_STEPS) {
+            val className = current.className?.toString()
+            val looksLikeButtonClass = className?.contains("Button", ignoreCase = true) == true
+            if (step == 0) {
+                // 1.2.8: 글자 노드 자체가 클릭 가능하거나 버튼 클래스면 바로 버튼입니다.
+                if (current.isClickable || looksLikeButtonClass) return true
+            } else {
+                // 1.2.8: 버튼 클래스로 명시된 조상은 그대로 버튼으로 봅니다.
+                if (looksLikeButtonClass) return true
+                if (current.isClickable) {
+                    // 1.2.8: 클릭 가능한 조상이 커다란 리스트 항목·행이면, 그 안의 작은 일반 글자는 버튼이 아닙니다.
+                    if (!hasNodeBounds) return false
+                    val parentBounds = Rect()
+                    current.getBoundsInScreen(parentBounds)
+                    if (parentBounds.width() <= 0 || parentBounds.height() <= 0) return false
+                    val heightRatio = nodeBounds.height().toFloat() / parentBounds.height()
+                    val nodeArea = nodeBounds.width().toFloat() * nodeBounds.height()
+                    val parentArea = parentBounds.width().toFloat() * parentBounds.height()
+                    val areaRatio = if (parentArea > 0f) nodeArea / parentArea else 0f
+                    if (heightRatio >= MIN_BUTTON_LABEL_HEIGHT_RATIO &&
+                        areaRatio >= MIN_BUTTON_LABEL_AREA_RATIO
+                    ) {
+                        return true
+                    }
+                    // 이 클릭 가능한 조상이 너무 크면(리스트 항목 등) 더 위쪽의 클릭 가능한 컨테이너도 인정하지 않습니다.
+                    return false
+                }
             }
             current = current.parent
             step++

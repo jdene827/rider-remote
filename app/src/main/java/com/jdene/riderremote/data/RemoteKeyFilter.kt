@@ -10,27 +10,14 @@ import android.view.KeyEvent
  * 블루투스 리모콘의 미디어·볼륨 키가 `device == null`, `isVirtual == true`, `isExternal == false`로
  * onKeyEvent에 들어오는 일이 흔해서, 기기를 "모든 리모콘"으로 지정해도 매크로가 안 먹었습니다.
  * 그래서 기본값을 [INCLUDE_VIRTUAL]로 두고, 필요하면 예전처럼 엄격하게 되돌릴 수 있게 했습니다.
+ * 다른 쪽 문구는 `values/strings.xml`·`values-ko/strings.xml` 의 `keyfilter_*` 문자열을
+ * `ui/Labels.kt` (`keyFilterLabelRes` / `keyFilterSummaryRes`) 로 불러 씁니다.
+ * 1.2.8: 여기 하드코딩돼 있던 한글 label·summary 는 위 문자열 리소스로 옮긴 뒤 제거했습니다.
  */
-enum class KeyFilterMode(
-    val storageValue: String,
-    val label: String,
-    val summary: String
-) {
-    EXTERNAL_ONLY(
-        storageValue = "EXTERNAL_ONLY",
-        label = "외부 기기만",
-        summary = "0.2.4까지의 방식입니다. 안드로이드가 '외부 입력 장치'로 확인한 키만 받습니다."
-    ),
-    INCLUDE_VIRTUAL(
-        storageValue = "INCLUDE_VIRTUAL",
-        label = "가상·미디어 포함 (기본)",
-        summary = "외부 장치로 확인되지 않아도, 기기 정보가 없거나 가상·미디어 키로 들어오는 리모콘 신호를 받습니다. 폰 본체 버튼은 그대로 통과시킵니다."
-    ),
-    ALL_DEVICES(
-        storageValue = "ALL_DEVICES",
-        label = "폰 본체 버튼까지 전부",
-        summary = "모든 키를 받습니다. 리모콘 신호가 어느 기기로 들어오는지 확인할 때만 쓰세요."
-    );
+enum class KeyFilterMode(val storageValue: String) {
+    EXTERNAL_ONLY("EXTERNAL_ONLY"),
+    INCLUDE_VIRTUAL("INCLUDE_VIRTUAL"),
+    ALL_DEVICES("ALL_DEVICES");
 
     companion object {
         /** 저장된 문자열을 읽습니다. 값이 없거나 모르는 값이면 기본(가상·미디어 포함)입니다. */

@@ -14,4 +14,16 @@
     <string name="diag_missing_other_types_format">차단 — %1$s 매크로가 없습니다 · 이 버튼은 %2$s에 매크로가 있습니다</string>
     <string name="diag_missing_none_format">차단 — %1$s 매크로가 없습니다 · 매크로 편집에서 \'%2$s\'를 고르세요</string>
     <string name="diag_action_launch_format">앱 켜기 · %1$s</string>
+
+    <!-- 1.2.8: 실제 실행 결과와 실패·취소 사유 -->
+    <string name="diag_verdict_pending_format">실행 중 — %1$s · %2$s</string>
+    <string name="diag_verdict_failed_format">실행 실패 — %1$s · %2$s (%3$s)</string>
+    <string name="diag_verdict_cancelled_format">실행 취소 — %1$s · %2$s (%3$s)</string>
+    <string name="diag_reason_own_app">Remote Switch 화면에서는 실행하지 않음</string>
+    <string name="diag_reason_coord_outside">저장 좌표가 화면 밖</string>
+    <string name="diag_reason_gesture_rejected">제스처 요청이 시스템에 거부됨</string>
+    <string name="diag_reason_gesture_cancelled">제스처가 시스템에 의해 취소됨</string>
+    <string name="diag_reason_launch_failed">앱을 열지 못함</string>
+    <string name="diag_reason_back_failed">뒤로가기 동작을 실행하지 못함</string>
+    <string name="diag_reason_unknown">사유 확인 불가</string>
 </resources>
