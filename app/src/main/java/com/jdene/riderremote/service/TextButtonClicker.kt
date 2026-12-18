@@ -15,6 +15,10 @@ import com.jdene.riderremote.data.ScreenPoint
  *
  * 1.2.5: 글자를 찾은 뒤 누르지 않고 **그 자리에서 방향 스와이프**를 하는 길도 함께 맡습니다
  * ([swipe]). 쿠팡이츠 `수락`처럼 슬라이더를 끝까지 밀어야 하는 화면에서 씁니다.
+ *
+ * 1.2.6: 화면에 보이지 않는 노드는 글자 매칭 대상에서 뺍니다(`isVisibleToUser`).
+ * 누르기는 **버튼 모양 노드만** 허용하고, 버튼이 아닌 일반 글자로 내려가는 폴백을 없앴습니다.
+ * `node.extras`(숨은 번들 메타데이터)도 글자 후보에서 뺐습니다.
  */
 object TextButtonClicker {
 
@@ -38,8 +42,7 @@ object TextButtonClicker {
         if (roots.isEmpty()) return false
 
         if (searchByPlatformApi(service, roots, cleaned, onFound)) return true
-        if (search(service, roots, cleaned, requireButtonLike = true, onFound)) return true
-        return search(service, roots, cleaned, requireButtonLike = false, onFound)
+        return search(service, roots, cleaned, onFound)
     }
 
     private fun searchByPlatformApi(
@@ -51,14 +54,10 @@ object TextButtonClicker {
         roots.forEach { root ->
             keywords.forEach { keyword ->
                 val hits = runCatching { root.findAccessibilityNodeInfosByText(keyword) }.getOrNull().orEmpty()
-                val visible = hits.filter { it.isVisibleToUser }
-                val hidden = hits.filterNot { it.isVisibleToUser || isHiddenAndEmpty(it) }
-                val ordered = visible.filter { isButtonLike(it) } +
-                    visible.filterNot { isButtonLike(it) } +
-                    hidden.filter { isButtonLike(it) } +
-                    hidden.filterNot { isButtonLike(it) }
-                ordered.forEach { node ->
-                    if (matchesKeyword(node, keywords, requireButtonLike = false) &&
+                // 1.2.6: 화면에 보이는 버튼 모양 노드만 누릅니다.
+                val targets = hits.filter { it.isVisibleToUser && isButtonLike(it) }
+                targets.forEach { node ->
+                    if (matchesKeyword(node, keywords, requireButtonLike = true) &&
                         tryClickNode(service, node, onFound)
                     ) {
                         return true
@@ -111,12 +110,9 @@ object TextButtonClicker {
         roots.forEach { root ->
             keywords.forEach { keyword ->
                 val hits = runCatching { root.findAccessibilityNodeInfosByText(keyword) }.getOrNull().orEmpty()
+                // 1.2.6: 보이는 노드만 봅니다. 슬라이더 글자는 버튼이 아닐 수 있어 모양 조건은 두지 않습니다.
                 val visible = hits.filter { it.isVisibleToUser }
-                val hidden = hits.filterNot { it.isVisibleToUser || isHiddenAndEmpty(it) }
-                val ordered = visible.filter { isButtonLike(it) } +
-                    visible.filterNot { isButtonLike(it) } +
-                    hidden.filter { isButtonLike(it) } +
-                    hidden.filterNot { isButtonLike(it) }
+                val ordered = visible.filter { isButtonLike(it) } + visible.filterNot { isButtonLike(it) }
                 ordered.forEach { node ->
                     if (matchesKeyword(node, keywords, requireButtonLike = false)) {
                         usableBounds(node)?.let { return it }
@@ -142,9 +138,8 @@ object TextButtonClicker {
             val node = stack.removeFirst()
             visited++
 
-            if (isHiddenAndEmpty(node)) continue
-
-            if (matchesKeyword(node, keywords, requireButtonLike)) {
+            // 1.2.6: 보이는 노드만 글자를 맞춰 봅니다. 숨은 노드도 자식은 계속 봅니다.
+            if (node.isVisibleToUser && matchesKeyword(node, keywords, requireButtonLike)) {
                 usableBounds(node)?.let { return it }
             }
 
@@ -178,11 +173,14 @@ object TextButtonClicker {
         return service.dispatchGesture(gesture, null, null)
     }
 
+    /**
+     * 1.2.6: 버튼 모양(`isButtonLike`)이면서 화면에 보이는 노드만 누릅니다.
+     * 예전처럼 일반 글자까지 내려가는 폴백은 없앴습니다(숨은 글자·비버튼 오클릭 방지).
+     */
     private fun search(
         service: AccessibilityService,
         roots: List<AccessibilityNodeInfo>,
         keywords: List<String>,
-        requireButtonLike: Boolean,
         onFound: ((Float, Float) -> Unit)?
     ): Boolean {
         val stack = ArrayDeque<AccessibilityNodeInfo>()
@@ -195,9 +193,8 @@ object TextButtonClicker {
             val node = stack.removeFirst()
             visited++
 
-            if (isHiddenAndEmpty(node)) continue
-
-            if (matchesKeyword(node, keywords, requireButtonLike) &&
+            if (node.isVisibleToUser &&
+                matchesKeyword(node, keywords, requireButtonLike = true) &&
                 tryClickNode(service, node, onFound)
             ) {
                 return true
@@ -234,13 +231,6 @@ object TextButtonClicker {
         return roots
     }
 
-    private fun isHiddenAndEmpty(node: AccessibilityNodeInfo): Boolean {
-        if (node.isVisibleToUser) return false
-        val rect = Rect()
-        node.getBoundsInScreen(rect)
-        return rect.width() <= 0 || rect.height() <= 0
-    }
-
     @Suppress("DEPRECATION")
     private fun nodeTexts(node: AccessibilityNodeInfo): List<String> = buildList {
         node.text?.toString()?.let { add(it) }
@@ -252,11 +242,7 @@ object TextButtonClicker {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             node.stateDescription?.toString()?.let { add(it) }
         }
-        runCatching {
-            node.extras?.keySet()?.forEach { key ->
-                (node.extras?.get(key) as? CharSequence)?.toString()?.let { add(it) }
-            }
-        }
+        // 1.2.6: node.extras(숨은 번들 메타데이터)는 글자 후보에서 뺍니다.
     }.map { it.trim() }.filter { it.isNotEmpty() }
 
     private fun normalize(raw: String): String =
