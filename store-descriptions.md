@@ -38,8 +38,8 @@
 ✔ 배터리 최적화 예외 바로가기
 • 안드로이드 시스템이 접근성 서비스를 절전 상태로 잠재우지 않도록, 홈 화면에서 터치 한 번으로 배터리 '제한 없음' 설정으로 이동합니다.
 
-✔ 안전한 광고 오클릭 방지
-• Remote Switch 앱이 켜져 있을 때는 매크로 터치가 동작하지 않아, 실수로 인한 오작동이나 광고 부정 클릭을 사전에 원천 차단합니다.
+✔ 앱 화면에서의 오작동 방지
+• Remote Switch 앱 화면이 앞에 있을 때는 매크로 터치를 실행하지 않아, 앱을 쓰는 중 실수로 터치되는 일을 줄입니다.
 
 ---
 
@@ -48,7 +48,7 @@ Remote Switch는 사용자가 페어링한 블루투스 리모콘·외부 스위
 
 • 접근성 권한은 사용자의 명시적 동의와 시스템 설정을 통해서만 활성화됩니다.
 • 접근성 서비스는 현재 앱의 패키지명과 사용자가 등록한 글자 버튼을 찾기 위한 화면 글자(버튼·메뉴 이름 등)만 기기 안에서 읽으며, 읽은 내용을 저장·전송하지 않고 화면을 캡처·녹화하지 않습니다. 비밀번호·메시지 등 다른 화면 내용은 수집하지 않습니다.
-• 사용자가 리모콘 버튼을 눌렀을 때만 실행되며, 백그라운드 자동 판단이나 자동 반복 실행은 없습니다. 언제든지 시스템 설정에서 끌 수 있습니다.
+• 창 전환 시에는 현재 앱의 패키지명만 확인해 지정된 버튼 구성을 불러오며, 터치 매크로는 사용자가 리모콘 버튼을 눌렀을 때만 실행되고 자동 반복·자율 클릭은 없습니다. 언제든지 시스템 설정에서 끌 수 있습니다.
 • 광고(Google AdMob)와 오류 분석·통계(Firebase Analytics·Crashlytics)를 위한 정보 처리는 개인정보처리방침을 따릅니다.
 
 ---
@@ -89,8 +89,8 @@ Perfect for navigation, media control, hands-free work, or controlling your moun
 ✔ One-Tap Battery Optimization Shortcut
 • Quickly access system settings to set battery to "Unrestricted" and keep your remote service responsive.
 
-✔ Safe Screen & Ad Protection
-• Macro gestures are automatically paused while Remote Switch is open to prevent accidental clicks.
+✔ Safe Screen Behavior
+• Macro gestures are not run while the Remote Switch screen is open, to reduce accidental taps while you use the app.
 
 ---
 
@@ -99,5 +99,5 @@ Remote Switch uses the AccessibilityService API to perform taps and swipes at co
 
 • The Accessibility Service is activated only with explicit user consent in system settings.
 • It reads only the current app's package name and on-screen text (such as button and menu labels) needed to find the text button the user registered, on the device only. What it reads is not stored or transmitted, and the screen is not captured or recorded. It does not collect other screen content such as passwords or messages.
-• It runs only when the user presses a remote button; there is no automatic background inspection or repeated execution. You can disable this service at any time in system settings.
+• When the window changes it checks only the current app's package name to load the assigned button layout; touch macros run only when the user presses a remote button, with no automatic repetition or autonomous clicking. You can disable this service at any time in system settings.
 • Data processing for ads (Google AdMob) and crash reporting/analytics (Firebase Analytics/Crashlytics) is described in the privacy policy.

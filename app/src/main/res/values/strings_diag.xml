@@ -4,7 +4,7 @@
     <string name="diag_verdict_not_initialized">Blocked — Settings not loaded yet (restart service)</string>
     <string name="diag_verdict_blocked_reason">Blocked — %1$s</string>
     <string name="diag_verdict_remote_disabled">Blocked — Remote macro feature is disabled</string>
-    <string name="diag_verdict_blocked_own_app">Blocked — Macros are disabled while Remote Switch is open to prevent accidental ad clicks</string>
+    <string name="diag_verdict_blocked_own_app">Blocked — Macros are not run while the Remote Switch screen is open</string>
     <string name="diag_verdict_blocked_no_macro">Blocked — %1$s · %2$s</string>
     <string name="diag_verdict_passed_has_macro">Passed — %1$s · Macro exists</string>
     <string name="diag_no_binding_format">No macro matches this button · Foreground app: %1$s</string>
@@ -26,4 +26,19 @@
     <string name="diag_reason_launch_failed">Could not open the app</string>
     <string name="diag_reason_back_failed">Could not perform the back action</string>
     <string name="diag_reason_unknown">Unknown reason</string>
+
+    <!-- 1.2.9: 리모콘 키 필터 판정 사유(기기 언어에 맞춰 표시) -->
+    <string name="diag_keyfilter_other_device">Different device from selected \'%1$s\' · %2$s</string>
+    <string name="diag_keyfilter_external">External device · %1$s</string>
+    <string name="diag_keyfilter_external_no_name">External device · No name</string>
+    <string name="diag_keyfilter_all_devices_no_info">All keys allowed · No device info</string>
+    <string name="diag_keyfilter_all_devices">All keys allowed · %1$s</string>
+    <string name="diag_keyfilter_not_external_no_info">Not an external device (no device info) · \'External devices only\' mode</string>
+    <string name="diag_keyfilter_not_external">Not an external device · %1$s</string>
+    <string name="diag_keyfilter_builtin">Phone body button · %1$s</string>
+    <string name="diag_keyfilter_no_device_info">Key without device info · received as virtual/media</string>
+    <string name="diag_keyfilter_virtual">Virtual device · %1$s</string>
+    <string name="diag_keyfilter_virtual_no_name">Virtual device · No name</string>
+    <string name="diag_keyfilter_unverified_external">External device not confirmed · %1$s</string>
+    <string name="diag_keyfilter_unverified_external_no_name">External device not confirmed · No name</string>
 </resources>
