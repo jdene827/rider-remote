@@ -11,12 +11,12 @@ package com.jdene.riderremote.service
  *  - 조상 3단계 안의 클릭 가능한 컨테이너는 글자가 컨테이너 높이의 32%·면적의 8% 이상일 때만 버튼.
  *
  * 2차(팝업·카드 글자 폴백)는 1차에서 클릭이 한 번도 없었을 때만 씁니다:
- *  - 키워드와 정확히 일치(공백/대소문자 무시)하거나, 팝업·오버레이성 창 안이면서 키워드를 포함하고
- *    길이가 키워드 + 4자를 넘지 않는 짧은 글자.
- *  - 조상 6단계 안에 클릭 가능·사용 가능한 컨테이너가 있으면 그 컨테이너를 누릅니다(비율 제한 완화).
- *  - 클릭 가능한 조상이 없어도, 정확히 일치하는 짧은 글자 노드가 화면의 절반을 넘지 않는 영역이면
- *    글자 중심 좌표를 직접 탭합니다.
- *  - 보이지 않는 노드·자기 앱 노드는 제외합니다. 숨은 메타데이터(node.extras)는 [TextButtonClicker] 가 뺍니다.
+ *  - 1.2.12: 조상 6단계 안에 클릭 가능·사용 가능한 컨테이너가 있으면 팝업·일반 창을 가리지 않고,
+ *    키워드(2자 이상)를 포함한 짧은 글자(키워드 + 10자 이하)라면 그 컨테이너를 누릅니다(비율 제한 완화).
+ *  - 클릭 가능한 조상이 없으면, 정확히 일치(공백/대소문자 무시)하는 글자 노드가 화면의 절반을 넘지
+ *    않는 영역일 때만 글자 중심 좌표를 직접 탭합니다(보수적 조건 유지).
+ *  - 보이지 않는 노드·자기 앱 노드·화면 절반을 넘는 큰 노드는 제외합니다. 숨은 메타데이터(node.extras)는
+ *    [TextButtonClicker] 가 뺍니다.
  */
 object TextClickPolicy {
 
@@ -35,10 +35,17 @@ object TextClickPolicy {
     /** 1차와 마찬가지로 2차 팝업 포함 일치는 두 글자 이상 키워드에만 허용합니다. */
     const val MIN_CONTAINS_KEYWORD_LENGTH = 2
 
-    /** 2차: 팝업 안에서 키워드를 포함하는 글자는 키워드 길이 + 이 값 이하일 때만 허용합니다. */
-    const val MAX_FALLBACK_EXTRA_CHARS = 4
+    /**
+     * 2차(1.2.12): 클릭 가능한 조상 컨테이너 안의 짧은 문구는 키워드 길이 + 이 값 이하일 때만 허용합니다.
+     * 예: 키워드 "수락"(2자) → "배달을 수락하세요"(8자)·"12,500원 수락하기"(11자)까지 통과,
+     *     긴 안내문("배달을 수락하시면 취소할 수 없습니다", 16자)은 차단합니다.
+     */
+    const val MAX_FALLBACK_EXTRA_CHARS = 10
 
-    /** 2차: 클릭 가능한 조상이 없을 때 직접 탭할 글자 노드 영역의 최대 화면 면적 비율. */
+    /** 2차: 클릭 가능한 조상이 없을 때 팝업 안 글자의 포함 일치에서 허용하는 여유(보수적, 진단·직접 탭 판정용). */
+    const val MAX_POPUP_TEXT_EXTRA_CHARS = 4
+
+    /** 2차: 폴백으로 누를 글자 노드 영역의 최대 화면 면적 비율(이보다 큰 노드는 제외). */
     const val MAX_FALLBACK_NODE_SCREEN_AREA_RATIO = 0.5f
 
     data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -158,9 +165,18 @@ object TextClickPolicy {
     /**
      * 2차 글자 일치. 일치한 원문 키워드를 돌려주고, 없으면 null.
      *  - 정확 일치(`t == k`)는 언제나 허용.
-     *  - 포함 일치는 팝업·오버레이성 창 안이고, 두 글자 이상 키워드이고, 글자 길이가 키워드 + 4자 이하일 때만.
+     *  - 포함 일치는 두 글자 이상 키워드이고 다음 중 하나일 때만 허용합니다.
+     *      · [hasClickableContainer] 가 true(조상 6단계 안에 클릭 가능·사용 가능한 컨테이너가 있음):
+     *        팝업·일반 창을 가리지 않고 글자 길이가 키워드 + [MAX_FALLBACK_EXTRA_CHARS] 이하.
+     *      · [inPopupWindow] 가 true(클릭 가능한 조상 없이 팝업 안 글자만 텍스트로 일치):
+     *        글자 길이가 키워드 + [MAX_POPUP_TEXT_EXTRA_CHARS] 이하(보수적).
      */
-    fun fallbackTextMatch(texts: List<String>, keywords: List<String>, inPopupWindow: Boolean): String? {
+    fun fallbackTextMatch(
+        texts: List<String>,
+        keywords: List<String>,
+        inPopupWindow: Boolean,
+        hasClickableContainer: Boolean = false
+    ): String? {
         val normTexts = texts.map { normalize(it) }.filter { it.isNotEmpty() }
         if (normTexts.isEmpty()) return null
         for (rawKeyword in keywords) {
@@ -168,13 +184,13 @@ object TextClickPolicy {
             if (k.isEmpty()) continue
             for (t in normTexts) {
                 if (t == k) return rawKeyword
-                if (inPopupWindow &&
-                    k.length >= MIN_CONTAINS_KEYWORD_LENGTH &&
-                    t.contains(k) &&
-                    t.length <= k.length + MAX_FALLBACK_EXTRA_CHARS
-                ) {
-                    return rawKeyword
-                }
+                if (k.length < MIN_CONTAINS_KEYWORD_LENGTH || !t.contains(k)) continue
+                val extraChars = t.length - k.length
+                val withinContainerLimit =
+                    hasClickableContainer && extraChars <= MAX_FALLBACK_EXTRA_CHARS
+                val withinPopupLimit =
+                    inPopupWindow && extraChars <= MAX_POPUP_TEXT_EXTRA_CHARS
+                if (withinContainerLimit || withinPopupLimit) return rawKeyword
             }
         }
         return null
@@ -187,29 +203,43 @@ object TextClickPolicy {
     }
 
     /**
+     * 2차: 누를 수 있는 클릭 가능·사용 가능한 조상 컨테이너의 [Node.ancestors] 인덱스.
+     * 조상 6단계 안에서 찾고, 없으면 -1을 돌려줍니다.
+     */
+    fun findClickableAncestorIndex(ancestors: List<Ancestor>): Int =
+        ancestors
+            .take(MAX_FALLBACK_ANCESTOR_STEPS)
+            .indexOfFirst { it.clickable && it.enabled && it.bounds != null && it.bounds.usable }
+
+    /**
      * 2차 폴백 판정. 통과하면 누를 방법([FallbackDecision])을, 아니면 null을 돌려줍니다.
      */
     fun fallbackDecision(node: Node, keywords: List<String>, screen: Screen): FallbackDecision? {
         if (!node.visible || node.ownPackage) return null
         val bounds = node.bounds ?: return null
         if (!bounds.usable) return null
-
-        val keyword = fallbackTextMatch(node.texts, keywords, node.inPopupWindow) ?: return null
-        val exact = isExactTextMatch(node.texts, keyword)
-
-        // 1차보다 완화한 조건: 조상 6단계 안의 클릭 가능·사용 가능한 컨테이너(비율 제한 없음).
-        val clickableAncestorIndex = node.ancestors
-            .take(MAX_FALLBACK_ANCESTOR_STEPS)
-            .indexOfFirst { it.clickable && it.enabled && it.bounds != null && it.bounds.usable }
-        if (clickableAncestorIndex >= 0) {
-            return FallbackDecision(keyword, exact, clickableAncestorIndex, bounds)
-        }
-
-        // 클릭 가능한 조상이 없으면 정확히 일치하는 글자만, 화면 절반 이하 영역일 때 직접 탭합니다.
-        if (!exact) return null
+        // 화면 절반을 넘는 큰 글자 노드는 폴백 대상에서 제외합니다.
         if (screen.area > 0f && bounds.area.toFloat() > screen.area * MAX_FALLBACK_NODE_SCREEN_AREA_RATIO) {
             return null
         }
+
+        // 1차보다 완화한 조건: 조상 6단계 안의 클릭 가능·사용 가능한 컨테이너(비율 제한 없음).
+        val clickableAncestorIndex = findClickableAncestorIndex(node.ancestors)
+        val hasClickableContainer = clickableAncestorIndex >= 0
+        val keyword = fallbackTextMatch(
+            node.texts,
+            keywords,
+            node.inPopupWindow,
+            hasClickableContainer
+        ) ?: return null
+        val exact = isExactTextMatch(node.texts, keyword)
+
+        if (hasClickableContainer) {
+            return FallbackDecision(keyword, exact, clickableAncestorIndex, bounds)
+        }
+
+        // 클릭 가능한 조상이 없으면 정확히 일치하는 글자만 직접 탭합니다(보수적 조건 유지).
+        if (!exact) return null
         return FallbackDecision(keyword, exact, null, bounds)
     }
 
