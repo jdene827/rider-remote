@@ -1,1 +1,1 @@
-Improved text recognition on popup and card-style screens (secondary fallback) and clearer diagnostic reasons on failure.
+Improved text recognition for short action labels inside popup, card, and standard window buttons while keeping long text excluded.
