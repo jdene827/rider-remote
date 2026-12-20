@@ -18,8 +18,8 @@ android {
         minSdk = 26
         @Suppress("OldTargetApi")
         targetSdk = 36
-        versionCode = 35
-        versionName = "1.2.10"
+        versionCode = 36
+        versionName = "1.2.11"
 
         vectorDrawables { useSupportLibrary = true }
     }
@@ -104,6 +104,13 @@ android {
          * 그래서 그 검사 하나만 끄고 나머지 fatal 검사는 그대로 둡니다.
          */
         disable += "InvalidFragmentVersionForActivityResult"
+    }
+}
+
+// 1.2.11: 단위 테스트(TextClickPolicyTest) 결과를 CI 로그에 하나씩 남깁니다.
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging {
+        events("passed", "skipped", "failed")
     }
 }
 

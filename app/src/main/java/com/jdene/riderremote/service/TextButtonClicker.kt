@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.ScreenPoint
@@ -15,7 +16,7 @@ import com.jdene.riderremote.data.ScreenPoint
  * 대상 앱을 특정 앱으로 제한하지 않으며, 사용자가 리모콘을 눌렀을 때만 등록한 글자를 찾습니다.
  *
  * 1.2.5: 글자를 찾은 뒤 누르지 않고 **그 자리에서 방향 스와이프**를 하는 길도 함께 맡습니다
- * ([swipe]). 쿠팡이츠 `수락`처럼 슬라이더를 끝까지 밀어야 하는 화면에서 씁니다.
+ * ([swipe]).
  *
  * 1.2.6: 화면에 보이지 않는 노드는 글자 매칭 대상에서 뺍니다(`isVisibleToUser`).
  * 누르기는 **버튼 모양 노드만** 허용하고, 버튼이 아닌 일반 글자로 내려가는 폴백을 없앴습니다.
@@ -24,61 +25,186 @@ import com.jdene.riderremote.data.ScreenPoint
  * 1.2.8: 버튼 모양 판정(`isButtonLike`)이 조상 6단계의 클릭 가능한 리스트 항목까지 통과시켜
  * 일반 텍스트를 오클릭하던 문제를 줄였습니다. 조상 탐색을 3단계로 줄이고, 글자 노드가
  * 클릭 가능한 조상보다 지나치게 작으면(높이 32%·면적 8% 미만) 리스트 항목 안의 일반 글자로 봅니다.
- * 대상 앱은 제한하지 않으며, 사용자가 리모콘을 눌렀을 때 현재 열린 앱·창에서 등록한 글자를 찾습니다.
+ *
+ * 1.2.11: 1차 탐색(보이는 버튼 모양 노드)은 그대로 두고, 1차에서 클릭이 한 번도 없었을 때만
+ * **2차 안전 폴백**(팝업·오버레이·작은 창 안의 짧은 글자, 또는 정확히 일치하는 짧은 글자)으로
+ * 카드형 팝업 안의 글자를 누릅니다. 판정 규칙은 [TextClickPolicy]에 두고, 실행 결과를
+ * [ClickStatus]로 세분화해 진단에서 "글자 없음 / 버튼 판정 탈락 / 제스처 실패"를 구분합니다.
  */
 object TextButtonClicker {
 
     private const val MAX_VISITED_NODES = 6000
-    /** 1.2.8: 클릭 가능한 버튼을 찾기 위해 거슬러 올라가는 최대 조상 단계. */
-    private const val MAX_BUTTON_ANCESTOR_STEPS = 3
-    /** 1.2.8: 버튼 클릭 시 실제 눌림 동작을 찾기 위해 올라가는 최대 조상 단계. */
+    /** 버튼 클릭 시 실제 눌림 동작을 찾기 위해 올라가는 최대 조상 단계. */
     private const val MAX_PARENT_STEPS = 6
-    /** 1.2.8: 글자 노드 높이가 클릭 가능한 조상 높이의 이 비율보다 작으면 리스트 항목 내부 글자로 봅니다. */
-    private const val MIN_BUTTON_LABEL_HEIGHT_RATIO = 0.32f
-    /** 1.2.8: 글자 노드 면적이 클릭 가능한 조상 면적의 이 비율보다 작아도 리스트 항목 내부 글자로 봅니다. */
-    private const val MIN_BUTTON_LABEL_AREA_RATIO = 0.08f
     private const val TAP_DURATION_MS = 60L
+
+    /** 1.2.11: 팝업·작은 창으로 보기 위한 창 크기 기준. */
+    private const val SMALL_WINDOW_MAX_WIDTH_RATIO = 0.9f
+    private const val SMALL_WINDOW_MAX_HEIGHT_RATIO = 0.75f
+    private const val SMALL_WINDOW_MAX_AREA_RATIO = 0.6f
+
+    /** 1.2.11: 글자 인식 실행 결과. 진단 카드에서 실패 원인을 구분하는 데 씁니다. */
+    enum class ClickStatus {
+        /** 1차(버튼 모양 노드)에서 눌렀습니다. */
+        CLICKED_PRIMARY,
+
+        /** 2차(팝업·카드 글자 폴백)에서 눌렀습니다. */
+        CLICKED_FALLBACK,
+
+        /** 글자·버튼은 찾았고 누르기를 시도했지만 시스템 동작이 모두 실패했습니다. */
+        GESTURE_FAILED,
+
+        /** 글자는 찾았지만 버튼 판정과 2차 폴백 조건을 모두 통과하지 못했습니다. */
+        TEXT_FOUND_NOT_CLICKABLE,
+
+        /** 글자 자체를 창 트리에서 찾지 못했습니다. */
+        TEXT_NOT_FOUND,
+
+        /** 탐색할 수 있는 창 루트가 없습니다. */
+        NO_ROOTS
+    }
+
+    private class RootEntry(
+        val root: AccessibilityNodeInfo,
+        /** 팝업·다이얼로그·오버레이·작은 창으로 볼 수 있는 창인지. */
+        val popupLike: Boolean
+    )
+
+    private class WindowSnapshot(
+        val root: AccessibilityNodeInfo,
+        val type: Int,
+        val layer: Int,
+        val active: Boolean
+    )
 
     /**
      * @param onFound 글자를 찾아 누르기 직전에 호출됩니다(누를 자리의 화면 중심 좌표).
      *                매크로 실행 시각화가 이 좌표에 리플을 그립니다.
+     * @return 실제로 눌렀으면 true.
      */
     fun click(
         service: AccessibilityService,
         keywords: List<String>,
         onFound: ((Float, Float) -> Unit)? = null
-    ): Boolean {
-        val cleaned = keywords.map { it.trim() }.filter { it.isNotEmpty() }
-        if (cleaned.isEmpty()) return false
-
-        val roots = collectRoots(service)
-        if (roots.isEmpty()) return false
-
-        if (searchByPlatformApi(service, roots, cleaned, onFound)) return true
-        return search(service, roots, cleaned, onFound)
+    ): Boolean = clickWithResult(service, keywords, onFound).let {
+        it == ClickStatus.CLICKED_PRIMARY || it == ClickStatus.CLICKED_FALLBACK
     }
 
-    private fun searchByPlatformApi(
+    /**
+     * 1.2.11: 글자를 찾아 누르고 결과 상태를 돌려줍니다.
+     *
+     * 1차: 보이는 버튼 모양 노드만 플랫폼 API → 전체 DFS 순서로 누릅니다(1.2.8 규칙 그대로).
+     * 2차: 1차에서 클릭이 0건일 때만 [TextClickPolicy.fallbackDecision]을 통과하는 글자를 누릅니다.
+     */
+    fun clickWithResult(
         service: AccessibilityService,
-        roots: List<AccessibilityNodeInfo>,
         keywords: List<String>,
-        onFound: ((Float, Float) -> Unit)?
-    ): Boolean {
-        roots.forEach { root ->
-            keywords.forEach { keyword ->
-                val hits = runCatching { root.findAccessibilityNodeInfosByText(keyword) }.getOrNull().orEmpty()
-                // 1.2.6: 화면에 보이는 버튼 모양 노드만 누릅니다.
-                val targets = hits.filter { it.isVisibleToUser && isButtonLike(it) }
-                targets.forEach { node ->
-                    if (matchesKeyword(node, keywords, requireButtonLike = true) &&
-                        tryClickNode(service, node, onFound)
-                    ) {
-                        return true
-                    }
+        onFound: ((Float, Float) -> Unit)? = null
+    ): ClickStatus {
+        val cleaned = TextClickPolicy.cleanedKeywords(keywords)
+        if (cleaned.isEmpty()) return ClickStatus.TEXT_NOT_FOUND
+
+        val rootEntries = collectRootEntries(service)
+        if (rootEntries.isEmpty()) return ClickStatus.NO_ROOTS
+
+        val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+        val screen = TextClickPolicy.Screen(screenWidth, screenHeight)
+        val ownPackage = runCatching { service.packageName?.toString() }.getOrNull()
+
+        var sawText = false
+        var clickAttemptFailed = false
+
+        // 1차-a: 플랫폼 API(보이는 버튼 모양 노드만).
+        for (entry in rootEntries) {
+            for (keyword in cleaned) {
+                val hits = runCatching { entry.root.findAccessibilityNodeInfosByText(keyword) }
+                    .getOrNull()
+                    .orEmpty()
+                for (node in hits) {
+                    if (!node.isVisibleToUser) continue
+                    if (isOwnPackage(node, ownPackage)) continue
+                    val texts = nodeTexts(node)
+                    if (!TextClickPolicy.matchesPrimaryText(texts, cleaned)) continue
+                    sawText = true
+                    if (!isButtonLike(node, primaryAncestors(node))) continue
+                    if (tryClickNode(service, node, onFound)) return ClickStatus.CLICKED_PRIMARY
+                    clickAttemptFailed = true
                 }
             }
         }
-        return false
+
+        // 1차-b: 전체 DFS(보이는 버튼 모양 노드만).
+        val primaryStack = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in rootEntries.indices.reversed()) {
+            primaryStack.addFirst(rootEntries[i].root)
+        }
+        var visited = 0
+        while (primaryStack.isNotEmpty() && visited < MAX_VISITED_NODES) {
+            val node = primaryStack.removeFirst()
+            visited++
+
+            if (node.isVisibleToUser && !isOwnPackage(node, ownPackage)) {
+                val texts = nodeTexts(node)
+                if (TextClickPolicy.matchesPrimaryText(texts, cleaned)) {
+                    sawText = true
+                    if (isButtonLike(node, primaryAncestors(node))) {
+                        if (tryClickNode(service, node, onFound)) return ClickStatus.CLICKED_PRIMARY
+                        clickAttemptFailed = true
+                    }
+                }
+            }
+
+            val childCount = node.childCount
+            for (i in (childCount - 1) downTo 0) {
+                node.getChild(i)?.let { primaryStack.addFirst(it) }
+            }
+        }
+
+        // 2차 폴백: 1차에서 클릭이 한 번도 없었을 때만.
+        for (entry in rootEntries) {
+            val fallbackStack = ArrayDeque<AccessibilityNodeInfo>()
+            fallbackStack.addFirst(entry.root)
+            var fallbackVisited = 0
+            while (fallbackStack.isNotEmpty() && fallbackVisited < MAX_VISITED_NODES) {
+                val node = fallbackStack.removeFirst()
+                fallbackVisited++
+
+                if (node.isVisibleToUser && !isOwnPackage(node, ownPackage)) {
+                    val texts = nodeTexts(node)
+                    if (texts.isNotEmpty()) {
+                        if (TextClickPolicy.matchesPrimaryText(texts, cleaned)) sawText = true
+                        if (TextClickPolicy.fallbackTextMatch(texts, cleaned, entry.popupLike) != null) {
+                            val facts = TextClickPolicy.Node(
+                                visible = true,
+                                ownPackage = false,
+                                texts = texts,
+                                className = node.className?.toString(),
+                                clickable = node.isClickable,
+                                enabled = node.isEnabled,
+                                bounds = rectOf(node),
+                                ancestors = fallbackAncestors(node),
+                                inPopupWindow = entry.popupLike
+                            )
+                            if (TextClickPolicy.fallbackDecision(facts, cleaned, screen) != null) {
+                                if (tryClickNode(service, node, onFound)) return ClickStatus.CLICKED_FALLBACK
+                                clickAttemptFailed = true
+                            }
+                        }
+                    }
+                }
+
+                val childCount = node.childCount
+                for (i in (childCount - 1) downTo 0) {
+                    node.getChild(i)?.let { fallbackStack.addFirst(it) }
+                }
+            }
+        }
+
+        return when {
+            clickAttemptFailed -> ClickStatus.GESTURE_FAILED
+            sawText -> ClickStatus.TEXT_FOUND_NOT_CLICKABLE
+            else -> ClickStatus.TEXT_NOT_FOUND
+        }
     }
 
     /**
@@ -89,7 +215,7 @@ object TextButtonClicker {
         val cleaned = keywords.map { it.trim() }.filter { it.isNotEmpty() }
         if (cleaned.isEmpty()) return null
 
-        val roots = collectRoots(service)
+        val roots = collectRootEntries(service).map { it.root }
         if (roots.isEmpty()) return null
 
         findBoundsByPlatformApi(roots, cleaned)?.let { return it }
@@ -125,7 +251,8 @@ object TextButtonClicker {
                 val hits = runCatching { root.findAccessibilityNodeInfosByText(keyword) }.getOrNull().orEmpty()
                 // 1.2.6: 보이는 노드만 봅니다. 슬라이더 글자는 버튼이 아닐 수 있어 모양 조건은 두지 않습니다.
                 val visible = hits.filter { it.isVisibleToUser }
-                val ordered = visible.filter { isButtonLike(it) } + visible.filterNot { isButtonLike(it) }
+                val ordered = visible.filter { isButtonLike(it, primaryAncestors(it)) } +
+                    visible.filterNot { isButtonLike(it, primaryAncestors(it)) }
                 ordered.forEach { node ->
                     if (matchesKeyword(node, keywords, requireButtonLike = false)) {
                         usableBounds(node)?.let { return it }
@@ -187,79 +314,137 @@ object TextButtonClicker {
     }
 
     /**
-     * 1.2.6: 버튼 모양(`isButtonLike`)이면서 화면에 보이는 노드만 누릅니다.
-     * 예전처럼 일반 글자까지 내려가는 폴백은 없앴습니다(숨은 글자·비버튼 오클릭 방지).
+     * 1.2.11: 창 목록을 벗어난 추가 창(팝업)과 작은 창·다이얼로그·오버레이를 구분해 루트를 모읍니다.
+     * 자기 앱 패키지의 창은 제외합니다.
      */
-    private fun search(
-        service: AccessibilityService,
-        roots: List<AccessibilityNodeInfo>,
-        keywords: List<String>,
-        onFound: ((Float, Float) -> Unit)?
+    private fun collectRootEntries(service: AccessibilityService): List<RootEntry> {
+        val ownPkg = runCatching { service.packageName?.toString() }.getOrNull()
+        val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+        val activeRoot = runCatching { service.rootInActiveWindow }.getOrNull()
+
+        val snapshots = mutableListOf<WindowSnapshot>()
+        runCatching { service.windows }.getOrNull()?.forEach { window ->
+            val root = runCatching { window.root }.getOrNull() ?: return@forEach
+            val type = runCatching { window.type }.getOrDefault(AccessibilityWindowInfo.TYPE_APPLICATION)
+            val layer = runCatching { window.layer }.getOrDefault(0)
+            val active = runCatching { window.isActive }.getOrDefault(false)
+            snapshots.add(WindowSnapshot(root, type, layer, active))
+        }
+
+        val foundActiveLayer = snapshots
+            .filter { it.active || (activeRoot != null && it.root == activeRoot) }
+            .maxOfOrNull { it.layer }
+        val activeLayer: Int? = if (activeRoot != null && snapshots.none { it.root == activeRoot }) {
+            val layer = foundActiveLayer ?: Int.MAX_VALUE
+            snapshots.add(
+                WindowSnapshot(
+                    root = activeRoot,
+                    type = AccessibilityWindowInfo.TYPE_APPLICATION,
+                    layer = layer,
+                    active = true
+                )
+            )
+            layer
+        } else {
+            foundActiveLayer
+        }
+
+        val entries = mutableListOf<RootEntry>()
+        fun addIfUnique(root: AccessibilityNodeInfo?, popupLike: Boolean) {
+            if (root == null) return
+            val pkg = runCatching { root.packageName?.toString() }.getOrNull()
+            if (ownPkg != null && pkg == ownPkg) return
+            if (entries.none { it.root == root }) {
+                entries.add(RootEntry(root, popupLike))
+            }
+        }
+
+        if (activeRoot != null) {
+            val snap = snapshots.firstOrNull { it.root == activeRoot }
+            val popup = snap != null &&
+                isPopupLikeWindow(snap.type, snap.root, screenWidth, screenHeight)
+            addIfUnique(activeRoot, popup)
+        }
+        snapshots.forEach { snap ->
+            val isActive = snap.root == activeRoot || snap.active
+            // 1차 창보다 위에 뜬 추가 창(포커스를 가져가지 않는 팝업 등)만 팝업성으로 봅니다.
+            val aboveActive = activeRoot != null &&
+                !isActive &&
+                snap.layer > (activeLayer ?: Int.MAX_VALUE)
+            val popup = isPopupLikeWindow(snap.type, snap.root, screenWidth, screenHeight) || aboveActive
+            addIfUnique(snap.root, popup)
+        }
+
+        return entries
+    }
+
+    private fun isPopupLikeWindow(
+        type: Int,
+        root: AccessibilityNodeInfo,
+        screenWidth: Float,
+        screenHeight: Float
     ): Boolean {
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        for (i in roots.indices.reversed()) {
-            stack.addFirst(roots[i])
-        }
-
-        var visited = 0
-        while (stack.isNotEmpty() && visited < MAX_VISITED_NODES) {
-            val node = stack.removeFirst()
-            visited++
-
-            if (node.isVisibleToUser &&
-                matchesKeyword(node, keywords, requireButtonLike = true) &&
-                tryClickNode(service, node, onFound)
-            ) {
-                return true
-            }
-
-            val childCount = node.childCount
-            for (i in (childCount - 1) downTo 0) {
-                node.getChild(i)?.let { stack.addFirst(it) }
-            }
-        }
-
-        return false
+        if (type != AccessibilityWindowInfo.TYPE_APPLICATION) return true
+        if (screenWidth <= 0f || screenHeight <= 0f) return false
+        val bounds = Rect()
+        runCatching { root.getBoundsInScreen(bounds) }
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+        if (bounds.width() < screenWidth * SMALL_WINDOW_MAX_WIDTH_RATIO) return true
+        if (bounds.height() < screenHeight * SMALL_WINDOW_MAX_HEIGHT_RATIO) return true
+        val area = bounds.width().toFloat() * bounds.height().toFloat()
+        return area < screenWidth * screenHeight * SMALL_WINDOW_MAX_AREA_RATIO
     }
 
-    private fun collectRoots(service: AccessibilityService): List<AccessibilityNodeInfo> {
-        val ownPkg = service.packageName
-        val roots = mutableListOf<AccessibilityNodeInfo>()
-        fun addIfUnique(node: AccessibilityNodeInfo?) {
-            if (node == null) return
-            val pkg = node.packageName?.toString()
-            if (pkg == ownPkg) return
-            if (roots.none { it == node }) {
-                roots.add(node)
-            }
-        }
-
-        runCatching { addIfUnique(service.rootInActiveWindow) }
-        runCatching { service.windows }
-            .getOrNull()
-            ?.forEach { window ->
-                runCatching { addIfUnique(window.root) }
-            }
-
-        return roots
+    private fun isOwnPackage(node: AccessibilityNodeInfo, ownPackage: String?): Boolean {
+        if (ownPackage.isNullOrEmpty()) return false
+        return runCatching { node.packageName?.toString() == ownPackage }.getOrDefault(false)
     }
 
-    @Suppress("DEPRECATION")
-    private fun nodeTexts(node: AccessibilityNodeInfo): List<String> = buildList {
-        node.text?.toString()?.let { add(it) }
-        node.contentDescription?.toString()?.let { add(it) }
-        node.hintText?.toString()?.let { add(it) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            node.paneTitle?.toString()?.let { add(it) }
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            node.stateDescription?.toString()?.let { add(it) }
-        }
-        // 1.2.6: node.extras(숨은 번들 메타데이터)는 글자 후보에서 뺍니다.
-    }.map { it.trim() }.filter { it.isNotEmpty() }
+    private fun rectOf(node: AccessibilityNodeInfo): TextClickPolicy.IntRect? {
+        val bounds = Rect()
+        runCatching { node.getBoundsInScreen(bounds) }.getOrElse { return null }
+        if (bounds.width() <= 0 || bounds.height() <= 0) return null
+        return TextClickPolicy.IntRect(bounds.left, bounds.top, bounds.right, bounds.bottom)
+    }
 
-    private fun normalize(raw: String): String =
-        raw.filterNot { it.isWhitespace() }.lowercase()
+    private fun primaryAncestors(node: AccessibilityNodeInfo): List<TextClickPolicy.Ancestor> =
+        ancestorChain(node, TextClickPolicy.MAX_BUTTON_ANCESTOR_STEPS)
+
+    private fun fallbackAncestors(node: AccessibilityNodeInfo): List<TextClickPolicy.Ancestor> =
+        ancestorChain(node, TextClickPolicy.MAX_FALLBACK_ANCESTOR_STEPS)
+
+    private fun ancestorChain(node: AccessibilityNodeInfo, maxSteps: Int): List<TextClickPolicy.Ancestor> {
+        val chain = ArrayList<TextClickPolicy.Ancestor>(maxSteps)
+        var current = runCatching { node.parent }.getOrNull()
+        var step = 0
+        while (step < maxSteps) {
+            val parent = current ?: break
+            chain.add(
+                TextClickPolicy.Ancestor(
+                    className = runCatching { parent.className?.toString() }.getOrNull(),
+                    clickable = runCatching { parent.isClickable }.getOrDefault(false),
+                    enabled = runCatching { parent.isEnabled }.getOrDefault(false),
+                    bounds = rectOf(parent)
+                )
+            )
+            current = runCatching { parent.parent }.getOrNull()
+            step++
+        }
+        return chain
+    }
+
+    private fun isButtonLike(node: AccessibilityNodeInfo, ancestors: List<TextClickPolicy.Ancestor>): Boolean {
+        val facts = TextClickPolicy.Node(
+            visible = true,
+            texts = emptyList(),
+            className = runCatching { node.className?.toString() }.getOrNull(),
+            clickable = runCatching { node.isClickable }.getOrDefault(false),
+            enabled = runCatching { node.isEnabled }.getOrDefault(false),
+            bounds = rectOf(node),
+            ancestors = ancestors
+        )
+        return TextClickPolicy.isButtonLike(facts)
+    }
 
     private fun matchesKeyword(
         node: AccessibilityNodeInfo,
@@ -267,59 +452,29 @@ object TextButtonClicker {
         requireButtonLike: Boolean
     ): Boolean {
         val texts = nodeTexts(node)
-            .map { normalize(it) }
-            .filter { it.isNotEmpty() }
         if (texts.isEmpty()) return false
-        if (requireButtonLike && !isButtonLike(node)) return false
-
-        return keywords.any { keyword ->
-            val k = normalize(keyword)
-            if (k.isEmpty()) return false
-            texts.any { t -> if (k.length < 2) t == k else t.contains(k) }
-        }
+        if (!TextClickPolicy.matchesPrimaryText(texts, keywords)) return false
+        if (requireButtonLike && !isButtonLike(node, primaryAncestors(node))) return false
+        return true
     }
 
-    private fun isButtonLike(node: AccessibilityNodeInfo): Boolean {
-        val nodeBounds = Rect()
-        node.getBoundsInScreen(nodeBounds)
-        val hasNodeBounds = nodeBounds.width() > 0 && nodeBounds.height() > 0
-
-        var current: AccessibilityNodeInfo? = node
-        var step = 0
-        while (current != null && step <= MAX_BUTTON_ANCESTOR_STEPS) {
-            val className = current.className?.toString()
-            val looksLikeButtonClass = className?.contains("Button", ignoreCase = true) == true
-            if (step == 0) {
-                // 1.2.8: 글자 노드 자체가 클릭 가능하거나 버튼 클래스면 바로 버튼입니다.
-                if (current.isClickable || looksLikeButtonClass) return true
-            } else {
-                // 1.2.8: 버튼 클래스로 명시된 조상은 그대로 버튼으로 봅니다.
-                if (looksLikeButtonClass) return true
-                if (current.isClickable) {
-                    // 1.2.8: 클릭 가능한 조상이 커다란 리스트 항목·행이면, 그 안의 작은 일반 글자는 버튼이 아닙니다.
-                    if (!hasNodeBounds) return false
-                    val parentBounds = Rect()
-                    current.getBoundsInScreen(parentBounds)
-                    if (parentBounds.width() <= 0 || parentBounds.height() <= 0) return false
-                    val heightRatio = nodeBounds.height().toFloat() / parentBounds.height()
-                    val nodeArea = nodeBounds.width().toFloat() * nodeBounds.height()
-                    val parentArea = parentBounds.width().toFloat() * parentBounds.height()
-                    val areaRatio = if (parentArea > 0f) nodeArea / parentArea else 0f
-                    if (heightRatio >= MIN_BUTTON_LABEL_HEIGHT_RATIO &&
-                        areaRatio >= MIN_BUTTON_LABEL_AREA_RATIO
-                    ) {
-                        return true
-                    }
-                    // 이 클릭 가능한 조상이 너무 크면(리스트 항목 등) 더 위쪽의 클릭 가능한 컨테이너도 인정하지 않습니다.
-                    return false
-                }
-            }
-            current = current.parent
-            step++
+    @Suppress("DEPRECATION")
+    private fun nodeTexts(node: AccessibilityNodeInfo): List<String> = buildList {
+        runCatching { node.text?.toString() }.getOrNull()?.let { add(it) }
+        runCatching { node.contentDescription?.toString() }.getOrNull()?.let { add(it) }
+        runCatching { node.hintText?.toString() }.getOrNull()?.let { add(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { node.paneTitle?.toString() }.getOrNull()?.let { add(it) }
         }
-        return false
-    }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { node.stateDescription?.toString() }.getOrNull()?.let { add(it) }
+        }
+        // 1.2.6: node.extras(숨은 번들 메타데이터)는 글자 후보에서 뺍니다.
+    }.map { it.trim() }.filter { it.isNotEmpty() }
 
+    /**
+     * 1.2.11: 실제 클릭/탭 직전에 [onFound]를 호출해 실행 시각화(리플)가 정상 표시되게 합니다.
+     */
     private fun tryClickNode(
         service: AccessibilityService,
         node: AccessibilityNodeInfo,
@@ -342,16 +497,16 @@ object TextButtonClicker {
                 if (clickableAncestor == null && step > 0) {
                     clickableAncestor = candidate
                 }
+                runCatching { onFound?.invoke(cx, cy) }
                 if (candidate.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    runCatching { onFound?.invoke(cx, cy) }
                     return true
                 }
             }
             current = candidate.parent
         }
 
+        runCatching { onFound?.invoke(cx, cy) }
         if (tapAt(service, cx, cy)) {
-            runCatching { onFound?.invoke(cx, cy) }
             return true
         }
 
@@ -362,8 +517,8 @@ object TextButtonClicker {
             if (ancestorBounds.width() > 0 && ancestorBounds.height() > 0) {
                 val ax = ancestorBounds.exactCenterX()
                 val ay = ancestorBounds.exactCenterY()
+                runCatching { onFound?.invoke(ax, ay) }
                 if (tapAt(service, ax, ay)) {
-                    runCatching { onFound?.invoke(ax, ay) }
                     return true
                 }
             }

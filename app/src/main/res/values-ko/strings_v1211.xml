@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.11: 2차 팝업·카드 글자 폴백 인식 + 실패 원인 구분 -->
+    <string name="diag_autotext_clicked_fallback">팝업·카드 글자 인식(2차) → 눌렀음</string>
+    <string name="diag_reason_text_not_found">글자 노드를 찾지 못함 · 보안 창·이미지 버튼·직접 그린 화면이면 글자가 창 트리에 없을 수 있음</string>
+    <string name="diag_reason_text_not_clickable">글자는 찾았지만 버튼 판정 탈락 · 저장 좌표를 직접 지정하거나 다른 글자를 등록해 보세요</string>
+    <string name="diag_reason_tap_failed">글자·버튼은 찾았지만 탭 제스처가 실패함</string>
+    <string name="diag_reason_no_roots">화면 창 트리를 읽지 못함 · 접근성 서비스 상태를 확인하세요</string>
+    <string name="diag_autotext_fallback_reason">%1$s → 저장 좌표(%2$d, %3$d) 탭</string>
+    <string name="diag_autotext_fallback_off_reason">%1$s · 좌표 폴백 꺼짐</string>
+    <string name="diag_autotext_fallback_outside_reason">%1$s · 저장 좌표가 화면 밖</string>
+</resources>
