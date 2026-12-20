@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.13: 3차 글자 중심 직접 탭 폴백 -->
+    <string name="diag_autotext_clicked_fallback_text">일반 글자 직접 인식(3차) → 눌렀음</string>
+</resources>

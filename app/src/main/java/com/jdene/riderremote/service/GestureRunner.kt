@@ -143,6 +143,8 @@ object GestureRunner {
                     return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked))
                 TextButtonClicker.ClickStatus.CLICKED_FALLBACK ->
                     return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked_fallback))
+                TextButtonClicker.ClickStatus.CLICKED_FALLBACK_TEXT ->
+                    return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked_fallback_text))
                 else -> Unit
             }
 

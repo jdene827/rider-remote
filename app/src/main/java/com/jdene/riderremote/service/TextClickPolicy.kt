@@ -10,11 +10,13 @@ package com.jdene.riderremote.service
  *  - 글자 노드 자신이 클릭 가능하거나 Button 클래스이면 버튼.
  *  - 조상 3단계 안의 클릭 가능한 컨테이너는 글자가 컨테이너 높이의 32%·면적의 8% 이상일 때만 버튼.
  *
- * 2차(팝업·카드 글자 폴백)는 1차에서 클릭이 한 번도 없었을 때만 씁니다:
- *  - 1.2.12: 조상 6단계 안에 클릭 가능·사용 가능한 컨테이너가 있으면 팝업·일반 창을 가리지 않고,
- *    키워드(2자 이상)를 포함한 짧은 글자(키워드 + 10자 이하)라면 그 컨테이너를 누릅니다(비율 제한 완화).
- *  - 클릭 가능한 조상이 없으면, 정확히 일치(공백/대소문자 무시)하는 글자 노드가 화면의 절반을 넘지
- *    않는 영역일 때만 글자 중심 좌표를 직접 탭합니다(보수적 조건 유지).
+ * 2차(클릭 가능한 컨테이너 글자 폴백)와 3차(글자 중심 직접 탭 폴백)는 1차에서 클릭이 한 번도 없었을 때만 씁니다:
+ *  - 1.2.13: 2차 — 조상 6단계 안에 클릭 가능·사용 가능한 컨테이너가 있으면 팝업·일반 창을 가리지 않고,
+ *    키워드(2자 이상)를 포함한 짧은 글자(키워드 + 16자 이하)라면 그 컨테이너를 누릅니다.
+ *  - 1.2.13: 3차 — 2차에서도 클릭이 없으면, 클릭 가능한 조상이 없는 보이는 글자 노드의 중심을 직접 탭합니다.
+ *    정확 일치이거나, 키워드(2자 이상)를 포함한 짧은 글자(키워드 + 16자 이하)이고 경고·안내 문구가 아닐 때만입니다.
+ *  - 포함 일치에서는 경고·안내 문구([WARNING_TEXT_MARKERS])를 거부합니다(정확 일치는 사용자가 그 글자를
+ *    직접 등록한 것이므로 허용).
  *  - 보이지 않는 노드·자기 앱 노드·화면 절반을 넘는 큰 노드는 제외합니다. 숨은 메타데이터(node.extras)는
  *    [TextButtonClicker] 가 뺍니다.
  */
@@ -32,20 +34,17 @@ object TextClickPolicy {
     /** 1차: 글자 노드 면적이 클릭 가능한 조상 면적의 이 비율보다 작아도 리스트 항목 내부 글자로 봅니다. */
     const val MIN_BUTTON_LABEL_AREA_RATIO = 0.08f
 
-    /** 1차와 마찬가지로 2차 팝업 포함 일치는 두 글자 이상 키워드에만 허용합니다. */
+    /** 1차와 마찬가지로 2·3차 포함 일치는 두 글자 이상 키워드에만 허용합니다. */
     const val MIN_CONTAINS_KEYWORD_LENGTH = 2
 
     /**
-     * 2차(1.2.12): 클릭 가능한 조상 컨테이너 안의 짧은 문구는 키워드 길이 + 이 값 이하일 때만 허용합니다.
-     * 예: 키워드 "수락"(2자) → "배달을 수락하세요"(8자)·"12,500원 수락하기"(11자)까지 통과,
-     *     긴 안내문("배달을 수락하시면 취소할 수 없습니다", 16자)은 차단합니다.
+     * 2·3차(1.2.13): 짧은 문구는 키워드 길이 + 이 값 이하일 때만 허용합니다.
+     * 예: 키워드 "수락"(2자) → "신규 배달 1건을 수락해주세요."(14자), "배달을 수락하세요"(8자),
+     *     "12,500원 수락하기"(11자)까지 통과(최대 18자).
      */
-    const val MAX_FALLBACK_EXTRA_CHARS = 10
+    const val MAX_FALLBACK_EXTRA_CHARS = 16
 
-    /** 2차: 클릭 가능한 조상이 없을 때 팝업 안 글자의 포함 일치에서 허용하는 여유(보수적, 진단·직접 탭 판정용). */
-    const val MAX_POPUP_TEXT_EXTRA_CHARS = 4
-
-    /** 2차: 폴백으로 누를 글자 노드 영역의 최대 화면 면적 비율(이보다 큰 노드는 제외). */
+    /** 2차·3차: 폴백으로 누를 글자 노드 영역의 최대 화면 면적 비율(이보다 큰 노드는 제외). */
     const val MAX_FALLBACK_NODE_SCREEN_AREA_RATIO = 0.5f
 
     data class IntRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
@@ -70,7 +69,7 @@ object TextClickPolicy {
      * 판정에 필요한 노드 정보.
      *
      * @param ancestors [0] 이 부모, [1] 이 조부모 … 최대 6단계까지 채웁니다.
-     * @param inPopupWindow 팝업·다이얼로그·오버레이·작은 창 안의 노드인지.
+     * @param inPopupWindow 팝업·다이얼로그·오버레이·작은 창 안의 노드인지(1.2.13부터 일치 규칙에는 쓰지 않음).
      */
     data class Node(
         val visible: Boolean,
@@ -88,13 +87,13 @@ object TextClickPolicy {
         val area: Float get() = width * height
     }
 
-    /** 2차 폴백 판정 결과. */
+    /** 2·3차 폴백 판정 결과. */
     data class FallbackDecision(
         /** 일치한 키워드(원문). */
         val keyword: String,
         /** 공백·대소문자 제거 후 글자가 키워드와 정확히 같은지. */
         val exact: Boolean,
-        /** 누를 클릭 가능한 조상의 [Node.ancestors] 인덱스. 없으면 null(글자 중심 직접 탭). */
+        /** 누를 클릭 가능한 조상의 [Node.ancestors] 인덱스. null이면 글자 중심 직접 탭(3차). */
         val clickableAncestorIndex: Int?,
         /** 누를 글자 노드 영역. */
         val anchorBounds: IntRect
@@ -103,9 +102,11 @@ object TextClickPolicy {
     enum class Verdict {
         /** 1차 버튼 모양 노드에서 누를 대상 선택. */
         PRIMARY,
-        /** 2차 팝업·카드 글자 폴백에서 누를 대상 선택. */
+        /** 2차 폴백: 클릭 가능한 조상 컨테이너를 누를 대상으로 선택. */
         FALLBACK,
-        /** 글자는 찾았지만 버튼 판정·2차 조건을 모두 통과하지 못함. */
+        /** 3차 폴백: 클릭 가능한 조상이 없는 글자 노드 중심을 직접 탭할 대상으로 선택. */
+        FALLBACK_TEXT,
+        /** 글자는 찾았지만 버튼 판정·폴백 조건을 모두 통과하지 못함. */
         TEXT_FOUND_NOT_CLICKABLE,
         /** 글자 자체를 찾지 못함. */
         TEXT_NOT_FOUND
@@ -119,6 +120,25 @@ object TextClickPolicy {
     )
 
     fun normalize(raw: String): String = raw.filterNot { it.isWhitespace() }.lowercase()
+
+    /**
+     * 1.2.13: 포함 일치에서 오클릭을 막기 위해 거부하는 경고·안내 문구 표시(공백 제거·소문자 기준, 특정 앱 이름 없음).
+     * 정확 일치(`t == k`)에는 적용하지 않습니다.
+     */
+    val WARNING_TEXT_MARKERS: List<String> = listOf(
+        "취소할 수 없습니다",
+        "불가",
+        "실패",
+        "오류",
+        "안내",
+        "cannot",
+        "unavailable",
+        "failed"
+    ).map { normalize(it) }
+
+    /** 1.2.13: 정규화된 글자에 경고·안내 문구 표시가 들어 있는지. */
+    fun hasWarningMarker(normalizedText: String): Boolean =
+        WARNING_TEXT_MARKERS.any { normalizedText.contains(it) }
 
     fun cleanedKeywords(keywords: List<String>): List<String> =
         keywords.map { it.trim() }.filter { it.isNotEmpty() }
@@ -163,20 +183,12 @@ object TextClickPolicy {
     }
 
     /**
-     * 2차 글자 일치. 일치한 원문 키워드를 돌려주고, 없으면 null.
-     *  - 정확 일치(`t == k`)는 언제나 허용.
-     *  - 포함 일치는 두 글자 이상 키워드이고 다음 중 하나일 때만 허용합니다.
-     *      · [hasClickableContainer] 가 true(조상 6단계 안에 클릭 가능·사용 가능한 컨테이너가 있음):
-     *        팝업·일반 창을 가리지 않고 글자 길이가 키워드 + [MAX_FALLBACK_EXTRA_CHARS] 이하.
-     *      · [inPopupWindow] 가 true(클릭 가능한 조상 없이 팝업 안 글자만 텍스트로 일치):
-     *        글자 길이가 키워드 + [MAX_POPUP_TEXT_EXTRA_CHARS] 이하(보수적).
+     * 2·3차 글자 일치. 일치한 원문 키워드를 돌려주고, 없으면 null.
+     *  - 정확 일치(`t == k`)는 경고 문구라도 언제나 허용합니다(사용자가 그 글자 자체를 등록한 경우).
+     *  - 포함 일치는 두 글자 이상 키워드이고, 글자 길이가 키워드 + [MAX_FALLBACK_EXTRA_CHARS] 이하이며,
+     *    경고·안내 문구([WARNING_TEXT_MARKERS])가 없을 때만 허용합니다.
      */
-    fun fallbackTextMatch(
-        texts: List<String>,
-        keywords: List<String>,
-        inPopupWindow: Boolean,
-        hasClickableContainer: Boolean = false
-    ): String? {
+    fun fallbackTextMatch(texts: List<String>, keywords: List<String>): String? {
         val normTexts = texts.map { normalize(it) }.filter { it.isNotEmpty() }
         if (normTexts.isEmpty()) return null
         for (rawKeyword in keywords) {
@@ -185,12 +197,8 @@ object TextClickPolicy {
             for (t in normTexts) {
                 if (t == k) return rawKeyword
                 if (k.length < MIN_CONTAINS_KEYWORD_LENGTH || !t.contains(k)) continue
-                val extraChars = t.length - k.length
-                val withinContainerLimit =
-                    hasClickableContainer && extraChars <= MAX_FALLBACK_EXTRA_CHARS
-                val withinPopupLimit =
-                    inPopupWindow && extraChars <= MAX_POPUP_TEXT_EXTRA_CHARS
-                if (withinContainerLimit || withinPopupLimit) return rawKeyword
+                if (hasWarningMarker(t)) continue
+                if (t.length - k.length <= MAX_FALLBACK_EXTRA_CHARS) return rawKeyword
             }
         }
         return null
@@ -211,42 +219,53 @@ object TextClickPolicy {
             .take(MAX_FALLBACK_ANCESTOR_STEPS)
             .indexOfFirst { it.clickable && it.enabled && it.bounds != null && it.bounds.usable }
 
-    /**
-     * 2차 폴백 판정. 통과하면 누를 방법([FallbackDecision])을, 아니면 null을 돌려줍니다.
-     */
-    fun fallbackDecision(node: Node, keywords: List<String>, screen: Screen): FallbackDecision? {
-        if (!node.visible || node.ownPackage) return null
-        val bounds = node.bounds ?: return null
-        if (!bounds.usable) return null
+    private fun passesFallbackGuards(node: Node, screen: Screen): Boolean {
+        if (!node.visible || node.ownPackage) return false
+        val bounds = node.bounds ?: return false
+        if (!bounds.usable) return false
         // 화면 절반을 넘는 큰 글자 노드는 폴백 대상에서 제외합니다.
         if (screen.area > 0f && bounds.area.toFloat() > screen.area * MAX_FALLBACK_NODE_SCREEN_AREA_RATIO) {
-            return null
+            return false
         }
-
-        // 1차보다 완화한 조건: 조상 6단계 안의 클릭 가능·사용 가능한 컨테이너(비율 제한 없음).
-        val clickableAncestorIndex = findClickableAncestorIndex(node.ancestors)
-        val hasClickableContainer = clickableAncestorIndex >= 0
-        val keyword = fallbackTextMatch(
-            node.texts,
-            keywords,
-            node.inPopupWindow,
-            hasClickableContainer
-        ) ?: return null
-        val exact = isExactTextMatch(node.texts, keyword)
-
-        if (hasClickableContainer) {
-            return FallbackDecision(keyword, exact, clickableAncestorIndex, bounds)
-        }
-
-        // 클릭 가능한 조상이 없으면 정확히 일치하는 글자만 직접 탭합니다(보수적 조건 유지).
-        if (!exact) return null
-        return FallbackDecision(keyword, exact, null, bounds)
+        return true
     }
 
     /**
+     * 2차 폴백 판정: 조상 [MAX_FALLBACK_ANCESTOR_STEPS]단계 안에 클릭 가능·사용 가능한 컨테이너가 있을 때
+     * 그 컨테이너를 누를 판정을 돌려줍니다. 없으면 null.
+     */
+    fun containerFallbackDecision(node: Node, keywords: List<String>, screen: Screen): FallbackDecision? {
+        if (!passesFallbackGuards(node, screen)) return null
+        val bounds = node.bounds ?: return null
+        val clickableAncestorIndex = findClickableAncestorIndex(node.ancestors)
+        if (clickableAncestorIndex < 0) return null
+        val keyword = fallbackTextMatch(node.texts, keywords) ?: return null
+        val exact = isExactTextMatch(node.texts, keyword)
+        return FallbackDecision(keyword, exact, clickableAncestorIndex, bounds)
+    }
+
+    /**
+     * 3차 폴백 판정(1.2.13): 클릭 가능한 조상이 없는 보이는 글자 노드의 중심을 직접 탭할 판정을 돌려줍니다.
+     * 클릭 가능한 조상이 있으면 2차 폴백이 맡으므로 null.
+     */
+    fun textCenterFallbackDecision(node: Node, keywords: List<String>, screen: Screen): FallbackDecision? {
+        if (!passesFallbackGuards(node, screen)) return null
+        val bounds = node.bounds ?: return null
+        if (findClickableAncestorIndex(node.ancestors) >= 0) return null
+        val keyword = fallbackTextMatch(node.texts, keywords) ?: return null
+        val exact = isExactTextMatch(node.texts, keyword)
+        return FallbackDecision(keyword, exact, null, bounds)
+    }
+
+    /** 2차(클릭 가능한 조상 컨테이너) 우선, 없으면 3차(글자 중심 직접 탭) 판정을 돌려줍니다. */
+    fun fallbackDecision(node: Node, keywords: List<String>, screen: Screen): FallbackDecision? =
+        containerFallbackDecision(node, keywords, screen) ?: textCenterFallbackDecision(node, keywords, screen)
+
+    /**
      * 화면 순서대로 나열한 노드들에 전체 판정 순서를 적용합니다.
-     * 1차(버튼 모양 노드)를 모든 노드에서 먼저 찾고, 하나도 없을 때만 2차 폴백을 찾습니다.
-     * 실제 안드로이드 탐색([TextButtonClicker])과 같은 규칙([matchesPrimaryText]·[isButtonLike]·[fallbackDecision])을 씁니다.
+     * 1차(버튼 모양 노드) → 2차(클릭 가능한 조상 컨테이너) → 3차(글자 중심 직접 탭) 순서로 찾습니다.
+     * 실제 안드로이드 탐색([TextButtonClicker])과 같은 규칙([matchesPrimaryText]·[isButtonLike]·
+     * [containerFallbackDecision]·[textCenterFallbackDecision])을 씁니다.
      */
     fun selectTarget(nodes: List<Node>, keywords: List<String>, screen: Screen): Selection {
         val cleaned = cleanedKeywords(keywords)
@@ -263,8 +282,13 @@ object TextClickPolicy {
         }
 
         nodes.forEachIndexed { index, node ->
-            val decision = fallbackDecision(node, cleaned, screen) ?: return@forEachIndexed
+            val decision = containerFallbackDecision(node, cleaned, screen) ?: return@forEachIndexed
             return Selection(Verdict.FALLBACK, nodeIndex = index, fallback = decision)
+        }
+
+        nodes.forEachIndexed { index, node ->
+            val decision = textCenterFallbackDecision(node, cleaned, screen) ?: return@forEachIndexed
+            return Selection(Verdict.FALLBACK_TEXT, nodeIndex = index, fallback = decision)
         }
 
         return if (sawText) {
