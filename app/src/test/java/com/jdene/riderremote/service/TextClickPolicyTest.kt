@@ -8,8 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 1.2.11 팝업 인식 개선 · 1.2.12 일반 창/큰 바텀시트 짧은 문구 인식 개선의 핵심 판정 로직 단위 테스트.
- * 안드로이드 API 없이 [TextClickPolicy]의 순수 규칙만 검증합니다.
+ * 1.2.11 팝업 인식 개선 · 1.2.12 일반 창/큰 바텀시트 짧은 문구 인식 개선 ·
+ * 1.2.13 수락 요청 문구 인식 확대(+16자) · 경고 문구 가드 · 3차 글자 중심 직접 탭 폴백의
+ * 핵심 판정 로직 단위 테스트. 안드로이드 API 없이 [TextClickPolicy]의 순수 규칙만 검증합니다.
  */
 class TextClickPolicyTest {
 
@@ -125,7 +126,7 @@ class TextClickPolicyTest {
         )
     }
 
-    // ---- selectTarget: 1차 우선, 1차 0건일 때만 2차 ----
+    // ---- selectTarget: 1차 우선, 1차 0건일 때만 2차 → 3차 ----
 
     @Test
     fun selectTarget_primaryFound_neverUsesFallbackEvenIfFallbackCandidateComesFirst() {
@@ -175,19 +176,19 @@ class TextClickPolicyTest {
     }
 
     @Test
-    fun selectTarget_popupContainsText_nonExactNeedsClickableAncestor() {
+    fun selectTarget_popupContainsText_passesViaContainerOrTextCenter() {
         val text = node(
             texts = listOf("신규 배달"),
             bounds = rect(200, 500, 600, 580),
             inPopupWindow = true
         )
-        // 클릭 가능한 조상 없음 + 비정확 일치 → 2차 불가
-        assertEquals(
-            TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
-            TextClickPolicy.selectTarget(listOf(text), listOf("신규"), screen).verdict
-        )
+        // 1.2.13: 클릭 가능한 조상이 없어도 3차 폴백(글자 중심 직접 탭)으로 통과합니다.
+        val textSelection = TextClickPolicy.selectTarget(listOf(text), listOf("신규"), screen)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK_TEXT, textSelection.verdict)
+        assertNull(textSelection.fallback!!.clickableAncestorIndex)
+        assertFalse(textSelection.fallback!!.exact)
 
-        // 팝업 안 + 클릭 가능한 카드 컨테이너 → 2차 통과(비정확)
+        // 팝업 안 + 클릭 가능한 카드 컨테이너 → 2차 폴백(컨테이너 클릭) 통과(비정확)
         val inCard = text.copy(
             ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200)))
         )
@@ -213,21 +214,43 @@ class TextClickPolicyTest {
     }
 
     @Test
-    fun selectTarget_nonPopupContainsTextWithoutClickableAncestor_rejected() {
+    fun selectTarget_nonPopupContainsTextWithoutClickableAncestor_passesViaTextCenterFallback() {
+        // 1.2.13: 일반 창에서도 클릭 가능한 조상이 없으면 3차 폴백(글자 중심 직접 탭)으로 통과합니다.
         val text = node(
             texts = listOf("신규 배달"),
             bounds = rect(200, 500, 600, 580),
             inPopupWindow = false
         )
         val selection = TextClickPolicy.selectTarget(listOf(text), listOf("신규"), screen)
-        assertEquals(TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE, selection.verdict)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK_TEXT, selection.verdict)
+        assertEquals(0, selection.nodeIndex)
+        assertNull(selection.fallback!!.clickableAncestorIndex)
+    }
+
+    @Test
+    fun selectTarget_containerFallbackHasPriorityOverTextCenterFallback() {
+        // 3차 대상(클릭 가능한 조상 없음)이 앞에 있어도, 2차 대상(컨테이너)을 먼저 고릅니다.
+        val plainText = node(
+            texts = listOf("신규 배달 1건을 수락해주세요."),
+            bounds = rect(100, 100, 900, 180),
+            inPopupWindow = false
+        )
+        val cardLabel = node(
+            texts = listOf("신규 배달 1건을 수락해주세요."),
+            bounds = rect(100, 500, 900, 580),
+            ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200)))
+        )
+        val selection = TextClickPolicy.selectTarget(listOf(plainText, cardLabel), listOf("수락"), screen)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK, selection.verdict)
+        assertEquals(1, selection.nodeIndex)
+        assertEquals(0, selection.fallback!!.clickableAncestorIndex)
     }
 
     // ---- 1.2.12: 팝업·일반 창 공통 짧은 문구 폴백 ----
 
     @Test
     fun fallback_1_2_12_acceptPhraseWithClickableContainer_passesInPopupAndFullScreen() {
-        // "배달을 수락하세요" → 공백 제거 8자, 키워드 "수락"(2자) + 10자 이내
+        // "배달을 수락하세요" → 공백 제거 8자, 키워드 "수락"(2자) + 16자 이내
         val bounds = rect(100, 500, 700, 580)
         val ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200)))
 
@@ -248,11 +271,22 @@ class TextClickPolicyTest {
         assertEquals(TextClickPolicy.Verdict.FALLBACK, fullScreenSelection.verdict)
         assertEquals(0, fullScreenSelection.fallback!!.clickableAncestorIndex)
         assertEquals("수락", fullScreenSelection.fallback!!.keyword)
+
+        // 1.2.13: 클릭 가능한 조상이 없어도 3차 폴백(글자 중심 직접 탭)으로 통과합니다.
+        val noAncestorText = node(
+            texts = listOf("배달을 수락하세요"),
+            bounds = bounds,
+            inPopupWindow = false
+        )
+        val noAncestorSelection = TextClickPolicy.selectTarget(listOf(noAncestorText), listOf("수락"), screen)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK_TEXT, noAncestorSelection.verdict)
+        assertNull(noAncestorSelection.fallback!!.clickableAncestorIndex)
+        assertEquals("수락", noAncestorSelection.fallback!!.keyword)
     }
 
     @Test
     fun fallback_1_2_12_pricePhraseWithClickableContainer_passes() {
-        // "12,500원 수락하기" → 공백 제거 11자, 키워드 "수락"(2자) + 10자 이내
+        // "12,500원 수락하기" → 공백 제거 11자, 키워드 "수락"(2자) + 16자 이내
         val priceText = node(
             texts = listOf("12,500원 수락하기"),
             bounds = rect(300, 600, 800, 680),
@@ -265,34 +299,120 @@ class TextClickPolicyTest {
         assertEquals(0, selection.fallback!!.clickableAncestorIndex)
         assertFalse(selection.fallback!!.exact)
         assertEquals("수락", selection.fallback!!.keyword)
+
+        // 1.2.13: 클릭 가능한 조상이 없어도 3차 폴백으로 통과합니다.
+        val plainPriceText = priceText.copy(ancestors = emptyList())
+        val plainSelection = TextClickPolicy.selectTarget(listOf(plainPriceText), listOf("수락"), screen)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK_TEXT, plainSelection.verdict)
+        assertNull(plainSelection.fallback!!.clickableAncestorIndex)
+        assertEquals("수락", plainSelection.fallback!!.keyword)
+    }
+
+    @Test
+    fun fallback_1_2_13_newDeliveryAcceptPrompt_passesWithAndWithoutClickableAncestor() {
+        // 실기기 문구: "신규 배달 1건을 수락해주세요." → 공백 제거 14자, 키워드 "수락"(2자) + 16 = 18자 이내
+        val bounds = rect(100, 500, 900, 580)
+        val withContainer = node(
+            texts = listOf("신규 배달 1건을 수락해주세요."),
+            bounds = bounds,
+            ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200))),
+            inPopupWindow = true
+        )
+        assertFalse(TextClickPolicy.isButtonLike(withContainer))
+
+        // 클릭 가능한 조상 컨테이너가 있으면 2차 폴백으로 컨테이너를 누릅니다.
+        val containerSelection = TextClickPolicy.selectTarget(listOf(withContainer), listOf("수락"), screen)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK, containerSelection.verdict)
+        assertEquals(0, containerSelection.fallback!!.clickableAncestorIndex)
+        assertEquals("수락", containerSelection.fallback!!.keyword)
+        assertFalse(containerSelection.fallback!!.exact)
+
+        // 클릭 가능한 조상이 없어도 3차 폴백(글자 중심 직접 탭)으로 통과해야 합니다.
+        val plain = withContainer.copy(ancestors = emptyList(), inPopupWindow = false)
+        assertFalse(TextClickPolicy.isButtonLike(plain))
+        val textSelection = TextClickPolicy.selectTarget(listOf(plain), listOf("수락"), screen)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK_TEXT, textSelection.verdict)
+        assertEquals(0, textSelection.nodeIndex)
+        assertNull(textSelection.fallback!!.clickableAncestorIndex)
+        assertFalse(textSelection.fallback!!.exact)
+        assertEquals("수락", textSelection.fallback!!.keyword)
+        assertEquals(500f, textSelection.fallback!!.anchorBounds.centerX)
+        assertEquals(540f, textSelection.fallback!!.anchorBounds.centerY)
     }
 
     @Test
     fun fallback_1_2_12_longNoticeSentence_rejected() {
-        // "배달을 수락하시면 취소할 수 없습니다" → 공백 제거 16자 > 키워드 2자 + 10자 → 거부
+        // "배달을 수락하시면 취소할 수 없습니다" → 공백 제거 16자(키워드 2자 + 16 이내)이지만
+        // 1.2.13 경고·안내 문구 가드("취소할 수 없습니다")로 거부됩니다.
         val sentenceBounds = rect(100, 500, 900, 580)
-        val ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200)))
-        listOf(true, false).forEach { inPopup ->
-            val sentence = node(
-                texts = listOf("배달을 수락하시면 취소할 수 없습니다"),
-                bounds = sentenceBounds,
-                ancestors = ancestors,
-                inPopupWindow = inPopup
-            )
-            assertNull(TextClickPolicy.fallbackDecision(sentence, listOf("수락"), screen))
-            assertEquals(
-                TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
-                TextClickPolicy.selectTarget(listOf(sentence), listOf("수락"), screen).verdict
-            )
+        val ancestorCases = listOf(
+            listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200))),
+            emptyList()
+        )
+        ancestorCases.forEach { ancestors ->
+            listOf(true, false).forEach { inPopup ->
+                val sentence = node(
+                    texts = listOf("배달을 수락하시면 취소할 수 없습니다"),
+                    bounds = sentenceBounds,
+                    ancestors = ancestors,
+                    inPopupWindow = inPopup
+                )
+                assertNull(TextClickPolicy.fallbackDecision(sentence, listOf("수락"), screen))
+                assertEquals(
+                    TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
+                    TextClickPolicy.selectTarget(listOf(sentence), listOf("수락"), screen).verdict
+                )
+            }
         }
     }
 
     @Test
-    fun fallback_1_2_12_containerLengthLimit_allowsKeywordPlusTenOnly() {
-        // 키워드 "수락"(2자): +10자(12자) 통과, +11자(13자) 거부
+    fun fallback_1_2_13_warningMarkersRejectedForContainsMatch() {
+        val ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200)))
+        val warnings = listOf(
+            "배달을 수락하시면 취소할 수 없습니다",
+            "수락 불가",
+            "수락 실패",
+            "수락 오류",
+            "수락 안내",
+            "수락 cannot",
+            "수락 unavailable",
+            "수락 failed"
+        )
+        warnings.forEach { warning ->
+            listOf(true, false).forEach { hasContainer ->
+                val label = node(
+                    texts = listOf(warning),
+                    bounds = rect(100, 500, 900, 580),
+                    ancestors = if (hasContainer) ancestors else emptyList(),
+                    inPopupWindow = false
+                )
+                assertNull(TextClickPolicy.fallbackDecision(label, listOf("수락"), screen))
+                assertEquals(
+                    TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
+                    TextClickPolicy.selectTarget(listOf(label), listOf("수락"), screen).verdict
+                )
+            }
+        }
+    }
+
+    @Test
+    fun fallback_1_2_13_exactKeywordMatchNotBlockedByWarningGuard() {
+        // 정확 일치는 사용자가 그 글자 자체를 등록한 것이므로 경고 단어라도 허용합니다.
+        assertEquals("안내", TextClickPolicy.fallbackTextMatch(listOf("안내"), listOf("안내")))
+        val exact = node(texts = listOf("안내"), bounds = rect(100, 100, 300, 160))
+        val decision = TextClickPolicy.fallbackDecision(exact, listOf("안내"), screen)
+        assertNotNull(decision)
+        assertTrue(decision!!.exact)
+        assertNull(decision.clickableAncestorIndex)
+    }
+
+    @Test
+    fun fallback_1_2_12_containerLengthLimit_allowsKeywordPlusSixteenOnly() {
+        // 키워드 "수락"(2자): +16자(18자) 통과, +17자(19자) 거부 — 컨테이너·3차 공통
         val ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200)))
         val atLimit = node(
-            texts = listOf("수락" + "가".repeat(10)),
+            texts = listOf("수락" + "가".repeat(16)),
             bounds = rect(100, 500, 900, 580),
             ancestors = ancestors
         )
@@ -300,25 +420,42 @@ class TextClickPolicyTest {
             TextClickPolicy.Verdict.FALLBACK,
             TextClickPolicy.selectTarget(listOf(atLimit), listOf("수락"), screen).verdict
         )
-        val overLimit = atLimit.copy(texts = listOf("수락" + "가".repeat(11)))
+        assertEquals(
+            TextClickPolicy.Verdict.FALLBACK_TEXT,
+            TextClickPolicy.selectTarget(listOf(atLimit.copy(ancestors = emptyList())), listOf("수락"), screen).verdict
+        )
+        val overLimit = atLimit.copy(texts = listOf("수락" + "가".repeat(17)))
         assertNull(TextClickPolicy.fallbackDecision(overLimit, listOf("수락"), screen))
         assertEquals(
             TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
             TextClickPolicy.selectTarget(listOf(overLimit), listOf("수락"), screen).verdict
         )
+        assertNull(TextClickPolicy.fallbackDecision(overLimit.copy(ancestors = emptyList()), listOf("수락"), screen))
     }
 
-    // ---- 2차: 긴 문장 오클릭 차단 ----
+    @Test
+    fun fallback_1_2_13_containsLimit_inFallbackTextMatch() {
+        // "신규"(2자) + 16자 = 18자 이하 포함 일치 허용, + 17자 거부
+        assertEquals("신규", TextClickPolicy.fallbackTextMatch(listOf("신규배달도착완료"), listOf("신규")))
+        assertEquals(
+            "신규",
+            TextClickPolicy.fallbackTextMatch(listOf("신규" + "가".repeat(16)), listOf("신규"))
+        )
+        assertNull(TextClickPolicy.fallbackTextMatch(listOf("신규" + "가".repeat(17)), listOf("신규")))
+    }
+
+    // ---- 2·3차: 긴 문장 오클릭 차단 ----
 
     @Test
     fun fallback_longSentenceInPopup_blockedEvenWithClickableContainer() {
+        // 공백 제거 23자 > 키워드 "신규"(2자) + 16자 → 길이 상한 차단
         val sentence = node(
-            texts = listOf("신규 배달을 수락하시겠습니까?"),
+            texts = listOf("신규 배달 요청이 도착했습니다 지금 바로 확인해 주세요"),
             bounds = rect(100, 500, 900, 580),
             ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200))),
             inPopupWindow = true
         )
-        assertNull(TextClickPolicy.fallbackTextMatch(sentence.texts, listOf("신규"), true))
+        assertNull(TextClickPolicy.fallbackTextMatch(sentence.texts, listOf("신규")))
         assertNull(TextClickPolicy.fallbackDecision(sentence, listOf("신규"), screen))
         val selection = TextClickPolicy.selectTarget(listOf(sentence), listOf("신규"), screen)
         assertEquals(TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE, selection.verdict)
@@ -326,22 +463,38 @@ class TextClickPolicyTest {
 
     @Test
     fun fallback_longSentenceWithoutClickableAncestor_blocked() {
+        // 공백 제거 23자 > 키워드 "신규"(2자) + 16자 → 3차 폴백에서도 차단
         val sentence = node(
-            texts = listOf("신규 배달을 수락하시겠습니까?"),
+            texts = listOf("신규 배달 요청이 도착했습니다 지금 바로 확인해 주세요"),
             bounds = rect(100, 500, 900, 580),
             inPopupWindow = true
         )
-        assertNull(TextClickPolicy.fallbackDecision(sentence, listOf("수락"), screen))
+        assertNull(TextClickPolicy.fallbackDecision(sentence, listOf("신규"), screen))
+        assertEquals(
+            TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
+            TextClickPolicy.selectTarget(listOf(sentence), listOf("신규"), screen).verdict
+        )
     }
 
     @Test
-    fun fallback_popupContains_allowsOnlyKeywordPlusFourChars() {
-        // "신규" (2자) + 4자 = 6자 이하만 포함 일치 허용
-        assertEquals("신규", TextClickPolicy.fallbackTextMatch(listOf("신규배달도착"), listOf("신규"), true))
-        assertNull(TextClickPolicy.fallbackTextMatch(listOf("신규배달도착완료"), listOf("신규"), true))
+    fun fallback_1_2_13_overLongPromptRejectedInBothPasses() {
+        // 23자 글자는 키워드 "신규"(2자)·"수락"(2자) 모두에게 +16자를 넘습니다.
+        val overLong = "신규 배달 요청이 도착했습니다 지금 바로 확인해 주세요"
+        val ancestors = listOf(ancestor(clickable = true, bounds = rect(0, 400, 1080, 1200)))
+        val candidates = listOf(
+            node(texts = listOf(overLong), bounds = rect(100, 500, 900, 580), ancestors = ancestors),
+            node(texts = listOf(overLong), bounds = rect(100, 500, 900, 580))
+        )
+        candidates.forEach { target ->
+            assertNull(TextClickPolicy.fallbackDecision(target, listOf("신규"), screen))
+            assertEquals(
+                TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
+                TextClickPolicy.selectTarget(listOf(target), listOf("신규"), screen).verdict
+            )
+        }
     }
 
-    // ---- 2차: 정확 일치 직접 탭 + 큰 배경 차단 ----
+    // ---- 2·3차: 정확 일치 직접 탭 + 큰 배경 차단 ----
 
     @Test
     fun fallback_exactShortTextWithoutClickableAncestor_tapsNodeCenter() {
@@ -353,7 +506,7 @@ class TextClickPolicyTest {
         assertEquals(400f, decision.anchorBounds.centerX)
         assertEquals(530f, decision.anchorBounds.centerY)
         val selection = TextClickPolicy.selectTarget(listOf(label), listOf("신규"), screen)
-        assertEquals(TextClickPolicy.Verdict.FALLBACK, selection.verdict)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK_TEXT, selection.verdict)
     }
 
     @Test
@@ -376,14 +529,19 @@ class TextClickPolicyTest {
     }
 
     @Test
-    fun fallback_disabledClickableAncestor_notUsedForNonExact() {
+    fun fallback_disabledClickableAncestor_fallsThroughToTextCenter() {
+        // 비활성 클릭 가능 조상은 컨테이너로 쓰지 않고, 3차 폴백(글자 중심 직접 탭)으로 처리합니다.
         val text = node(
             texts = listOf("신규 배달"),
             bounds = rect(200, 500, 600, 580),
             ancestors = listOf(ancestor(clickable = true, enabled = false, bounds = rect(0, 400, 1080, 1200))),
             inPopupWindow = true
         )
-        assertNull(TextClickPolicy.fallbackDecision(text, listOf("신규"), screen))
+        val decision = TextClickPolicy.fallbackDecision(text, listOf("신규"), screen)
+        assertNotNull(decision)
+        assertNull(decision!!.clickableAncestorIndex)
+        val selection = TextClickPolicy.selectTarget(listOf(text), listOf("신규"), screen)
+        assertEquals(TextClickPolicy.Verdict.FALLBACK_TEXT, selection.verdict)
     }
 
     // ---- 오클릭 방지 가드 ----
@@ -423,5 +581,31 @@ class TextClickPolicyTest {
         assertNull(TextClickPolicy.fallbackDecision(zero, listOf("신규"), screen))
         val nullBounds = node(texts = listOf("신규"), bounds = null)
         assertNull(TextClickPolicy.fallbackDecision(nullBounds, listOf("신규"), screen))
+    }
+
+    @Test
+    fun fallback_1_2_13_thirdPassGuards_stillRejectOwnPackageInvisibleAndHugeNode() {
+        val prompt = "신규 배달 1건을 수락해주세요."
+        val bounds = rect(100, 500, 900, 580)
+        val own = node(texts = listOf(prompt), bounds = bounds, ownPackage = true)
+        val invisible = node(texts = listOf(prompt), bounds = bounds, visible = false)
+        val huge = node(texts = listOf(prompt), bounds = rect(0, 400, 1080, 2000))
+
+        listOf(own, invisible, huge).forEach { target ->
+            assertNull(TextClickPolicy.textCenterFallbackDecision(target, listOf("수락"), screen))
+            assertNull(TextClickPolicy.fallbackDecision(target, listOf("수락"), screen))
+        }
+        assertEquals(
+            TextClickPolicy.Verdict.TEXT_NOT_FOUND,
+            TextClickPolicy.selectTarget(listOf(own), listOf("수락"), screen).verdict
+        )
+        assertEquals(
+            TextClickPolicy.Verdict.TEXT_NOT_FOUND,
+            TextClickPolicy.selectTarget(listOf(invisible), listOf("수락"), screen).verdict
+        )
+        assertEquals(
+            TextClickPolicy.Verdict.TEXT_FOUND_NOT_CLICKABLE,
+            TextClickPolicy.selectTarget(listOf(huge), listOf("수락"), screen).verdict
+        )
     }
 }

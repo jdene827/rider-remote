@@ -34,6 +34,11 @@ import com.jdene.riderremote.data.ScreenPoint
  * 1.2.12: 2차 폴백은 클릭 가능한 조상 컨테이너가 있으면 팝업·일반 창을 가리지 않고 키워드를
  * 포함한 짧은 문구(키워드 + 10자 이하)를 그 컨테이너로 누릅니다. 조상 정보를 먼저 넘겨
  * [TextClickPolicy.fallbackTextMatch]·[TextClickPolicy.fallbackDecision]의 같은 규칙을 씁니다.
+ *
+ * 1.2.13: 2차 폴백의 길이 여유를 키워드 + 16자로 넓히고, 포함 일치에서 경고·안내 문구
+ * ([TextClickPolicy.WARNING_TEXT_MARKERS])를 거부합니다. 1·2차에서 클릭이 한 번도 없었으면
+ * **3차 폴백**으로 클릭 가능한 조상이 없는 글자 노드의 중심을 직접 탭합니다(보이는 노드·자기 앱 제외·
+ * 유효한 영역·화면 절반 이하).
  */
 object TextButtonClicker {
 
@@ -52,8 +57,11 @@ object TextButtonClicker {
         /** 1차(버튼 모양 노드)에서 눌렀습니다. */
         CLICKED_PRIMARY,
 
-        /** 2차(팝업·카드 글자 폴백)에서 눌렀습니다. */
+        /** 2차(클릭 가능한 조상 컨테이너 글자 폴백)에서 눌렀습니다. */
         CLICKED_FALLBACK,
+
+        /** 3차(클릭 가능한 조상이 없는 글자 노드 중심 직접 탭)에서 눌렀습니다. */
+        CLICKED_FALLBACK_TEXT,
 
         /** 글자·버튼은 찾았고 누르기를 시도했지만 시스템 동작이 모두 실패했습니다. */
         GESTURE_FAILED,
@@ -91,14 +99,19 @@ object TextButtonClicker {
         keywords: List<String>,
         onFound: ((Float, Float) -> Unit)? = null
     ): Boolean = clickWithResult(service, keywords, onFound).let {
-        it == ClickStatus.CLICKED_PRIMARY || it == ClickStatus.CLICKED_FALLBACK
+        it == ClickStatus.CLICKED_PRIMARY ||
+            it == ClickStatus.CLICKED_FALLBACK ||
+            it == ClickStatus.CLICKED_FALLBACK_TEXT
     }
 
     /**
      * 1.2.11: 글자를 찾아 누르고 결과 상태를 돌려줍니다.
      *
      * 1차: 보이는 버튼 모양 노드만 플랫폼 API → 전체 DFS 순서로 누릅니다(1.2.8 규칙 그대로).
-     * 2차: 1차에서 클릭이 0건일 때만 [TextClickPolicy.fallbackDecision]을 통과하는 글자를 누릅니다.
+     * 2차: 1차에서 클릭이 0건일 때만 [TextClickPolicy.containerFallbackDecision]을 통과하는 글자의
+     *      클릭 가능한 조상 컨테이너를 누릅니다.
+     * 3차: 1·2차에서 클릭이 0건일 때만 [TextClickPolicy.textCenterFallbackDecision]을 통과하는 글자
+     *      노드의 중심을 직접 탭합니다(1.2.13).
      */
     fun clickWithResult(
         service: AccessibilityService,
@@ -179,7 +192,7 @@ object TextButtonClicker {
                         sawText = true
                         // 1.2.12: 조상 목록을 먼저 읽어 클릭 가능한 컨테이너 여부까지 넘깁니다.
                         // 2차 일치([TextClickPolicy.fallbackTextMatch])는 1차 글자 일치의 부분집합이므로
-                        // 여기서는 조상·판정을 한 번에 [TextClickPolicy.fallbackDecision]으로 확인합니다.
+                        // 여기서는 조상·판정을 한 번에 [TextClickPolicy.containerFallbackDecision]으로 확인합니다.
                         val ancestors = fallbackAncestors(node)
                         val facts = TextClickPolicy.Node(
                             visible = true,
@@ -192,7 +205,7 @@ object TextButtonClicker {
                             ancestors = ancestors,
                             inPopupWindow = entry.popupLike
                         )
-                        if (TextClickPolicy.fallbackDecision(facts, cleaned, screen) != null) {
+                        if (TextClickPolicy.containerFallbackDecision(facts, cleaned, screen) != null) {
                             if (tryClickNode(service, node, onFound)) return ClickStatus.CLICKED_FALLBACK
                             clickAttemptFailed = true
                         }
@@ -202,6 +215,46 @@ object TextButtonClicker {
                 val childCount = node.childCount
                 for (i in (childCount - 1) downTo 0) {
                     node.getChild(i)?.let { fallbackStack.addFirst(it) }
+                }
+            }
+        }
+
+        // 3차 폴백(1.2.13): 1·2차에서 클릭이 한 번도 없었을 때만.
+        // 클릭 가능한 조상이 없는 글자 노드의 중심을 직접 탭합니다.
+        for (entry in rootEntries) {
+            val textStack = ArrayDeque<AccessibilityNodeInfo>()
+            textStack.addFirst(entry.root)
+            var textVisited = 0
+            while (textStack.isNotEmpty() && textVisited < MAX_VISITED_NODES) {
+                val node = textStack.removeFirst()
+                textVisited++
+
+                if (node.isVisibleToUser && !isOwnPackage(node, ownPackage)) {
+                    val texts = nodeTexts(node)
+                    if (texts.isNotEmpty() && TextClickPolicy.matchesPrimaryText(texts, cleaned)) {
+                        sawText = true
+                        val ancestors = fallbackAncestors(node)
+                        val facts = TextClickPolicy.Node(
+                            visible = true,
+                            ownPackage = false,
+                            texts = texts,
+                            className = node.className?.toString(),
+                            clickable = node.isClickable,
+                            enabled = node.isEnabled,
+                            bounds = rectOf(node),
+                            ancestors = ancestors,
+                            inPopupWindow = entry.popupLike
+                        )
+                        if (TextClickPolicy.textCenterFallbackDecision(facts, cleaned, screen) != null) {
+                            if (tapNodeCenter(service, node, onFound)) return ClickStatus.CLICKED_FALLBACK_TEXT
+                            clickAttemptFailed = true
+                        }
+                    }
+                }
+
+                val childCount = node.childCount
+                for (i in (childCount - 1) downTo 0) {
+                    node.getChild(i)?.let { textStack.addFirst(it) }
                 }
             }
         }
@@ -531,6 +584,21 @@ object TextButtonClicker {
         }
 
         return false
+    }
+
+    /** 1.2.13: 3차 폴백 — 글자 노드의 중심 좌표를 직접 탭합니다. */
+    private fun tapNodeCenter(
+        service: AccessibilityService,
+        node: AccessibilityNodeInfo,
+        onFound: ((Float, Float) -> Unit)? = null
+    ): Boolean {
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false
+        val cx = bounds.exactCenterX()
+        val cy = bounds.exactCenterY()
+        runCatching { onFound?.invoke(cx, cy) }
+        return tapAt(service, cx, cy)
     }
 
     private fun tapAt(service: AccessibilityService, x: Float, y: Float): Boolean {
