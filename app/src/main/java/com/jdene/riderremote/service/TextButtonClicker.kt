@@ -30,6 +30,10 @@ import com.jdene.riderremote.data.ScreenPoint
  * **2차 안전 폴백**(팝업·오버레이·작은 창 안의 짧은 글자, 또는 정확히 일치하는 짧은 글자)으로
  * 카드형 팝업 안의 글자를 누릅니다. 판정 규칙은 [TextClickPolicy]에 두고, 실행 결과를
  * [ClickStatus]로 세분화해 진단에서 "글자 없음 / 버튼 판정 탈락 / 제스처 실패"를 구분합니다.
+ *
+ * 1.2.12: 2차 폴백은 클릭 가능한 조상 컨테이너가 있으면 팝업·일반 창을 가리지 않고 키워드를
+ * 포함한 짧은 문구(키워드 + 10자 이하)를 그 컨테이너로 누릅니다. 조상 정보를 먼저 넘겨
+ * [TextClickPolicy.fallbackTextMatch]·[TextClickPolicy.fallbackDecision]의 같은 규칙을 씁니다.
  */
 object TextButtonClicker {
 
@@ -171,24 +175,26 @@ object TextButtonClicker {
 
                 if (node.isVisibleToUser && !isOwnPackage(node, ownPackage)) {
                     val texts = nodeTexts(node)
-                    if (texts.isNotEmpty()) {
-                        if (TextClickPolicy.matchesPrimaryText(texts, cleaned)) sawText = true
-                        if (TextClickPolicy.fallbackTextMatch(texts, cleaned, entry.popupLike) != null) {
-                            val facts = TextClickPolicy.Node(
-                                visible = true,
-                                ownPackage = false,
-                                texts = texts,
-                                className = node.className?.toString(),
-                                clickable = node.isClickable,
-                                enabled = node.isEnabled,
-                                bounds = rectOf(node),
-                                ancestors = fallbackAncestors(node),
-                                inPopupWindow = entry.popupLike
-                            )
-                            if (TextClickPolicy.fallbackDecision(facts, cleaned, screen) != null) {
-                                if (tryClickNode(service, node, onFound)) return ClickStatus.CLICKED_FALLBACK
-                                clickAttemptFailed = true
-                            }
+                    if (texts.isNotEmpty() && TextClickPolicy.matchesPrimaryText(texts, cleaned)) {
+                        sawText = true
+                        // 1.2.12: 조상 목록을 먼저 읽어 클릭 가능한 컨테이너 여부까지 넘깁니다.
+                        // 2차 일치([TextClickPolicy.fallbackTextMatch])는 1차 글자 일치의 부분집합이므로
+                        // 여기서는 조상·판정을 한 번에 [TextClickPolicy.fallbackDecision]으로 확인합니다.
+                        val ancestors = fallbackAncestors(node)
+                        val facts = TextClickPolicy.Node(
+                            visible = true,
+                            ownPackage = false,
+                            texts = texts,
+                            className = node.className?.toString(),
+                            clickable = node.isClickable,
+                            enabled = node.isEnabled,
+                            bounds = rectOf(node),
+                            ancestors = ancestors,
+                            inPopupWindow = entry.popupLike
+                        )
+                        if (TextClickPolicy.fallbackDecision(facts, cleaned, screen) != null) {
+                            if (tryClickNode(service, node, onFound)) return ClickStatus.CLICKED_FALLBACK
+                            clickAttemptFailed = true
                         }
                     }
                 }
