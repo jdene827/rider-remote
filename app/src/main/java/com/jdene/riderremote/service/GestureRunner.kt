@@ -32,6 +32,9 @@ import com.jdene.riderremote.ui.swipeDirectionLabelRes
  * 1.2.8: 실행 결과를 [ExecutionResult]로 돌려줍니다. 제스처 실패·취소·조기 반환을
  * 호출자(`RiderAccessibilityService.fire`)가 구분해 진단 카드에 실제 사유를 남길 수 있습니다.
  * 또한 `TAP`·`SWIPE`도 실행 전에 저장 좌표가 화면 안인지 [isUsableOnScreen]로 검사합니다.
+ *
+ * 1.2.11: `글자 인식` 실행은 [TextButtonClicker.clickWithResult]의 결과 상태로
+ * 글자 없음·버튼 판정 탈락·탭 제스처 실패를 구분하고, 2차 폴백으로 눌렀으면 진단 메모에 남깁니다.
  */
 object GestureRunner {
 
@@ -129,28 +132,36 @@ object GestureRunner {
             if (swipeDirection != null) {
                 return runAutoTextSwipe(service, binding, swipeDirection, visualLabel, onResult)
             }
-            val clicked = runCatching {
-                TextButtonClicker.click(service, binding.keywords) { x, y ->
+            val clickStatus = runCatching {
+                TextButtonClicker.clickWithResult(service, binding.keywords) { x, y ->
                     // 글자를 찾아 누르는 자리도 시각화합니다(실제로 누른 노드의 중심).
                     ExecutionVisual.tap(service, x, y, visualLabel)
                 }
-            }.getOrDefault(false)
-            if (clicked) {
-                return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked))
+            }.getOrDefault(TextButtonClicker.ClickStatus.TEXT_NOT_FOUND)
+            when (clickStatus) {
+                TextButtonClicker.ClickStatus.CLICKED_PRIMARY ->
+                    return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked))
+                TextButtonClicker.ClickStatus.CLICKED_FALLBACK ->
+                    return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked_fallback))
+                else -> Unit
             }
+
+            // 1.2.11: 글자 없음·버튼 판정 탈락·탭 제스처 실패를 진단 사유로 구분합니다.
+            val cause = autoTextFailureReason(service, clickStatus)
             if (!binding.fallbackToCoordinate) {
-                val note = service.getString(R.string.diag_autotext_fallback_off)
+                val note = service.getString(R.string.diag_autotext_fallback_off_reason, cause)
                 return result(Status.FAILED, note = note, reason = note)
             }
             val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
             val fallback = binding.start
             if (!fallback.isUsableOnScreen(screenWidth, screenHeight)) {
-                val note = service.getString(R.string.diag_autotext_fallback_outside)
+                val note = service.getString(R.string.diag_autotext_fallback_outside_reason, cause)
                 return result(Status.FAILED, note = note, reason = note)
             }
             ExecutionVisual.tap(service, fallback.x, fallback.y, visualLabel)
             val note = service.getString(
-                R.string.diag_autotext_fallback,
+                R.string.diag_autotext_fallback_reason,
+                cause,
                 fallback.x.toInt(),
                 fallback.y.toInt()
             )
@@ -232,6 +243,22 @@ object GestureRunner {
             from.y.toInt()
         )
         return dispatch(service, swipeGesture(from, to, duration), note, onResult)
+    }
+
+    /** 1.2.11: 글자 인식 실패 상태를 진단 사유 문구로 바꿉니다(특정 앱 이름 없이 범용). */
+    private fun autoTextFailureReason(
+        service: AccessibilityService,
+        status: TextButtonClicker.ClickStatus
+    ): String = when (status) {
+        TextButtonClicker.ClickStatus.TEXT_NOT_FOUND ->
+            service.getString(R.string.diag_reason_text_not_found)
+        TextButtonClicker.ClickStatus.TEXT_FOUND_NOT_CLICKABLE ->
+            service.getString(R.string.diag_reason_text_not_clickable)
+        TextButtonClicker.ClickStatus.GESTURE_FAILED ->
+            service.getString(R.string.diag_reason_tap_failed)
+        TextButtonClicker.ClickStatus.NO_ROOTS ->
+            service.getString(R.string.diag_reason_no_roots)
+        else -> service.getString(R.string.diag_reason_unknown)
     }
 
     private fun tapGesture(x: Float, y: Float): GestureDescription {

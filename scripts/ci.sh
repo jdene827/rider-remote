@@ -31,7 +31,8 @@ esac
 
 build_apk() {
   chmod +x ./gradlew
-  ./gradlew --no-daemon :app:assembleDebug --stacktrace
+  # 1.2.11: 순수 판정 로직 단위 테스트를 먼저 돌리고 디버그 APK를 빌드합니다.
+  ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug --stacktrace
 }
 
 # 업로드 키스토어 시크릿(KEYSTORE_BASE64·KEYSTORE_PASSWORD)이 준비된 실행에서만

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.11: 2차 팝업·카드 글자 폴백 인식 + 실패 원인 구분 -->
+    <string name="diag_autotext_clicked_fallback">Popup/card text matched (fallback 2) → tapped</string>
+    <string name="diag_reason_text_not_found">Text node not found · Secure windows, image buttons, or custom-drawn screens may not expose text in the window tree</string>
+    <string name="diag_reason_text_not_clickable">Text found but rejected by button check · Set a saved coordinate directly or register another label</string>
+    <string name="diag_reason_tap_failed">Text/button found but the tap gesture failed</string>
+    <string name="diag_reason_no_roots">Could not read the window tree · Check accessibility service state</string>
+    <string name="diag_autotext_fallback_reason">%1$s → tapped saved point (%2$d, %3$d)</string>
+    <string name="diag_autotext_fallback_off_reason">%1$s · coordinate fallback off</string>
+    <string name="diag_autotext_fallback_outside_reason">%1$s · saved point is off-screen</string>
+</resources>
