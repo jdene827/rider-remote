@@ -53,11 +53,11 @@
 매크로 편집 화면에서 **버튼 눌러서 자동 인식**을 누르고 리모콘의 임의 버튼을 누르면, 해당 버튼의 키코드와 장치 정보가 자동으로 인식되어 설정됩니다. 표준 미디어 키 외의 범용 버튼(`KEYCODE_BUTTON_1` 등)도 그대로 등록하여 활용할 수 있습니다.
 
 ### 3. 세분화된 누름 방식 (Press Type)
-하나의 버튼으로도 다양한 동작을 매핑할 수 있도록 4가지 누름 방식을 제공합니다.
-- **한 번** (`Single`): 기본 짧게 누름
-- **두 번** (`Double`): 280ms 내 두 번 연속 누름
-- **세 번** (`Triple`): 세 번 연속 누름 (세 번 매크로가 지정되지 않은 버튼은 두 번 누름 시 지연 없이 즉시 실행)
-- **길게** (`Long`): 420ms 이상 누르고 있기 (하드웨어 반복 신호 필터링 지원)
+하나의 버튼으로도 다양한 동작을 매핑할 수 있도록 4가지 누름 방식을 제공합니다. (1.2.14부터 `1클릭 / 2클릭 / 3클릭`을 먼저 보여 주고, `길게`는 일부 지원 기기에서만 동작한다고 표시합니다 — 저가형 블루투스 리모콘은 하드웨어에서 DOWN/UP을 바로 보내 `길게`가 잘 안 먹습니다)
+- **1클릭** (`Single`): 기본 짧게 누름
+- **2클릭** (`Double`): 280ms 내 두 번 연속 누름
+- **3클릭** (`Triple`): 세 번 연속 누름 (세 번 매크로가 지정되지 않은 버튼은 두 번 누름 시 지연 없이 즉시 실행)
+- **길게(일부 기기)** (`Long`): 420ms 이상 누르고 있기 (하드웨어 반복 신호 필터링 지원)
 
 ### 4. 매크로 실행 시각화 (Execution Visual)
 매크로가 실행될 때 화면의 어느 지점이 조작되었는지 직관적으로 보여 줍니다.
@@ -196,6 +196,18 @@ app/src/main/java/com/jdene/riderremote/ads/
 └── InterstitialAds.kt                   설정 작업 뒤 전면 광고 — 5분 쿨타임 (AdMob, 1.2.10)
 ```
 
+### 12. 보이스 터치(VOICE) 1차 (1.2.14)
+버튼을 누르면 정해진 시간(기본 6초, 3~10초) 동안 듣고, **말한 글자를 현재 화면에서 찾아** 누르거나 밉니다.
+- **마스터 스위치** — 설정 탭의 `보이스 터치 (VOICE)` 스위치 **기본값 OFF**. 꺼져 있으면 VOICE 버튼 동작은 차단됩니다
+- **기존 버튼 동작에 `VOICE` 추가** — 별도의 버튼 학습은 없고, 매크로 편집 `직접설정 → 동작 종류 → 보이스 터치(VOICE)`로 `1클릭 / 2클릭 / 3클릭 / 길게` 어느 누름 방식에나 붙입니다. VOICE 실행 뒤에는 같은 버튼의 길게 누르기 타이머를 건너뛰어 이중 실행을 막습니다
+- **자유 인식** — 글자 수 제한 없음(`EXTRA_MAX_RESULTS=5`, `EXTRA_PARTIAL_RESULTS=true`, `EXTRA_PREFER_OFFLINE=false`), 무음이 이어지면 조기 종료, 듣는 중 표시 + 진동 피드백
+- **신뢰성(S24 Ultra / Android 14+)** — `RECORD_AUDIO`·`FOREGROUND_SERVICE`·`FOREGROUND_SERVICE_MICROPHONE` 선언, `SpeechRecognizer`는 메인 루퍼에서만 생성·호출, 듣는 동안만 `VoiceMicForegroundService`(`foregroundServiceType="microphone"`) 유지. 권한이 없어도 크래시 없이 기존 리모콘 기능 유지
+- **음악 덕킹** — `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`로 음량만 줄이고 듣기가 끝나면 즉시 반납
+- **밀어서 수락** — 말한 글자가 `밀어서 / 슬라이드 / 밀기` 문구가 있는 항목·가로 슬라이더 영역이거나 말이 `밀어서 …`면 왼쪽→오른쪽 스와이프(`dispatchGesture`, 420ms). 실패 시 기존 `TextButtonClicker` 1·2·3차 폴백을 그대로 이용
+- **중복 항목 선택** — 같은 이름 항목이 여러 개 보이면 그 자리에 `하나 · 둘 · 셋` 배지를 띄우고 `하나/둘/셋`(또는 `첫번째/두번째/세번째`)을 말해 고릅니다. 발음이 비슷한 `일번/이번`은 받지 않습니다
+- **고립된 테스트 화면** — 설정 탭 `보이스 터치 → 테스트 화면`. 외부 배달 앱을 누르지 않고 내장 샘플 화면에서만 매칭하며, 실시간 RMS dB 막대 · 인식기 상태 · `onError` 코드 · `인식 문장 → 매칭 키워드 → 동작 → 경과 ms`를 보여 줍니다
+- **새 권한** — `RECORD_AUDIO`(마이크), `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `POST_NOTIFICATIONS`(듣는 중 알림). Play Console에서는 마이크/포그라운드 서비스 유형 선언과 Data safety 갱신이 필요합니다
+
 ## 빌드 환경
 
 - **개발 환경**: Android Studio Ladybug / Meerkat (JDK 17)
@@ -206,6 +218,14 @@ app/src/main/java/com/jdene/riderremote/ads/
 
 ## 버전 이력
 
+- **1.2.14 (versionCode 39)**:
+  - **보이스 터치(VOICE) 1차** — 마스터 ON/OFF(기본 OFF), 기존 `1클릭/2클릭/3클릭/길게` 버튼 동작에 `VOICE` 추가
+  - 말한 글자를 현재 화면에서 찾아 누르기, `밀어서/슬라이드` 항목은 오른쪽 스와이프(`dispatchGesture` 420ms), 중복 항목은 `하나/둘/셋` 배지로 선택
+  - `VoiceMicForegroundService`(`foregroundServiceType="microphone"`) + 메인 루퍼 `SpeechRecognizer` + `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` 음악 덕킹 + 무음 조기 종료
+  - 고립된 **보이스 터치 테스트 화면**(실시간 RMS dB 막대 · `onError` 코드 · 인식 문장 → 매칭 → 동작 → ms)
+  - 단위 테스트: `VoiceMatchPolicyTest` 추가(매칭·중복 선택·슬라이드 판정)
+- **1.2.13 (versionCode 38)**:
+  - 수락 요청 문구 인식 확대(+16자) · 경고 문구 가드 · 3차 글자 중심 직접 탭 폴백
 - **1.1.5 (versionCode 17)**:
   - 스와이프 매크로 **편집창이 열리자마자 앱이 종료되던 크래시** 수정(문자열 리소스의 리터럴 `%` 를 `%%` 로 이스케이프)
   - 편집창에서 **고친 스와이프 좌표가 실행에서 무시되던 문제** 수정(저장된 좌표를 그대로 사용)

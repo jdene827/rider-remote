@@ -55,7 +55,10 @@ enum class ActionType(val label: String) {
     SWIPE("Swipe"),
     AUTO_TEXT("Auto Button Click"),
     LAUNCH_APP("Launch App"),
-    BACK("Back")
+    BACK("Back"),
+
+    /** 1.2.14: 버튼을 누르면 정해진 시간 동안 듣고, 말한 글자를 화면에서 찾아 누르거나 밀기 */
+    VOICE("Voice")
 }
 
 data class ScreenPoint(val x: Float, val y: Float)

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.14: 보이스 터치(VOICE) 1차 -->
+
+    <!-- 동작·편집 -->
+    <string name="macro_voice_desc">버튼을 누르면 정해진 시간(기본 6초) 동안 듣고, 말한 글자를 화면에서 찾아 누릅니다. "밀어서/슬라이드" 항목은 오른쪽으로 밉니다. 같은 항목이 여러 개면 하나/둘/셋 중 말해 고릅니다.</string>
+    <string name="macro_detail_voice">버튼을 누르면 듣고 말한 글자를 찾아 누름</string>
+
+    <!-- 진단 -->
+    <string name="diag_voice_off">차단 — 보이스 터치가 꺼져 있습니다</string>
+    <string name="diag_voice_listening">듣는 중… %1$d초 동안 말하세요</string>
+    <string name="diag_voice_cancelled">보이스 터치 취소</string>
+    <string name="diag_voice_no_permission">보이스 터치 — 마이크 권한(RECORD_AUDIO)이 없습니다</string>
+    <string name="diag_voice_unavailable">보이스 터치 — 이 기기에 음성 인식 서비스가 없습니다</string>
+    <string name="diag_voice_failed">보이스 터치를 시작하지 못했습니다</string>
+    <string name="diag_voice_verdict_started">실행 중 — %1$s · %2$s · %3$s</string>
+    <string name="diag_voice_choosing">중복 항목 %1$d개 — %2$s 중 말하세요</string>
+
+    <!-- 홈 설정 -->
+    <string name="home_voice_title">보이스 터치 (VOICE)</string>
+    <string name="home_voice_desc_on">켜져 있음 · 버튼에 VOICE 동작을 붙여 두면 그 버튼으로 말해 화면의 글자를 찾아 누릅니다.</string>
+    <string name="home_voice_desc_off">꺼져 있음 · 기본값은 OFF입니다. 버튼에 붙인 VOICE 동작은 이 스위치를 켜야 동작합니다.</string>
+    <string name="home_voice_desc_no_permission">마이크 권한(RECORD_AUDIO)을 허용해야 VOICE 동작이 동작합니다. 허용하지 않아도 기존 리모콘 기능은 그대로입니다.</string>
+    <string name="home_voice_mic_granted">마이크 권한 허용됨</string>
+    <string name="home_voice_mic_needed">마이크 권한 필요</string>
+    <string name="home_voice_grant">권한 허용</string>
+    <string name="home_voice_listen_summary">인식 시간 %1$d초 · 무음이면 조기 종료 · 음악은 덕킹</string>
+    <string name="home_voice_test_open">테스트 화면</string>
+
+    <!-- 테스트 화면 -->
+    <string name="voice_test_title">보이스 터치 테스트</string>
+    <string name="voice_test_back">뒤로</string>
+    <string name="voice_test_intro">이 화면은 외부 배달 앱을 누르지 않습니다. 내장 샘플 화면(수락 2개 · 거절 · 확인 · 밀어서 수락)으로만 매칭과 동작을 확인합니다.</string>
+    <string name="voice_test_sample_phrases">해 볼 말: 수락 · 거절 · 확인 · 밀어서 수락 · 셋</string>
+    <string name="voice_test_master_on">보이스 터치 스위치 ON</string>
+    <string name="voice_test_master_off">보이스 터치 스위치 OFF</string>
+    <string name="voice_test_permission_title">마이크 권한</string>
+    <string name="voice_test_permission_ok">허용됨</string>
+    <string name="voice_test_permission_missing">마이크 권한(RECORD_AUDIO)이 필요합니다</string>
+    <string name="voice_test_permission_button">마이크 권한 허용</string>
+    <string name="voice_test_recognizer_ok">음성 인식 서비스 사용 가능</string>
+    <string name="voice_test_recognizer_missing">음성 인식 서비스를 찾지 못했습니다</string>
+    <string name="voice_test_recognizer_unknown">인식기 상태 확인 전</string>
+    <string name="voice_test_live_title">실시간 마이크 (RMS dB)</string>
+    <string name="voice_test_rms_value">dB %1$s</string>
+    <string name="voice_test_state_label">상태</string>
+    <string name="voice_test_candidates_label">인식 후보</string>
+    <string name="voice_test_start">테스트 듣기 시작 (%1$d초)</string>
+    <string name="voice_test_stop">듣기 중지</string>
+    <string name="voice_test_listen_window">인식 시간</string>
+    <string name="voice_test_listen_seconds">%1$d초</string>
+    <string name="voice_test_error_title">인식기 오류 (onError)</string>
+    <string name="voice_test_error_none">오류 없음</string>
+    <string name="voice_test_error_code">코드 %1$d</string>
+    <string name="voice_test_result_title">마지막 결과</string>
+    <string name="voice_test_result_empty">아직 결과가 없습니다. 테스트 듣기를 시작하고 말해 보세요.</string>
+    <string name="voice_test_result_heard">인식 문장</string>
+    <string name="voice_test_result_matched">매칭 키워드</string>
+    <string name="voice_test_result_action">동작</string>
+    <string name="voice_test_result_elapsed">경과</string>
+    <string name="voice_test_elapsed_ms">%1$d ms</string>
+    <string name="voice_test_history_title">최근 기록</string>
+    <string name="voice_test_history_empty">기록 없음</string>
+    <string name="voice_test_clear_history">기록 지우기</string>
+    <string name="voice_test_duplicate_waiting">중복 선택 대기: %1$s</string>
+    <string name="voice_test_fgs_label">알림 서비스</string>
+    <string name="voice_test_ok">성공</string>
+    <string name="voice_test_fail">실패</string>
+
+    <!-- 화면 위 표시·알림 -->
+    <string name="voice_overlay_listening">듣는 중… %1$d초</string>
+    <string name="voice_overlay_choice_hint">같은 항목이 여러 개 — 하나 / 둘 / 셋 중 말하세요</string>
+    <string name="voice_state_choosing">같은 항목 %1$d개 · 하나 / 둘 / 셋 중 말하세요</string>
+    <string name="voice_visual_tap">🎤 %1$s → 누르기</string>
+    <string name="voice_visual_swipe">🎤 %1$s → 오른쪽 밀기</string>
+    <string name="voice_action_none">없음</string>
+    <string name="voice_action_click">버튼 클릭</string>
+    <string name="voice_action_click_primary">버튼 클릭(1차)</string>
+    <string name="voice_action_click_fallback">버튼 클릭(2차 폴백)</string>
+    <string name="voice_action_click_text">글자 직접 탭(3차 폴백)</string>
+    <string name="voice_action_slide">오른쪽 밀기 (L→R)</string>
+    <string name="voice_action_choose">중복 선택</string>
+    <string name="voice_note_text_fallback">기존 글자 인식 1·2·3차 폴백</string>
+    <string name="voice_note_choice_out_of_range">선택 번호가 범위를 벗어남</string>
+    <string name="voice_note_choice_start_failed">선택 듣기 시작 실패: %1$s</string>
+    <string name="voice_note_test_mode">테스트 모드(외부 앱 누르지 않음)</string>
+    <string name="voice_note_choice_test_mode">중복 선택 테스트</string>
+
+    <!-- 마이크 알림 서비스 -->
+    <string name="voice_mic_channel_name">보이스 터치 · 마이크 사용 중</string>
+    <string name="voice_mic_channel_desc">보이스 터치가 말소리를 듣는 동안 표시되는 알림</string>
+    <string name="voice_mic_notif_title">보이스 터치 · 듣는 중</string>
+    <string name="voice_mic_notif_text">말한 글자를 화면에서 찾아 누릅니다 (마이크 사용 중)</string>
+</resources>

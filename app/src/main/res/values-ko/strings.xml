@@ -197,12 +197,13 @@
     <string name="action_autotext">글자 인식</string>
     <string name="action_launch">앱 켜기</string>
     <string name="action_back">뒤로가기</string>
+    <string name="action_voice">보이스 터치(VOICE)</string>
 
-    <!-- Press Types -->
-    <string name="press_single">한 번</string>
-    <string name="press_double">두 번</string>
-    <string name="press_triple">세 번</string>
-    <string name="press_long">길게</string>
+    <!-- Press Types (1.2.14: 1/2/3클릭 우선, 길게는 지원 기기에서만) -->
+    <string name="press_single">1클릭</string>
+    <string name="press_double">2클릭</string>
+    <string name="press_triple">3클릭</string>
+    <string name="press_long">길게(일부 기기)</string>
 
     <!-- Trigger Buttons -->
     <string name="trigger_play">재생/일시정지</string>

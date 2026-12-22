@@ -564,6 +564,15 @@ fun MacroEditDialog(
                         }
                     }
 
+                    // 1.2.14: 보이스 터치(VOICE) 동작 설명
+                    if (actionType == ActionType.VOICE) {
+                        Text(
+                            text = stringResource(R.string.macro_voice_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
                     // 4. 스와이프 시간
                     if (actionType == ActionType.SWIPE) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

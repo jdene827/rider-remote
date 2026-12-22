@@ -18,6 +18,28 @@ class MacroStore(context: Context) {
         get() = prefs.getBoolean(KEY_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_ENABLED, value).apply()
 
+    /**
+     * 1.2.14: 보이스 터치(VOICE) 전체 켜기/끄기 — 기본값 OFF.
+     * 꺼져 있으면 버튼에 VOICE 동작을 붙여 두어도 듣지 않습니다.
+     */
+    var voiceEnabled: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_ENABLED, value).apply()
+
+    /**
+     * 1.2.14: 한 번 들을 때 인식 시간(초). 기본 6초, 3~10초.
+     * 무음이 이어지면 시간이 남아도 조기 종료합니다.
+     */
+    var voiceListenSeconds: Int
+        get() = prefs.getInt(KEY_VOICE_LISTEN_SECONDS, DEFAULT_VOICE_LISTEN_SECONDS)
+            .coerceIn(MIN_VOICE_LISTEN_SECONDS, MAX_VOICE_LISTEN_SECONDS)
+        set(value) = prefs.edit()
+            .putInt(
+                KEY_VOICE_LISTEN_SECONDS,
+                value.coerceIn(MIN_VOICE_LISTEN_SECONDS, MAX_VOICE_LISTEN_SECONDS)
+            )
+            .apply()
+
     /** 사용자가 고른 리모콘 이름 (비어 있으면 외부 기기 전체를 받습니다) */
     var remoteDeviceName: String
         get() = prefs.getString(KEY_REMOTE_NAME, "").orEmpty()
@@ -777,9 +799,16 @@ class MacroStore(context: Context) {
         editor.apply()
     }
 
-    private companion object {
+    companion object {
+        /** 1.2.14: 보이스 터치 인식 시간 범위(초) */
+        const val MIN_VOICE_LISTEN_SECONDS = 3
+        const val MAX_VOICE_LISTEN_SECONDS = 10
+        const val DEFAULT_VOICE_LISTEN_SECONDS = 6
+
         const val PREFS_NAME = "rider_remote"
         const val KEY_ENABLED = "enabled"
+        const val KEY_VOICE_ENABLED = "voice_enabled"
+        const val KEY_VOICE_LISTEN_SECONDS = "voice_listen_seconds"
         const val KEY_REMOTE_NAME = "remote_device_name"
         const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"

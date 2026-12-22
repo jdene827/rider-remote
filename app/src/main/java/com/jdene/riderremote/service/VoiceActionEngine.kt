@@ -1,0 +1,843 @@
+package com.jdene.riderremote.service
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.Context
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import com.jdene.riderremote.R
+import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.OwnAppState
+import com.jdene.riderremote.data.VoiceMatchPolicy
+import com.jdene.riderremote.data.VoiceTelemetry
+
+/**
+ * 1.2.14: 보이스 터치(VOICE) 1차 — 말한 글자를 **현재 화면**에서 찾아 실행하는 엔진.
+ *
+ * 흐름
+ *  1. 보이는 노드(접근성 트리, 자기 앱 제외)를 글자·영역과 함께 모읍니다.
+ *  2. `VoiceMatchPolicy.resolve` 로 말한 후보(최대 5개)를 대조합니다.
+ *  3. 일치 → 즉시 마이크를 끄고(`VoiceTouchController.stopNow()`)
+ *     - "밀어서/슬라이드" 문구가 있는 항목·가로 슬라이더 영역이거나 말이 "밀어서 …"면
+ *       **왼쪽→오른쪽 스와이프(dispatchGesture, 420ms)**
+ *     - 아니면 접근성 클릭 → 제스처 탭 순서로 누르기
+ *  4. 같은 이름 항목이 2개 이상이면 그 자리에 `하나 · 둘 · 셋` 배지를 띄우고
+ *     한 번 더 짧게 들어 "하나/둘/셋"(또는 "첫번째/두번째/세번째")을 말하게 합니다.
+ *  5. 동적 일치가 없으면 기존 `TextButtonClicker` 1·2·3차 폴백으로 한 번 더 찾아 누릅니다.
+ *
+ * 테스트 모드([VoiceTestEngine])는 같은 판정 로직을 **내장 샘플 화면**에만 적용하고
+ * 외부 앱에는 절대 손대지 않습니다.
+ */
+
+/** 정상 모드 세션 리스너 — 화면을 찾아 실제로 실행합니다. */
+class NormalVoiceSession(private val service: RiderAccessibilityService) : VoiceTouchController.SessionListener {
+    override fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean =
+        VoiceActionEngine.handleNormal(service, candidates, isFinal, VoiceTouchController.elapsedMs())
+
+    override fun onFinished(reason: String, lastHeard: String) {
+        VoiceActionEngine.onSessionFinished(service, reason, lastHeard)
+    }
+}
+
+object VoiceActionEngine {
+
+    private const val MAX_SCAN_NODES = 800
+    private const val MAX_SCAN_DEPTH = 40
+    private const val SLIDE_SWIPE_MS = 420L
+    private const val TAP_MS = 60L
+    private const val DEBOUNCE_MS = 1500L
+
+    private class Scanned(
+        val info: AccessibilityNodeInfo,
+        val target: AccessibilityNodeInfo?,
+        val node: VoiceMatchPolicy.Node
+    )
+
+    private var lastExecuteAt = 0L
+    private var lastExecutedNorm = ""
+    private var pendingChoices: List<Scanned> = emptyList()
+    private var pendingForceSwipe: Boolean = false
+    private var pendingHeard: String = ""
+    private var pendingElapsedMs: Long = 0L
+    private var pendingStartedAt: Long = 0L
+
+    private fun cleanCandidates(candidates: List<String>): List<String> =
+        candidates.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { VoiceMatchPolicy.normalize(it) }
+
+    // ------------------------------------------------------------------ 정상 모드
+
+    fun handleNormal(
+        service: RiderAccessibilityService,
+        candidates: List<String>,
+        isFinal: Boolean,
+        elapsedMs: Long
+    ): Boolean {
+        val cleaned = cleanCandidates(candidates)
+        if (cleaned.isEmpty()) return false
+
+        val now = SystemClock.elapsedRealtime()
+        val firstNorm = VoiceMatchPolicy.normalize(cleaned.first())
+        if (now - lastExecuteAt < DEBOUNCE_MS && firstNorm == lastExecutedNorm) return false
+
+        val scanned = scanScreen(service)
+        val nodes = scanned.map { it.node }
+        when (val resolution = VoiceMatchPolicy.resolve(cleaned, nodes)) {
+            is VoiceMatchPolicy.Resolution.NoMatch -> {
+                if (isFinal) {
+                    val slideIntent = cleaned.any { VoiceMatchPolicy.hasSlideIntent(it) }
+                    if (!slideIntent && tryTextButtonFallback(service, cleaned, elapsedMs)) return true
+                }
+                return false
+            }
+
+            is VoiceMatchPolicy.Resolution.Match -> {
+                VoiceTouchController.stopNow()
+                lastExecuteAt = now
+                lastExecutedNorm = firstNorm
+                val chosen = scanned[resolution.match.index]
+                execute(
+                    service, chosen, resolution.forceSwipe, resolution.heard,
+                    resolution.match.node.text, elapsedMs
+                )
+                return true
+            }
+
+            is VoiceMatchPolicy.Resolution.Duplicate -> {
+                VoiceTouchController.stopNow()
+                lastExecuteAt = now
+                lastExecutedNorm = firstNorm
+                startChoiceSession(service, scanned, resolution, elapsedMs)
+                return true
+            }
+        }
+    }
+
+    fun onSessionFinished(service: AccessibilityService, reason: String, lastHeard: String) {
+        VoiceTelemetry.clearDuplicates()
+        VoiceTelemetry.publishMiss(
+            heard = lastHeard,
+            action = service.getString(R.string.voice_action_none),
+            elapsedMs = VoiceTouchController.elapsedMs(),
+            note = reason
+        )
+    }
+
+    /** 1.2.14: 동적 일치가 없을 때 기존 1·2·3차 글자 인식 폴백을 그대로 이용합니다. */
+    private fun tryTextButtonFallback(
+        service: AccessibilityService,
+        candidates: List<String>,
+        elapsedMs: Long
+    ): Boolean {
+        for (c in candidates) {
+            val label = c.trim()
+            if (label.isEmpty()) continue
+            val status = runCatching {
+                TextButtonClicker.clickWithResult(service, listOf(label)) { x, y ->
+                    ExecutionVisual.tap(service, x, y, service.getString(R.string.voice_visual_tap, label))
+                }
+            }.getOrDefault(TextButtonClicker.ClickStatus.TEXT_NOT_FOUND)
+            val clicked = status == TextButtonClicker.ClickStatus.CLICKED_PRIMARY ||
+                status == TextButtonClicker.ClickStatus.CLICKED_FALLBACK ||
+                status == TextButtonClicker.ClickStatus.CLICKED_FALLBACK_TEXT
+            if (clicked) {
+                VoiceTouchController.stopNow()
+                VoiceTouchController.vibrate(service, 45L)
+                val actionText = when (status) {
+                    TextButtonClicker.ClickStatus.CLICKED_PRIMARY ->
+                        service.getString(R.string.voice_action_click_primary)
+                    TextButtonClicker.ClickStatus.CLICKED_FALLBACK ->
+                        service.getString(R.string.voice_action_click_fallback)
+                    else -> service.getString(R.string.voice_action_click_text)
+                }
+                VoiceTelemetry.publishResult(
+                    heard = label,
+                    matched = label,
+                    action = actionText,
+                    elapsedMs = elapsedMs,
+                    success = true,
+                    note = service.getString(R.string.voice_note_text_fallback)
+                )
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun startChoiceSession(
+        service: RiderAccessibilityService,
+        scanned: List<Scanned>,
+        resolution: VoiceMatchPolicy.Resolution.Duplicate,
+        elapsedMs: Long
+    ) {
+        val choices = resolution.choices.take(VoiceMatchPolicy.MAX_DUPLICATE_CHOICES)
+        pendingChoices = choices.map { scanned[it.index] }
+        pendingForceSwipe = resolution.forceSwipe
+        pendingHeard = resolution.heard
+        pendingElapsedMs = elapsedMs
+        pendingStartedAt = SystemClock.elapsedRealtime()
+
+        val labels = VoiceMatchPolicy.CHOICE_LABELS.take(choices.size)
+        VoiceTelemetry.setDuplicates(
+            labels,
+            service.getString(R.string.voice_state_choosing, choices.size)
+        )
+        val badges = choices.mapIndexed { index, match ->
+            VoiceOverlay.ChoiceBadge(
+                bounds = match.node.bounds,
+                label = labels.getOrElse(index) { "" }
+            )
+        }
+        VoiceOverlay.showChoices(service, badges, service.getString(R.string.voice_overlay_choice_hint))
+        VoiceTouchController.vibrate(service, 40L)
+
+        val seconds = MacroStore(service).voiceListenSeconds
+            .coerceAtMost(4)
+            .coerceAtLeast(VoiceTouchController.MIN_LISTEN_SECONDS)
+
+        val result = VoiceTouchController.start(
+            context = service,
+            service = service,
+            listenSeconds = seconds,
+            testMode = false,
+            listener = object : VoiceTouchController.SessionListener {
+                override fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean {
+                    for (c in cleanCandidates(candidates)) {
+                        val index = VoiceMatchPolicy.parseChoiceIndex(c) ?: continue
+                        VoiceTouchController.stopNow()
+                        val elapsed = pendingElapsedMs +
+                            (SystemClock.elapsedRealtime() - pendingStartedAt).coerceAtLeast(0L)
+                        val chosen = pendingChoices.getOrNull(index)
+                        if (chosen == null) {
+                            VoiceTelemetry.publishMiss(
+                                heard = c,
+                                action = service.getString(R.string.voice_action_choose),
+                                elapsedMs = elapsed,
+                                note = service.getString(R.string.voice_note_choice_out_of_range)
+                            )
+                            return true
+                        }
+                        val label = labels.getOrElse(index) { "" }
+                        execute(
+                            service, chosen, pendingForceSwipe, c,
+                            "${chosen.node.text} ($label)", elapsed
+                        )
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onFinished(reason: String, lastHeard: String) {
+                    VoiceOverlay.hide()
+                    VoiceTelemetry.clearDuplicates()
+                    VoiceTelemetry.publishMiss(
+                        heard = lastHeard,
+                        action = service.getString(R.string.voice_action_choose),
+                        elapsedMs = pendingElapsedMs,
+                        note = reason
+                    )
+                }
+            }
+        )
+        if (result != VoiceTouchController.StartResult.STARTED) {
+            VoiceOverlay.hide()
+            VoiceTelemetry.clearDuplicates()
+            VoiceTelemetry.publishMiss(
+                heard = pendingHeard,
+                action = service.getString(R.string.voice_action_choose),
+                elapsedMs = elapsedMs,
+                note = service.getString(R.string.voice_note_choice_start_failed, result.name)
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------ 실행
+
+    private fun execute(
+        service: AccessibilityService,
+        item: Scanned,
+        forceSwipe: Boolean,
+        heard: String,
+        matchedText: String,
+        elapsedMs: Long
+    ) {
+        if (OwnAppState.isForeground) {
+            VoiceTelemetry.publishMiss(
+                heard = heard,
+                action = service.getString(R.string.voice_action_none),
+                elapsedMs = elapsedMs,
+                note = service.getString(R.string.diag_reason_own_app)
+            )
+            return
+        }
+        val (screenW, screenH) = DisplayGeometry.sizeOf(service)
+        val slideByText = rowHasSlideText(item.info)
+        val sliderArea = VoiceMatchPolicy.isHorizontalSliderArea(item.node.bounds, screenW, screenH)
+        val needSlide = forceSwipe || slideByText || sliderArea
+
+        if (needSlide) {
+            executeSlide(service, item, heard, matchedText, elapsedMs, screenW, screenH)
+        } else {
+            executeClick(service, item, heard, matchedText, elapsedMs, screenW, screenH)
+        }
+    }
+
+    private fun executeSlide(
+        service: AccessibilityService,
+        item: Scanned,
+        heard: String,
+        matchedText: String,
+        elapsedMs: Long,
+        screenW: Float,
+        screenH: Float
+    ) {
+        val bar = findSlideBounds(item.info, screenW)
+        if (bar.width() <= 0 || bar.height() <= 0) {
+            VoiceTelemetry.publishMiss(
+                heard, service.getString(R.string.voice_action_slide), elapsedMs,
+                service.getString(R.string.diag_reason_unknown)
+            )
+            return
+        }
+        val startX = (bar.left + bar.width() * 0.12f).coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
+        val endX = (bar.right - bar.width() * 0.10f).coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
+        val y = bar.exactCenterY().coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
+        if (endX <= startX) {
+            VoiceTelemetry.publishMiss(
+                heard, service.getString(R.string.voice_action_slide), elapsedMs,
+                service.getString(R.string.diag_reason_unknown)
+            )
+            return
+        }
+        ExecutionVisual.swipe(
+            service, startX, y, endX, y,
+            service.getString(R.string.voice_visual_swipe, matchedText)
+        )
+        VoiceTouchController.vibrate(service, 45L)
+        val gesture = swipeGesture(startX, y, endX, y, SLIDE_SWIPE_MS)
+        val accepted = runCatching {
+            service.dispatchGesture(
+                gesture,
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        VoiceTelemetry.publishResult(
+                            heard, matchedText, service.getString(R.string.voice_action_slide),
+                            elapsedMs, true
+                        )
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        VoiceTelemetry.publishMiss(
+                            heard, service.getString(R.string.voice_action_slide), elapsedMs,
+                            service.getString(R.string.diag_reason_gesture_cancelled)
+                        )
+                    }
+                },
+                null
+            )
+        }.getOrDefault(false)
+        if (!accepted) {
+            VoiceTelemetry.publishMiss(
+                heard, service.getString(R.string.voice_action_slide), elapsedMs,
+                service.getString(R.string.diag_reason_gesture_rejected)
+            )
+        }
+    }
+
+    private fun executeClick(
+        service: AccessibilityService,
+        item: Scanned,
+        heard: String,
+        matchedText: String,
+        elapsedMs: Long,
+        screenW: Float,
+        screenH: Float
+    ) {
+        val target = item.target
+        val rect = Rect()
+        (target ?: item.info).getBoundsInScreen(rect)
+        if (rect.width() <= 0 || rect.height() <= 0) item.info.getBoundsInScreen(rect)
+        val cx = rect.exactCenterX().coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
+        val cy = rect.exactCenterY().coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
+
+        val tryNodes = ArrayList<AccessibilityNodeInfo>()
+        target?.let { tryNodes.add(it) }
+        tryNodes.add(item.info)
+        findClickableAncestor(item.info)?.let { tryNodes.add(it) }
+        var nodeClicked = false
+        for (node in tryNodes) {
+            val ok = runCatching {
+                node.isEnabled && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            }.getOrDefault(false)
+            if (ok) {
+                nodeClicked = true
+                break
+            }
+        }
+        ExecutionVisual.tap(service, cx, cy, service.getString(R.string.voice_visual_tap, matchedText))
+        VoiceTouchController.vibrate(service, 45L)
+        if (nodeClicked) {
+            VoiceTelemetry.publishResult(
+                heard, matchedText, service.getString(R.string.voice_action_click), elapsedMs, true
+            )
+            return
+        }
+        val gesture = tapGesture(cx, cy)
+        val accepted = runCatching {
+            service.dispatchGesture(
+                gesture,
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        VoiceTelemetry.publishResult(
+                            heard, matchedText, service.getString(R.string.voice_action_click),
+                            elapsedMs, true
+                        )
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        VoiceTelemetry.publishMiss(
+                            heard, service.getString(R.string.voice_action_click), elapsedMs,
+                            service.getString(R.string.diag_reason_gesture_cancelled)
+                        )
+                    }
+                },
+                null
+            )
+        }.getOrDefault(false)
+        if (!accepted) {
+            VoiceTelemetry.publishMiss(
+                heard, service.getString(R.string.voice_action_click), elapsedMs,
+                service.getString(R.string.diag_reason_gesture_rejected)
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------ 화면 노드 읽기
+
+    private fun scanScreen(service: AccessibilityService): List<Scanned> {
+        val ownPkg = runCatching { service.packageName?.toString() }.getOrNull()
+        val (_, screenH) = DisplayGeometry.sizeOf(service)
+        val screenHInt = screenH.toInt().coerceAtLeast(1)
+        val out = ArrayList<Scanned>()
+        val seen = HashSet<String>()
+        for (root in collectRoots(service)) {
+            collectVisible(root, out, seen, ownPkg, screenHInt, 0)
+        }
+        return out
+    }
+
+    private fun collectRoots(service: AccessibilityService): List<AccessibilityNodeInfo> {
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        val seen = HashSet<Int>()
+        try {
+            val active = service.rootInActiveWindow
+            if (active != null) {
+                roots.add(active)
+                seen.add(active.windowId)
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            val windows = service.windows
+            if (windows != null) {
+                for (w in windows) {
+                    val id = runCatching { w.id }.getOrNull() ?: continue
+                    if (!seen.add(id)) continue
+                    val root = runCatching { w.root }.getOrNull() ?: continue
+                    roots.add(root)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return roots
+    }
+
+    private fun collectVisible(
+        node: AccessibilityNodeInfo,
+        out: MutableList<Scanned>,
+        seen: HashSet<String>,
+        ownPkg: String?,
+        screenH: Int,
+        depth: Int
+    ) {
+        if (out.size >= MAX_SCAN_NODES || depth > MAX_SCAN_DEPTH) return
+        try {
+            if (node.isVisibleToUser) {
+                val pkg = node.packageName?.toString().orEmpty()
+                if (ownPkg.isNullOrEmpty() || pkg != ownPkg) {
+                    val rect = Rect()
+                    node.getBoundsInScreen(rect)
+                    if (!rect.isEmpty) {
+                        val target = findClickableTarget(node)
+                        val cls = node.className?.toString() ?: ""
+                        val isButton = cls.contains("Button", ignoreCase = true)
+                        val bottomRatio = (rect.exactCenterY() / screenH.toFloat()).coerceIn(0f, 1f)
+                        val bounds = VoiceMatchPolicy.IntRect(rect.left, rect.top, rect.right, rect.bottom)
+                        for (text in nodeTexts(node)) {
+                            val key = "$pkg|$text|${rect.toShortString()}"
+                            if (!seen.add(key)) continue
+                            val policyNode = VoiceMatchPolicy.Node(
+                                text = text,
+                                bounds = bounds,
+                                clickableLike = target != null,
+                                isButtonClass = isButton,
+                                bottomRatio = bottomRatio,
+                                packageName = pkg
+                            )
+                            out.add(Scanned(node, target, policyNode))
+                            if (out.size >= MAX_SCAN_NODES) return
+                        }
+                    }
+                }
+            }
+            val count = node.childCount
+            for (i in 0 until count) {
+                if (out.size >= MAX_SCAN_NODES) return
+                val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
+                collectVisible(child, out, seen, ownPkg, screenH, depth + 1)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun nodeTexts(node: AccessibilityNodeInfo): List<String> = buildList {
+        runCatching { node.text?.toString() }.getOrNull()?.let { add(it) }
+        runCatching { node.contentDescription?.toString() }.getOrNull()?.let { add(it) }
+        runCatching { node.hintText?.toString() }.getOrNull()?.let { add(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { node.paneTitle?.toString() }.getOrNull()?.let { add(it) }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { node.stateDescription?.toString() }.getOrNull()?.let { add(it) }
+        }
+    }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    private fun findClickableTarget(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var current = node
+        var depth = 0
+        while (current != null && depth <= 6) {
+            val c = current
+            try {
+                if (c.isVisibleToUser) {
+                    if (c.isClickable && c.isEnabled) return c
+                    val cls = c.className?.toString() ?: ""
+                    if (cls.contains("Button", ignoreCase = true) && c.isEnabled) return c
+                    if (c.isEnabled && c.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }) return c
+                }
+            } catch (_: Throwable) {
+            }
+            current = runCatching { c.parent }.getOrNull()
+            depth++
+        }
+        return null
+    }
+
+    private fun findClickableAncestor(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var current = runCatching { node?.parent }.getOrNull()
+        var depth = 0
+        while (current != null && depth <= 6) {
+            val c = current
+            val ok = runCatching { c.isClickable && c.isEnabled }.getOrDefault(false)
+            if (ok) return c
+            current = runCatching { c.parent }.getOrNull()
+            depth++
+        }
+        return null
+    }
+
+    private fun rowHasSlideText(node: AccessibilityNodeInfo): Boolean {
+        val keys = listOf("밀어서", "슬라이드", "밀기")
+        fun hasKey(value: CharSequence?): Boolean {
+            val text = value?.toString() ?: return false
+            return keys.any { text.contains(it) }
+        }
+        var current: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (current != null && depth <= 4) {
+            val c = current
+            try {
+                if (hasKey(c.text) || hasKey(c.contentDescription)) return true
+                if (depth <= 2) {
+                    val parent = c.parent
+                    if (parent != null) {
+                        val count = parent.childCount
+                        for (i in 0 until minOf(count, 30)) {
+                            val child = runCatching { parent.getChild(i) }.getOrNull() ?: continue
+                            if (hasKey(child.text) || hasKey(child.contentDescription)) return true
+                        }
+                    }
+                }
+                current = c.parent
+            } catch (_: Throwable) {
+                break
+            }
+            depth++
+        }
+        return false
+    }
+
+    private fun findSlideBounds(node: AccessibilityNodeInfo, screenW: Float): Rect {
+        val best = Rect()
+        runCatching { node.getBoundsInScreen(best) }
+        if (best.width() >= screenW * 0.45f) return best
+
+        var widest = Rect(best)
+        var current = runCatching { node.parent }.getOrNull()
+        var depth = 0
+        while (current != null && depth <= 6) {
+            val c = current
+            val rect = Rect()
+            runCatching { c.getBoundsInScreen(rect) }
+            if (rect.width() > widest.width()) widest = rect
+            if (rect.width() >= screenW * 0.45f && !rect.isEmpty) return rect
+            current = runCatching { c.parent }.getOrNull()
+            depth++
+        }
+        return widest
+    }
+
+    private fun tapGesture(x: Float, y: Float): GestureDescription {
+        val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y) }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, TAP_MS)
+        return GestureDescription.Builder().addStroke(stroke).build()
+    }
+
+    private fun swipeGesture(
+        fromX: Float,
+        fromY: Float,
+        toX: Float,
+        toY: Float,
+        durationMs: Long
+    ): GestureDescription {
+        val path = Path().apply {
+            moveTo(fromX, fromY)
+            lineTo(toX, toY)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        return GestureDescription.Builder().addStroke(stroke).build()
+    }
+}
+
+// ====================================================================== 테스트 모드
+
+/** 테스트 모드 세션 리스너 — 내장 샘플 화면에만 적용하고 외부 앱은 건드리지 않습니다. */
+class TestVoiceSession(private val appContext: Context) : VoiceTouchController.SessionListener {
+    override fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean =
+        VoiceTestEngine.handleHeard(appContext, candidates, isFinal, VoiceTouchController.elapsedMs())
+
+    override fun onFinished(reason: String, lastHeard: String) {
+        VoiceTestEngine.onFinished(appContext, reason, lastHeard)
+    }
+}
+
+/**
+ * 1.2.14: 고립된 보이스 테스트 화면용 — 외부 배달 앱을 누르지 않고
+ * **내장 샘플 화면**(수락 2개 · 거절 · 밀어서 수락 · 확인)으로만 같은 판정 로직을 돌립니다.
+ */
+object VoiceTestEngine {
+
+    const val MOCK_SCREEN_W = 1080f
+    const val MOCK_SCREEN_H = 2400f
+
+    private val mockNodes: List<VoiceMatchPolicy.Node> = listOf(
+        VoiceMatchPolicy.Node(
+            "수락", VoiceMatchPolicy.IntRect(80, 520, 520, 640),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.24f, packageName = "mock"
+        ),
+        VoiceMatchPolicy.Node(
+            "수락", VoiceMatchPolicy.IntRect(560, 900, 1000, 1020),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.40f, packageName = "mock"
+        ),
+        VoiceMatchPolicy.Node(
+            "거절", VoiceMatchPolicy.IntRect(80, 900, 520, 1020),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.40f, packageName = "mock"
+        ),
+        VoiceMatchPolicy.Node(
+            "확인", VoiceMatchPolicy.IntRect(80, 1300, 520, 1420),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.57f, packageName = "mock"
+        ),
+        VoiceMatchPolicy.Node(
+            "밀어서 수락", VoiceMatchPolicy.IntRect(60, 2000, 1020, 2120),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.86f, packageName = "mock"
+        )
+    )
+
+    private var pendingChoices: List<VoiceMatchPolicy.NodeMatch> = emptyList()
+    private var pendingForceSwipe: Boolean = false
+    private var pendingHeard: String = ""
+    private var baseElapsedMs: Long = 0L
+    private var choiceStartedAt: Long = 0L
+
+    private fun cleanCandidates(candidates: List<String>): List<String> =
+        candidates.map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { VoiceMatchPolicy.normalize(it) }
+
+    fun handleHeard(
+        context: Context,
+        candidates: List<String>,
+        isFinal: Boolean,
+        elapsedMs: Long
+    ): Boolean {
+        val cleaned = cleanCandidates(candidates)
+        if (cleaned.isEmpty()) return false
+        when (val resolution = VoiceMatchPolicy.resolve(cleaned, mockNodes)) {
+            is VoiceMatchPolicy.Resolution.NoMatch -> return false
+
+            is VoiceMatchPolicy.Resolution.Match -> {
+                VoiceTouchController.stopNow()
+                val node = resolution.match.node
+                val action = describeTestAction(node, resolution.forceSwipe)
+                VoiceTouchController.vibrate(context, 45L)
+                VoiceTelemetry.publishResult(
+                    heard = resolution.heard,
+                    matched = node.text,
+                    action = action,
+                    elapsedMs = elapsedMs,
+                    success = true,
+                    note = context.getString(R.string.voice_note_test_mode)
+                )
+                return true
+            }
+
+            is VoiceMatchPolicy.Resolution.Duplicate -> {
+                VoiceTouchController.stopNow()
+                startChoice(context, resolution, elapsedMs)
+                return true
+            }
+        }
+    }
+
+    fun onFinished(context: Context, reason: String, lastHeard: String) {
+        VoiceOverlay.hide()
+        VoiceTelemetry.clearDuplicates()
+        VoiceTelemetry.publishMiss(
+            heard = lastHeard,
+            action = context.getString(R.string.voice_action_none),
+            elapsedMs = VoiceTouchController.elapsedMs(),
+            note = reason
+        )
+    }
+
+    private fun startChoice(
+        context: Context,
+        resolution: VoiceMatchPolicy.Resolution.Duplicate,
+        elapsedMs: Long
+    ) {
+        val choices = resolution.choices.take(VoiceMatchPolicy.MAX_DUPLICATE_CHOICES)
+        pendingChoices = choices
+        pendingForceSwipe = resolution.forceSwipe
+        pendingHeard = resolution.heard
+        baseElapsedMs = elapsedMs
+        choiceStartedAt = SystemClock.elapsedRealtime()
+
+        val labels = VoiceMatchPolicy.CHOICE_LABELS.take(choices.size)
+        VoiceTelemetry.setDuplicates(
+            labels,
+            context.getString(R.string.voice_state_choosing, choices.size)
+        )
+        val service = RiderAccessibilityService.instance
+        if (service != null) {
+            val (screenW, screenH) = DisplayGeometry.sizeOf(context)
+            val badges = choices.mapIndexed { index, match ->
+                VoiceOverlay.ChoiceBadge(
+                    bounds = scaleRect(match.node.bounds, screenW, screenH),
+                    label = labels.getOrElse(index) { "" }
+                )
+            }
+            VoiceOverlay.showChoices(service, badges, context.getString(R.string.voice_overlay_choice_hint))
+        }
+        VoiceTouchController.vibrate(context, 40L)
+
+        val result = VoiceTouchController.start(
+            context = context,
+            service = service,
+            listenSeconds = 4,
+            testMode = true,
+            listener = object : VoiceTouchController.SessionListener {
+                override fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean {
+                    for (c in cleanCandidates(candidates)) {
+                        val index = VoiceMatchPolicy.parseChoiceIndex(c) ?: continue
+                        VoiceTouchController.stopNow()
+                        val total = baseElapsedMs +
+                            (SystemClock.elapsedRealtime() - choiceStartedAt).coerceAtLeast(0L)
+                        val chosen = pendingChoices.getOrNull(index)
+                        if (chosen == null) {
+                            VoiceTelemetry.publishMiss(
+                                heard = c,
+                                action = context.getString(R.string.voice_action_choose),
+                                elapsedMs = total,
+                                note = context.getString(R.string.voice_note_choice_out_of_range)
+                            )
+                            return true
+                        }
+                        val label = labels.getOrElse(index) { "" }
+                        val action = describeTestAction(chosen.node, pendingForceSwipe)
+                        VoiceTelemetry.publishResult(
+                            heard = c,
+                            matched = "${chosen.node.text} ($label)",
+                            action = action,
+                            elapsedMs = total,
+                            success = true,
+                            note = context.getString(R.string.voice_note_choice_test_mode)
+                        )
+                        return true
+                    }
+                    return false
+                }
+
+                override fun onFinished(reason: String, lastHeard: String) {
+                    VoiceOverlay.hide()
+                    VoiceTelemetry.clearDuplicates()
+                    VoiceTelemetry.publishMiss(
+                        heard = lastHeard,
+                        action = context.getString(R.string.voice_action_choose),
+                        elapsedMs = baseElapsedMs,
+                        note = reason
+                    )
+                }
+            }
+        )
+        if (result != VoiceTouchController.StartResult.STARTED) {
+            VoiceOverlay.hide()
+            VoiceTelemetry.clearDuplicates()
+            VoiceTelemetry.publishMiss(
+                heard = pendingHeard,
+                action = context.getString(R.string.voice_action_choose),
+                elapsedMs = elapsedMs,
+                note = context.getString(R.string.voice_note_choice_start_failed, result.name)
+            )
+        }
+    }
+
+    private fun describeTestAction(node: VoiceMatchPolicy.Node, forceSwipe: Boolean): String {
+        val slide = forceSwipe || VoiceMatchPolicy.hasSlideKeyword(node.text) ||
+            VoiceMatchPolicy.isHorizontalSliderArea(node.bounds, MOCK_SCREEN_W, MOCK_SCREEN_H)
+        return if (slide) {
+            "오른쪽 슬라이드 (테스트)"
+        } else {
+            "버튼 클릭 (테스트)"
+        }
+    }
+
+    private fun scaleRect(
+        rect: VoiceMatchPolicy.IntRect,
+        screenW: Float,
+        screenH: Float
+    ): VoiceMatchPolicy.IntRect {
+        val sx = if (screenW > 0f) screenW / MOCK_SCREEN_W else 1f
+        val sy = if (screenH > 0f) screenH / MOCK_SCREEN_H else 1f
+        return VoiceMatchPolicy.IntRect(
+            (rect.left * sx).toInt(),
+            (rect.top * sy).toInt(),
+            (rect.right * sx).toInt(),
+            (rect.bottom * sy).toInt()
+        )
+    }
+}

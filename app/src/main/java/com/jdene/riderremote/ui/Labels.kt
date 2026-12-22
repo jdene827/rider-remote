@@ -39,6 +39,7 @@ fun actionLabelRes(type: ActionType): Int = when (type) {
     ActionType.AUTO_TEXT -> R.string.action_autotext
     ActionType.LAUNCH_APP -> R.string.action_launch
     ActionType.BACK -> R.string.action_back
+    ActionType.VOICE -> R.string.action_voice
 }
 
 fun pressLabelRes(type: PressType): Int = when (type) {
@@ -157,6 +158,10 @@ fun groupDisplayName(group: MacroGroup): String =
  */
 @Composable
 fun macroActionSummary(binding: MacroBinding): String {
+    // 1.2.14: VOICE(보이스 터치) 동작은 프리셋 이름(직접설정) 대신 동작 이름을 그대로 보여 줍니다.
+    if (binding.actionType == ActionType.VOICE) {
+        return stringResource(R.string.action_voice)
+    }
     if (binding.actionType == ActionType.LAUNCH_APP) {
         val appName = binding.launchLabel?.trim()?.takeIf { it.isNotEmpty() }
             ?: binding.launchPackage?.trim()?.takeIf { it.isNotEmpty() }
@@ -225,6 +230,7 @@ fun macroDetailSummary(binding: MacroBinding): String {
 
         ActionType.LAUNCH_APP -> safeString(R.string.macro_detail_launch, binding.launchDisplayName)
         ActionType.BACK -> stringResource(R.string.macro_detail_back)
+        ActionType.VOICE -> stringResource(R.string.macro_detail_voice)
     }
 }
 

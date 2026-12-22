@@ -1,6 +1,8 @@
 package com.jdene.riderremote
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -34,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.ads.InterstitialAdManager
 import com.jdene.riderremote.ads.RewardedAdManager
@@ -60,9 +63,12 @@ import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
+import com.jdene.riderremote.data.VoiceTelemetry
 import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.ExecutionVisual
 import com.jdene.riderremote.service.RiderAccessibilityService
+import com.jdene.riderremote.service.TestVoiceSession
+import com.jdene.riderremote.service.VoiceTouchController
 import com.jdene.riderremote.ui.*
 import com.jdene.riderremote.ui.theme.RiderTheme
 import java.text.SimpleDateFormat
@@ -149,6 +155,20 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) readBackupFrom(uri) }
 
+    /** 1.2.14: 보이스 터치(RECORD_AUDIO) 마이크 권한 요청 */
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        micPermissionGranted.value = granted
+        VoiceTelemetry.setMicGranted(granted)
+    }
+
+    /** 1.2.14: 보이스 터치(VOICE) 상태 */
+    private val showVoiceTest = mutableStateOf(false)
+    private val micPermissionGranted = mutableStateOf(false)
+    private val voiceEnabled = mutableStateOf(false)
+    private val voiceListenSeconds = mutableStateOf(MacroStore.DEFAULT_VOICE_LISTEN_SECONDS)
+
     private val editingMacro = mutableStateOf<MacroBinding?>(null)
     private val showAddEditDialog = mutableStateOf(false)
     private val showRemoteDeviceDialog = mutableStateOf(false)
@@ -199,7 +219,13 @@ class MainActivity : ComponentActivity() {
                     // 1.2.10: 뒤로가기로 바로 종료하지 않고 종료 확인 창(광고 포함)을 먼저 띄웁니다.
                     // (다른 대화상자가 열려 있으면 그 창이 뒤로가기를 먼저 받아 닫힙니다.)
                     BackHandler {
-                        if (!showExitDialog.value) showExitDialog.value = true
+                        if (showVoiceTest.value) {
+                            // 1.2.14: 테스트 화면에서는 뒤로가기 = 설정으로 돌아가기 (듣던 테스트는 멈춤)
+                            VoiceTouchController.cancel()
+                            showVoiceTest.value = false
+                        } else if (!showExitDialog.value) {
+                            showExitDialog.value = true
+                        }
                     }
 
                     // 1.2.10: 배너를 앱 최상단으로 옮깁니다. 상태 표시줄 아래에 붙도록 여기서
@@ -351,6 +377,27 @@ class MainActivity : ComponentActivity() {
                                         pendingRewardUnlock.value = RewardUnlockTarget.Press(press, onGranted)
                                     }
                                 )
+                            } else if (showVoiceTest.value) {
+                                // 1.2.14: 고립된 보이스 터치 테스트 화면 (외부 배달 앱을 누르지 않음)
+                                val voiceUi by VoiceTelemetry.state.collectAsState()
+                                VoiceTestScreen(
+                                    state = voiceUi,
+                                    voiceEnabled = voiceEnabled.value,
+                                    micPermissionGranted = micPermissionGranted.value,
+                                    listenSeconds = voiceListenSeconds.value,
+                                    onChangeListenSeconds = { seconds ->
+                                        voiceListenSeconds.value = seconds
+                                        store.voiceListenSeconds = seconds
+                                    },
+                                    onRequestMicPermission = ::requestMicPermission,
+                                    onStartTest = ::startVoiceTest,
+                                    onStopTest = { VoiceTouchController.cancel() },
+                                    onClearHistory = { VoiceTelemetry.clearLogs() },
+                                    onBack = {
+                                        VoiceTouchController.cancel()
+                                        showVoiceTest.value = false
+                                    }
+                                )
                             } else {
                                 HomeScreen(
                                     accessibilityEnabled = accessibilityEnabled.value,
@@ -365,6 +412,18 @@ class MainActivity : ComponentActivity() {
                                     macroCount = bindings.value.size,
                                     registeredKeyCount = registeredKeys.value.size,
                                     lastBackupAtMillis = lastBackupAtMillis.value,
+                                    voiceEnabled = voiceEnabled.value,
+                                    micPermissionGranted = micPermissionGranted.value,
+                                    voiceListenSeconds = voiceListenSeconds.value,
+                                    onToggleVoice = { enabled ->
+                                        voiceEnabled.value = enabled
+                                        store.voiceEnabled = enabled
+                                        if (enabled && !micPermissionGranted.value) {
+                                            requestMicPermission()
+                                        }
+                                    },
+                                    onRequestMicPermission = ::requestMicPermission,
+                                    onOpenVoiceTest = { showVoiceTest.value = true },
                                     onOpenAccessibility = ::openAccessibilitySettings,
                                     onOpenOverlayPermission = ::openOverlaySettings,
                                     onOpenBatterySettings = ::openBatterySettings,
@@ -703,6 +762,13 @@ class MainActivity : ComponentActivity() {
         draftEnd.value = store.draftEnd
         lastBackupAtMillis.value = store.lastBackupAtMillis
         registeredKeys.value = store.registeredKeys()
+        // 1.2.14: 보이스 터치(VOICE) 상태
+        micPermissionGranted.value = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        VoiceTelemetry.setMicGranted(micPermissionGranted.value)
+        voiceEnabled.value = store.voiceEnabled
+        voiceListenSeconds.value = store.voiceListenSeconds
         // 1.2.10: 보상형 광고로 여는 잠금 해제 상태
         allowedSlotCount.value = RewardStore.allowedSlotCount(this)
         unlockedPressTypes.value = RewardStore.unlockedPressTypes(this)
@@ -1025,6 +1091,29 @@ class MainActivity : ComponentActivity() {
             getString(R.string.toast_preview_label),
             style
         )
+    }
+
+    /** 1.2.14: 마이크 권한 요청(RECORD_AUDIO). 거부해도 기존 리모콘 기능은 그대로 동작합니다. */
+    private fun requestMicPermission() {
+        runCatching { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+    }
+
+    /**
+     * 1.2.14: 고립된 테스트 화면에서 듣기 시작.
+     * 내장 샘플 화면에만 매칭하고 외부 앱은 절대 누르지 않습니다.
+     */
+    private fun startVoiceTest() {
+        VoiceTelemetry.setMicGranted(micPermissionGranted.value)
+        val result = VoiceTouchController.start(
+            context = this,
+            service = RiderAccessibilityService.instance,
+            listenSeconds = store.voiceListenSeconds,
+            testMode = true,
+            listener = TestVoiceSession(applicationContext)
+        )
+        if (result == VoiceTouchController.StartResult.NO_PERMISSION && !micPermissionGranted.value) {
+            requestMicPermission()
+        }
     }
 
     private fun testMacro(binding: MacroBinding) {

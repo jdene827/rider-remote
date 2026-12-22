@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.14: Voice Touch (VOICE) phase 1 -->
+
+    <!-- Action / editor -->
+    <string name="macro_voice_desc">When pressed, listens for a few seconds (default 6s) and taps the matching text on screen. Items with "slide" text are swiped to the right. If several items match, say one/two/three to choose.</string>
+    <string name="macro_detail_voice">Listens on press, then taps the spoken text</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_voice_off">Blocked — Voice Touch is off</string>
+    <string name="diag_voice_listening">Listening… speak within %1$d seconds</string>
+    <string name="diag_voice_cancelled">Voice Touch cancelled</string>
+    <string name="diag_voice_no_permission">Voice Touch — microphone permission (RECORD_AUDIO) is missing</string>
+    <string name="diag_voice_unavailable">Voice Touch — no speech recognition service on this device</string>
+    <string name="diag_voice_failed">Voice Touch could not start</string>
+    <string name="diag_voice_verdict_started">Running — %1$s · %2$s · %3$s</string>
+    <string name="diag_voice_choosing">%1$d duplicate items — say %2$s</string>
+
+    <!-- Home settings -->
+    <string name="home_voice_title">Voice Touch (VOICE)</string>
+    <string name="home_voice_desc_on">On · Buttons mapped to VOICE listen and tap the spoken text on screen.</string>
+    <string name="home_voice_desc_off">Off · Off by default. VOICE button actions run only while this switch is on.</string>
+    <string name="home_voice_desc_no_permission">Allow the microphone permission (RECORD_AUDIO) to use VOICE actions. Existing remote features keep working without it.</string>
+    <string name="home_voice_mic_granted">Microphone granted</string>
+    <string name="home_voice_mic_needed">Microphone permission needed</string>
+    <string name="home_voice_grant">Allow</string>
+    <string name="home_voice_listen_summary">Listen %1$ds · stops on silence · ducks music</string>
+    <string name="home_voice_test_open">Test screen</string>
+
+    <!-- Test screen -->
+    <string name="voice_test_title">Voice Touch Test</string>
+    <string name="voice_test_back">Back</string>
+    <string name="voice_test_intro">This screen never taps other delivery apps. It tests matching against a built-in sample screen (two Accept items, Decline, Confirm, Slide to accept).</string>
+    <string name="voice_test_sample_phrases">Try saying: accept · decline · confirm · slide to accept · three</string>
+    <string name="voice_test_master_on">Voice Touch switch ON</string>
+    <string name="voice_test_master_off">Voice Touch switch OFF</string>
+    <string name="voice_test_permission_title">Microphone permission</string>
+    <string name="voice_test_permission_ok">Granted</string>
+    <string name="voice_test_permission_missing">Microphone permission (RECORD_AUDIO) is required</string>
+    <string name="voice_test_permission_button">Allow microphone</string>
+    <string name="voice_test_recognizer_ok">Speech recognition service available</string>
+    <string name="voice_test_recognizer_missing">No speech recognition service found</string>
+    <string name="voice_test_recognizer_unknown">Recognizer not checked yet</string>
+    <string name="voice_test_live_title">Live microphone (RMS dB)</string>
+    <string name="voice_test_rms_value">dB %1$s</string>
+    <string name="voice_test_state_label">State</string>
+    <string name="voice_test_candidates_label">Candidates</string>
+    <string name="voice_test_start">Start test listening (%1$ds)</string>
+    <string name="voice_test_stop">Stop listening</string>
+    <string name="voice_test_listen_window">Listen window</string>
+    <string name="voice_test_listen_seconds">%1$ds</string>
+    <string name="voice_test_error_title">Recognizer error (onError)</string>
+    <string name="voice_test_error_none">No error</string>
+    <string name="voice_test_error_code">code %1$d</string>
+    <string name="voice_test_result_title">Last result</string>
+    <string name="voice_test_result_empty">No result yet. Start test listening and speak.</string>
+    <string name="voice_test_result_heard">Heard</string>
+    <string name="voice_test_result_matched">Matched keyword</string>
+    <string name="voice_test_result_action">Action</string>
+    <string name="voice_test_result_elapsed">Elapsed</string>
+    <string name="voice_test_elapsed_ms">%1$d ms</string>
+    <string name="voice_test_history_title">Recent history</string>
+    <string name="voice_test_history_empty">No history</string>
+    <string name="voice_test_clear_history">Clear history</string>
+    <string name="voice_test_duplicate_waiting">Waiting for duplicate choice: %1$s</string>
+    <string name="voice_test_fgs_label">Notification service</string>
+    <string name="voice_test_ok">Success</string>
+    <string name="voice_test_fail">Failed</string>
+
+    <!-- On-screen overlay / notification -->
+    <string name="voice_overlay_listening">Listening… %1$ds</string>
+    <string name="voice_overlay_choice_hint">Several items match — say one / two / three</string>
+    <string name="voice_state_choosing">%1$d matching items · say one / two / three</string>
+    <string name="voice_visual_tap">🎤 %1$s → tap</string>
+    <string name="voice_visual_swipe">🎤 %1$s → slide right</string>
+    <string name="voice_action_none">None</string>
+    <string name="voice_action_click">Button click</string>
+    <string name="voice_action_click_primary">Button click (1st)</string>
+    <string name="voice_action_click_fallback">Button click (2nd fallback)</string>
+    <string name="voice_action_click_text">Direct text tap (3rd fallback)</string>
+    <string name="voice_action_slide">Slide right (L→R)</string>
+    <string name="voice_action_choose">Duplicate choice</string>
+    <string name="voice_note_text_fallback">Existing text click 1st·2nd·3rd fallback</string>
+    <string name="voice_note_choice_out_of_range">Choice index out of range</string>
+    <string name="voice_note_choice_start_failed">Could not start choice listening: %1$s</string>
+    <string name="voice_note_test_mode">Test mode (does not tap other apps)</string>
+    <string name="voice_note_choice_test_mode">Duplicate choice test</string>
+
+    <!-- Microphone foreground service -->
+    <string name="voice_mic_channel_name">Voice Touch · microphone in use</string>
+    <string name="voice_mic_channel_desc">Shown while Voice Touch is listening to speech</string>
+    <string name="voice_mic_notif_title">Voice Touch · listening</string>
+    <string name="voice_mic_notif_text">Finds and taps the spoken text on screen (microphone in use)</string>
+</resources>

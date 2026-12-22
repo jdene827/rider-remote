@@ -197,12 +197,13 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
     <string name="action_autotext">Find text</string>
     <string name="action_launch">Launch App</string>
     <string name="action_back">Back</string>
+    <string name="action_voice">Voice Touch (VOICE)</string>
 
-    <!-- Press Types -->
-    <string name="press_single">Single</string>
-    <string name="press_double">Double</string>
-    <string name="press_triple">Triple</string>
-    <string name="press_long">Long Press</string>
+    <!-- Press Types (1.2.14: 1/2/3 click first; long press is optional for supported remotes) -->
+    <string name="press_single">1 click</string>
+    <string name="press_double">2 clicks</string>
+    <string name="press_triple">3 clicks</string>
+    <string name="press_long">Long (some remotes)</string>
 
     <!-- Trigger Buttons -->
     <string name="trigger_play">Play/Pause</string>

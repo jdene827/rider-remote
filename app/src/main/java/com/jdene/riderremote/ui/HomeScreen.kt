@@ -104,6 +104,12 @@ fun HomeScreen(
     macroCount: Int,
     registeredKeyCount: Int,
     lastBackupAtMillis: Long,
+    voiceEnabled: Boolean,
+    micPermissionGranted: Boolean,
+    voiceListenSeconds: Int,
+    onToggleVoice: (Boolean) -> Unit,
+    onRequestMicPermission: () -> Unit,
+    onOpenVoiceTest: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -298,6 +304,66 @@ fun HomeScreen(
                             shape = ButtonShape
                         ) {
                             Text(stringResource(R.string.home_tile_filter_change))
+                        }
+                    }
+                }
+            }
+
+            // 1.2.14: 보이스 터치(VOICE) 전체 ON/OFF + 마이크 권한 + 별도 테스트 화면
+            Card(
+                shape = CardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column {
+                    SwitchTile(
+                        title = stringResource(R.string.home_voice_title),
+                        description = when {
+                            !micPermissionGranted -> stringResource(R.string.home_voice_desc_no_permission)
+                            voiceEnabled -> stringResource(R.string.home_voice_desc_on)
+                            else -> stringResource(R.string.home_voice_desc_off)
+                        },
+                        checked = voiceEnabled,
+                        onCheckedChange = onToggleVoice
+                    )
+                    TileDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (micPermissionGranted) {
+                                    stringResource(R.string.home_voice_mic_granted)
+                                } else {
+                                    stringResource(R.string.home_voice_mic_needed)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (micPermissionGranted) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                }
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.home_voice_listen_summary, voiceListenSeconds),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        if (!micPermissionGranted) {
+                            OutlinedButton(onClick = onRequestMicPermission, shape = ButtonShape) {
+                                Text(stringResource(R.string.home_voice_grant))
+                            }
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        OutlinedButton(onClick = onOpenVoiceTest, shape = ButtonShape) {
+                            Text(stringResource(R.string.home_voice_test_open))
                         }
                     }
                 }

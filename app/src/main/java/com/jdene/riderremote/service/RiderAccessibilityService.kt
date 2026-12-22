@@ -226,6 +226,13 @@ class RiderAccessibilityService : AccessibilityService() {
             if (current !== state) return@Runnable
             current.longPressRunnable = null
             if (current.keyCode !in downKeys) return@Runnable
+            // 1.2.14: 이 키의 바로 누르기 동작이 VOICE(보이스 터치)이고 이미 듣고 있다면
+            // 길게 누르기 타이머(longPressTask)를 건너뜁니다 — 같은 버튼에서 VOICE 가 두 번 실행되는 것을 막습니다.
+            val voiceAlreadyListening = VoiceTouchController.isListening &&
+                this@RiderAccessibilityService.store.find(
+                    current.keyCode, PressType.SINGLE, foregroundPackage()
+                )?.actionType == ActionType.VOICE
+            if (voiceAlreadyListening) return@Runnable
             // 1.2.9: 길게 누르기 매크로가 실제로 실행됐을 때만 길게 누르기로 소비합니다.
             // 실행되지 않았으면(매크로가 없어졌거나 실행할 수 없으면) UP 에서 한 번 누르기로 처리됩니다.
             if (fire(current.keyCode, PressType.LONG)) {
@@ -330,6 +337,8 @@ class RiderAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         // 1.2.9: 접근성 서비스가 꺼지거나 연결이 해제되면 남은 눌림 상태와 대기 타이머를 정리합니다.
         resetPressState()
+        // 1.2.14: 듣던 보이스 터치 세션도 정리합니다.
+        VoiceTouchController.release()
         if (instance == this) {
             instance = null
         }
@@ -341,11 +350,26 @@ class RiderAccessibilityService : AccessibilityService() {
             instance = null
         }
         resetPressState()
+        // 1.2.14: 듣던 세션·오버레이·마이크 알림 서비스를 정리합니다.
+        VoiceTouchController.release()
+        VoiceOverlay.hide()
         ExecutionVisual.dismissAll()
         super.onDestroy()
     }
 
     fun executeBinding(binding: MacroBinding): Boolean {
+        // 1.2.14: 보이스 터치(VOICE)는 '지금 실행'에서도 듣기 세션을 시작합니다.
+        if (binding.actionType == ActionType.VOICE) {
+            if (!this::store.isInitialized || !store.voiceEnabled) return false
+            val started = VoiceTouchController.start(
+                context = this,
+                service = this,
+                listenSeconds = store.voiceListenSeconds,
+                testMode = false,
+                listener = NormalVoiceSession(this)
+            )
+            return started == VoiceTouchController.StartResult.STARTED
+        }
         // 1.2.8: 제스처가 시스템에 받아들여졌으면(완료 또는 대기 중) true.
         return GestureRunner.run(this, binding).accepted
     }
@@ -388,6 +412,12 @@ class RiderAccessibilityService : AccessibilityService() {
         if (!this::store.isInitialized) return false
         if (isOwnAppForeground()) return false
         val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return false
+        // 1.2.14: VOICE(보이스 터치)는 제스처가 아니라 듣기 세션입니다.
+        if (binding.actionType == ActionType.VOICE) {
+            // 듣기 실행 뒤에는 이 키의 길게 누르기 타이머를 남기지 않습니다(이중 트리거 방지).
+            keyStates[keyCode]?.let { cancelLongPress(it) }
+            return fireVoice(binding, pressType)
+        }
         val pLabel = getString(pressLabelRes(pressType))
         val action = actionText(binding)
         // 1.2.8: 진단 카드에는 이번 키 입력 기록이 그대로 떠 있을 때만 결과를 덮어씁니다.
@@ -461,12 +491,51 @@ class RiderAccessibilityService : AccessibilityService() {
         KeyDiagnostics.updateVerdict(verdict)
     }
 
+    /**
+     * 1.2.14: VOICE(보이스 터치) 버튼 실행.
+     * 마스터 스위치가 꺼져 있으면 차단 문구만 남기고, 켜져 있으면 듣기 세션을 시작합니다.
+     * 듣는 중에 다시 누르면 취소됩니다.
+     */
+    private fun fireVoice(binding: MacroBinding, pressType: PressType): Boolean {
+        val pLabel = getString(pressLabelRes(pressType))
+        val action = getString(R.string.action_voice)
+        val reportAtMillis = KeyDiagnostics.last.value?.atMillis
+        val result: VoiceTouchController.StartResult? = if (!store.voiceEnabled) {
+            null
+        } else {
+            VoiceTouchController.start(
+                context = this,
+                service = this,
+                listenSeconds = store.voiceListenSeconds,
+                testMode = false,
+                listener = NormalVoiceSession(this)
+            )
+        }
+        val verdict = when (result) {
+            null -> getString(R.string.diag_voice_off)
+            VoiceTouchController.StartResult.STARTED ->
+                getString(R.string.diag_voice_verdict_started, pLabel, action,
+                    getString(R.string.diag_voice_listening, store.voiceListenSeconds))
+            VoiceTouchController.StartResult.CANCELLED -> getString(R.string.diag_voice_cancelled)
+            VoiceTouchController.StartResult.NO_PERMISSION -> getString(R.string.diag_voice_no_permission)
+            VoiceTouchController.StartResult.UNAVAILABLE -> getString(R.string.diag_voice_unavailable)
+            VoiceTouchController.StartResult.FAILED -> getString(R.string.diag_voice_failed)
+        }
+        if (reportAtMillis != null) {
+            KeyDiagnostics.updateVerdictIf(reportAtMillis, verdict)
+        } else {
+            KeyDiagnostics.updateVerdict(verdict)
+        }
+        return true
+    }
+
     private fun actionText(binding: MacroBinding): String {
         val presetRes = presetLabelRes(DeliveryPreset.fromName(binding.preset))
         val presetText = if (presetRes != 0) getString(presetRes) else null
         return when (binding.actionType) {
             ActionType.AUTO_TEXT -> presetText ?: getString(actionLabelRes(binding.actionType))
             ActionType.LAUNCH_APP -> getString(R.string.diag_action_launch_format, binding.launchDisplayName)
+            ActionType.VOICE -> getString(actionLabelRes(ActionType.VOICE))
             ActionType.TAP, ActionType.SWIPE, ActionType.BACK -> presetText ?: getString(actionLabelRes(binding.actionType))
         }
     }

@@ -1,0 +1,506 @@
+package com.jdene.riderremote.service
+
+import android.Manifest
+import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.VoiceMatchPolicy
+import com.jdene.riderremote.data.VoiceTelemetry
+
+/**
+ * 1.2.14: 보이스 터치(VOICE) — 한 번의 "듣기 세션"을 관리합니다.
+ *
+ * 핵심 규칙 (Galaxy S24 Ultra / Android 14+ One UI 실기기에서 확인된 것)
+ *  1. SpeechRecognizer 는 **반드시 메인 루퍼(Handler(Looper.getMainLooper()))** 에서 생성·호출합니다.
+ *     접근성 서비스 백그라운드 콜백에서 바로 부르면 반응이 0 이었습니다.
+ *  2. 듣는 동안만 `VoiceMicForegroundService`(`foregroundServiceType="microphone"`)를 띄워
+ *     Android 14+ 백그라운드 마이크 차단을 피합니다.
+ *  3. 음악은 끊지 않고 **덕킹**(`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`)만 요청하고,
+ *     듣기가 끝나면 즉시 반납합니다.
+ *  4. 인식 시간은 `MacroStore.voiceListenSeconds`(기본 6초, 3~10초). 말소리가 멈추면
+ *     남은 시간과 상관없이 **무음 조기 종료**합니다.
+ *  5. 자유 인식: 글자 수 제한 없음, `EXTRA_MAX_RESULTS=5`, `EXTRA_PARTIAL_RESULTS=true`,
+ *     `EXTRA_PREFER_OFFLINE=false`.
+ *  6. 권한이 없거나 인식기를 못 찾아도 크래시 없이 결과만 돌려줍니다.
+ *
+ * 결과 전달: [SessionListener.onHeard] 가 `true` 를 돌려주면 그 세션은 이미 처리된 것으로 보고
+ * 어떤 정리도 더 하지 않습니다(호출자가 [stopNow] 로 이미 정리했기 때문입니다).
+ */
+object VoiceTouchController {
+
+    private const val TAG = "VoiceTouch"
+
+    const val MIN_LISTEN_SECONDS = MacroStore.MIN_VOICE_LISTEN_SECONDS
+    const val MAX_LISTEN_SECONDS = MacroStore.MAX_VOICE_LISTEN_SECONDS
+    const val DEFAULT_LISTEN_SECONDS = MacroStore.DEFAULT_VOICE_LISTEN_SECONDS
+
+    /** 말소리로 보는 RMS dB 최소값(RecognizerListener 의 onRmsChanged 는 0~10 값) */
+    private const val SPEECH_RMS_THRESHOLD = 1.2f
+    /** 말소리가 시작된 뒤 이만큼 조용하면 조기 종료 */
+    private const val SILENCE_AFTER_SPEECH_MS = 1200L
+    /** 부분 결과가 나온 뒤 이만큼 조용하면 조기 종료 */
+    private const val SILENCE_AFTER_PARTIAL_MS = 800L
+    /** 조기 종료를 요청한 뒤 결과가 이만큼 오지 않으면 세션을 끝냄 */
+    private const val STOP_RESULT_GRACE_MS = 1800L
+    private const val WATCHDOG_MS = 150L
+
+    enum class StartResult { STARTED, CANCELLED, NO_PERMISSION, UNAVAILABLE, FAILED }
+
+    interface SessionListener {
+        /**
+         * 부분 결과(부분 문장 포함) 또는 최종 결과.
+         * 매칭해서 실행했거나 중복 선택으로 넘어갔으면 `true` 를 돌려줍니다.
+         */
+        fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean
+
+        /** 매칭 없이(시간 초과·오류·취소·인식 종료) 세션이 끝났을 때 */
+        fun onFinished(reason: String, lastHeard: String)
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+
+    private var appCtx: Context? = null
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var activeListener: SessionListener? = null
+
+    private var sessionId = 0
+    private var listening = false
+    private var testMode = false
+    private var sessionStartElapsed = 0L
+    private var speechStarted = false
+    private var stopRequested = false
+    private var stopRequestedAt = 0L
+    private var lastVoiceAt = 0L
+    private var lastPartialAt = 0L
+    private var lastHeard = ""
+
+    private var timeoutRunnable: Runnable? = null
+    private var watchdogRunnable: Runnable? = null
+    private var micServiceRequested = false
+
+    val isListening: Boolean get() = listening
+
+    fun elapsedMs(): Long {
+        if (!listening || sessionStartElapsed == 0L) return 0L
+        return (SystemClock.elapsedRealtime() - sessionStartElapsed).coerceAtLeast(0L)
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+    }
+
+    // ------------------------------------------------------------------ 시작
+
+    /**
+     * 듣기 세션을 시작합니다. 이미 듣고 있으면 그 세션을 취소하고 [StartResult.CANCELLED] 를 돌려줍니다
+     * (버튼을 다시 누르면 취소되는 토글 동작).
+     */
+    fun start(
+        context: Context,
+        service: AccessibilityService?,
+        listenSeconds: Int,
+        testMode: Boolean,
+        listener: SessionListener
+    ): StartResult {
+        val ctx = context.applicationContext
+        appCtx = ctx
+        if (listening) {
+            cancelInternal("취소")
+            return StartResult.CANCELLED
+        }
+
+        val seconds = listenSeconds.coerceIn(MIN_LISTEN_SECONDS, MAX_LISTEN_SECONDS)
+        val micGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        VoiceTelemetry.setMicGranted(micGranted)
+        if (!micGranted) {
+            VoiceTelemetry.setError(-100, "마이크 권한 없음(RECORD_AUDIO)")
+            return StartResult.NO_PERMISSION
+        }
+
+        val available = runCatching { SpeechRecognizer.isRecognitionAvailable(ctx) }.getOrDefault(false)
+        VoiceTelemetry.setRecognitionAvailable(available)
+        if (!available) {
+            VoiceTelemetry.setError(-101, "음성인식 서비스 없음")
+            return StartResult.UNAVAILABLE
+        }
+
+        sessionId++
+        val mySession = sessionId
+        listening = true
+        this.testMode = testMode
+        activeListener = listener
+        speechStarted = false
+        stopRequested = false
+        stopRequestedAt = 0L
+        lastVoiceAt = 0L
+        lastPartialAt = 0L
+        lastHeard = ""
+        sessionStartElapsed = SystemClock.elapsedRealtime()
+
+        VoiceTelemetry.clearError()
+        VoiceTelemetry.setSession(true, testMode)
+        VoiceTelemetry.setKind(VoiceTelemetry.KIND_STARTING, "시작 중…")
+        VoiceTelemetry.setHeard("")
+
+        ensureMicService(ctx)
+        requestDuckFocus(ctx)
+        vibrate(ctx, 28L)
+        VoiceOverlay.showListening(
+            service,
+            ctx.getString(com.jdene.riderremote.R.string.voice_overlay_listening, seconds)
+        )
+
+        scheduleWatchdog(mySession)
+        val timeout = Runnable {
+            if (listening && sessionId == mySession) {
+                finishWith(mySession, "⏱ ${seconds}초 동안 듣고 종료(일치 없음)", notifyListener = true)
+            }
+        }
+        timeoutRunnable = timeout
+        main.postDelayed(timeout, seconds * 1000L)
+
+        // 1.2.14: SpeechRecognizer 는 반드시 메인 루퍼에서 생성·호출 (살짝 늦춰 알림 서비스가 먼저 뜨게)
+        val begin = Runnable {
+            if (listening && sessionId == mySession) beginRecognition(ctx, mySession)
+        }
+        main.postDelayed(begin, 80L)
+        return StartResult.STARTED
+    }
+
+    private fun beginRecognition(ctx: Context, mySession: Int) {
+        if (!listening || sessionId != mySession) return
+        try {
+            val rec = SpeechRecognizer.createSpeechRecognizer(ctx)
+            recognizer = rec
+            rec.setRecognitionListener(listenerFor(mySession))
+            rec.startListening(buildIntent(ctx))
+        } catch (t: Throwable) {
+            Log.w(TAG, "SpeechRecognizer start failed: ${t.javaClass.simpleName}: ${t.message}")
+            VoiceTelemetry.setError(-2, "시작 실패: ${t.javaClass.simpleName}")
+            finishWith(mySession, "음성인식 시작 실패: ${t.message ?: t.javaClass.simpleName}", notifyListener = true)
+        }
+    }
+
+    private fun buildIntent(ctx: Context): Intent =
+        Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ko-KR")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, VoiceMatchPolicy.MAX_CANDIDATES)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 900L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L)
+            // 오프라인 강제 안 함 — 기기가 최적 인식기를 고르게 합니다.
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+        }
+
+    // ------------------------------------------------------------------ 인식기 콜백
+
+    private fun listenerFor(mySession: Int): RecognitionListener = object : RecognitionListener {
+
+        private fun alive(): Boolean = listening && sessionId == mySession
+        private fun ctx(): Context? = appCtx
+
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (!alive()) return
+            VoiceTelemetry.setKind(VoiceTelemetry.KIND_READY, "준비됨 · 말하세요")
+        }
+
+        override fun onBeginningOfSpeech() {
+            if (!alive()) return
+            speechStarted = true
+            lastVoiceAt = SystemClock.elapsedRealtime()
+            VoiceTelemetry.setKind(VoiceTelemetry.KIND_SPEECH, "말소리 감지 중")
+        }
+
+        override fun onRmsChanged(rmsdB: Float) {
+            if (!alive()) return
+            VoiceTelemetry.setRms(rmsdB)
+            if (rmsdB >= SPEECH_RMS_THRESHOLD) {
+                if (!speechStarted) {
+                    speechStarted = true
+                    VoiceTelemetry.setKind(VoiceTelemetry.KIND_SPEECH, "말소리 감지 중")
+                }
+                lastVoiceAt = SystemClock.elapsedRealtime()
+            }
+        }
+
+        override fun onBufferReceived(buffer: ByteArray?) {}
+
+        override fun onEndOfSpeech() {
+            if (!alive()) return
+            VoiceTelemetry.setKind(VoiceTelemetry.KIND_PROCESSING, "인식 중…")
+        }
+
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            if (!alive()) return
+            val cands = allCandidates(partialResults)
+            if (cands.isEmpty()) return
+            lastHeard = cands.first()
+            lastPartialAt = SystemClock.elapsedRealtime()
+            VoiceTelemetry.setHeard(cands.first(), cands)
+            val consumed = runCatching { activeListener?.onHeard(cands, false) == true }.getOrDefault(false)
+            if (!alive()) return
+            if (consumed) {
+                finishWith(mySession, "인식 완료", notifyListener = false)
+            }
+        }
+
+        override fun onResults(results: Bundle?) {
+            if (!alive()) return
+            val cands = allCandidates(results)
+            if (cands.isEmpty()) {
+                finishWith(mySession, "인식 결과 없음", notifyListener = true)
+                return
+            }
+            lastHeard = cands.first()
+            VoiceTelemetry.setHeard(cands.first(), cands)
+            val consumed = runCatching { activeListener?.onHeard(cands, true) == true }.getOrDefault(false)
+            if (!alive()) return
+            if (consumed) {
+                finishWith(mySession, "인식 완료", notifyListener = false)
+            } else {
+                finishWith(mySession, "인식 종료(일치 없음): ${lastHeard.ifBlank { "-" }}", notifyListener = true)
+            }
+        }
+
+        override fun onError(error: Int) {
+            if (!alive()) return
+            val label = errorLabel(error)
+            Log.w(TAG, "SpeechRecognizer onError: $label (session=$mySession)")
+            ctx()?.let { VoiceTelemetry.setError(error, label) }
+            finishWith(mySession, "음성인식 종료: $label", notifyListener = true)
+        }
+    }
+
+    private fun allCandidates(bundle: Bundle?): List<String> {
+        val list = bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return emptyList()
+        val out = ArrayList<String>()
+        val seen = HashSet<String>()
+        for (s in list) {
+            val t = s?.trim().orEmpty()
+            if (t.isEmpty()) continue
+            val key = VoiceMatchPolicy.normalize(t)
+            if (key.isEmpty()) continue
+            if (seen.add(key)) out.add(t)
+            if (out.size >= VoiceMatchPolicy.MAX_CANDIDATES) break
+        }
+        return out
+    }
+
+    // ------------------------------------------------------------------ 무음 조기 종료 감시
+
+    private fun scheduleWatchdog(mySession: Int) {
+        val runnable = object : Runnable {
+            override fun run() {
+                if (!listening || sessionId != mySession) return
+                val now = SystemClock.elapsedRealtime()
+                if (speechStarted && !stopRequested) {
+                    val ref = maxOf(lastVoiceAt, lastPartialAt)
+                    val limit = if (lastPartialAt > 0L) SILENCE_AFTER_PARTIAL_MS else SILENCE_AFTER_SPEECH_MS
+                    if (ref > 0L && now - ref >= limit) {
+                        stopRequested = true
+                        stopRequestedAt = now
+                        runCatching { recognizer?.stopListening() }
+                        VoiceTelemetry.setKind(VoiceTelemetry.KIND_PROCESSING, "무음 조기 종료 · 인식 중…")
+                    }
+                } else if (stopRequested && stopRequestedAt > 0L && now - stopRequestedAt >= STOP_RESULT_GRACE_MS) {
+                    finishWith(mySession, "무음 조기 종료(결과 없음)", notifyListener = true)
+                    return
+                }
+                main.postDelayed(this, WATCHDOG_MS)
+            }
+        }
+        watchdogRunnable = runnable
+        main.postDelayed(runnable, WATCHDOG_MS)
+    }
+
+    // ------------------------------------------------------------------ 정리
+
+    /** 매칭 직후 호출: 세션을 조용히 정리합니다(리스너에 onFinished 를 부르지 않음). */
+    fun stopNow() {
+        runOnMain {
+            if (!listening) {
+                cleanupResources()
+                return@runOnMain
+            }
+            val my = sessionId
+            finishWith(my, "정리", notifyListener = false)
+        }
+    }
+
+    /** 사용자가 중지(또는 두 번 눌러 취소): 리스너에 onFinished 를 알립니다. */
+    fun cancel() {
+        runOnMain {
+            if (!listening) return@runOnMain
+            val my = sessionId
+            finishWith(my, "중지됨", notifyListener = true)
+        }
+    }
+
+    /** 접근성 서비스가 꺼지거나 앱이 정리될 때 — 조용히 세션과 자원을 해제합니다. */
+    fun release() {
+        runOnMain {
+            if (listening) {
+                val my = sessionId
+                finishWith(my, "해제", notifyListener = false)
+            } else {
+                cleanupResources()
+            }
+            VoiceOverlay.hide()
+        }
+    }
+
+    private fun cancelInternal(reason: String) {
+        if (!listening) return
+        val my = sessionId
+        finishWith(my, reason, notifyListener = true)
+    }
+
+    private fun finishWith(mySession: Int, reason: String, notifyListener: Boolean) {
+        if (sessionId != mySession) return
+        val wasListening = listening
+        listening = false
+        sessionId++
+        val cb = activeListener
+        activeListener = null
+        cleanupResources()
+        val ctx = appCtx
+        if (ctx != null) {
+            VoiceTelemetry.setSession(false, testMode)
+            VoiceTelemetry.setRms(0f)
+        }
+        if (wasListening && notifyListener) {
+            runCatching { cb?.onFinished(reason, lastHeard) }
+        }
+    }
+
+    private fun cleanupResources() {
+        timeoutRunnable?.let { main.removeCallbacks(it) }
+        timeoutRunnable = null
+        watchdogRunnable?.let { main.removeCallbacks(it) }
+        watchdogRunnable = null
+        val rec = recognizer
+        recognizer = null
+        if (rec != null) {
+            runCatching { rec.stopListening() }
+            runCatching { rec.cancel() }
+            runCatching { rec.destroy() }
+        }
+        releaseDuckFocus()
+        val ctx = appCtx
+        if (ctx != null) stopMicService(ctx)
+        VoiceOverlay.hide()
+    }
+
+    // ------------------------------------------------------------------ 오디오 포커스·진동·마이크 서비스
+
+    private fun requestDuckFocus(ctx: Context) {
+        try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            // 1.2.14: 음악을 완전히 멈추지 않고 덕킹만 시켜 끊김을 줄입니다.
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener { }
+                .build()
+            runCatching { am.requestAudioFocus(req) }
+            focusRequest = req
+            audioManager = am
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun releaseDuckFocus() {
+        val am = audioManager ?: return
+        val req = focusRequest
+        focusRequest = null
+        audioManager = null
+        if (req != null) runCatching { am.abandonAudioFocusRequest(req) }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun vibrate(ctx: Context, ms: Long) {
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            vibrator?.vibrate(
+                VibrationEffect.createOneShot(ms.coerceIn(10L, 200L), VibrationEffect.DEFAULT_AMPLITUDE)
+            )
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun ensureMicService(ctx: Context) {
+        if (micServiceRequested) return
+        try {
+            ContextCompat.startForegroundService(ctx, Intent(ctx, VoiceMicForegroundService::class.java))
+            micServiceRequested = true
+            VoiceTelemetry.setFgsNote("마이크 알림 서비스 시작 요청")
+        } catch (t: Throwable) {
+            micServiceRequested = false
+            Log.w(TAG, "Could not start VoiceMicForegroundService: ${t.javaClass.simpleName}: ${t.message}")
+            VoiceTelemetry.setFgsNote("알림 서비스 시작 실패: ${t.javaClass.simpleName}")
+        }
+    }
+
+    private fun stopMicService(ctx: Context) {
+        if (!micServiceRequested) return
+        runCatching { ctx.stopService(Intent(ctx, VoiceMicForegroundService::class.java)) }
+        micServiceRequested = false
+        VoiceTelemetry.setFgsNote("마이크 알림 서비스 OFF")
+    }
+
+    // ------------------------------------------------------------------ 오류 코드 이름
+
+    fun errorLabel(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "ERROR_AUDIO · 오디오 기록 오류"
+        SpeechRecognizer.ERROR_CLIENT -> "ERROR_CLIENT · 인식기 클라이언트 오류"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+            "ERROR_INSUFFICIENT_PERMISSIONS · 마이크 권한 없음"
+        SpeechRecognizer.ERROR_NETWORK -> "ERROR_NETWORK · 네트워크 오류"
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "ERROR_NETWORK_TIMEOUT · 네트워크 시간 초과"
+        SpeechRecognizer.ERROR_NO_MATCH -> "ERROR_NO_MATCH · 일치하는 말 없음"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "ERROR_RECOGNIZER_BUSY · 인식기 사용 중"
+        SpeechRecognizer.ERROR_SERVER -> "ERROR_SERVER · 서버 오류"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ERROR_SPEECH_TIMEOUT · 말소리 없음(시간 초과)"
+        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "ERROR_TOO_MANY_REQUESTS · 요청 과다"
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "ERROR_SERVER_DISCONNECTED · 서버 연결 끊김"
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "ERROR_LANGUAGE_NOT_SUPPORTED · 언어 미지원"
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "ERROR_LANGUAGE_UNAVAILABLE · 언어 사용 불가"
+        else -> "ERROR_$error"
+    }
+}

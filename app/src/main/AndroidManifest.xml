@@ -7,6 +7,18 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
+      1.2.14: 보이스 터치(VOICE) 1차 — 버튼을 누르면 음성으로 말해 화면의 글자를 찾아 누릅니다.
+      - RECORD_AUDIO: 말소리를 듣기 위한 마이크 권한(허용하지 않아도 기존 리모콘 기능은 그대로 동작)
+      - FOREGROUND_SERVICE / FOREGROUND_SERVICE_MICROPHONE: Android 14+ 백그라운드 마이크 제한을 피하기 위해
+        듣는 동안만 microphone 타입 포그라운드 서비스를 띄웁니다.
+      - POST_NOTIFICATIONS: 위 포그라운드 서비스의 '듣는 중' 알림 표시용(없어도 동작에는 지장 없음)
+    -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!--
       1.1.0: 홈 화면 배너 광고(Google Mobile Ads)를 받아 오기 위한 인터넷 권한입니다.
       광고는 홈 화면 맨 아래 배너 한 곳에서만 부르고, 접근성 서비스·오버레이·매크로 실행
       흐름에서는 부르지 않습니다. 광고를 못 받아도 앱 기능은 그대로 동작합니다.
@@ -27,6 +39,10 @@
 
     <!-- Android 11+ 설치된 런처 앱 목록 조회를 위한 queries 선언 -->
     <queries>
+        <!-- 1.2.14: 보이스 터치 — 기기에 설치된 음성 인식 서비스(SpeechRecognizer)를 찾기 위해 필요 -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <!-- '앱 켜기' 매크로 빠른 선택용 내비·지도 앱. LAUNCHER 조회와 함께 패키지 이름을 적어 둡니다. -->
         <package android:name="com.skt.tmap.ku" />
         <package android:name="com.locnall.KimGiSa" />
@@ -88,6 +104,16 @@
         <service
             android:name=".service.AimOverlayService"
             android:exported="false" />
+
+        <!--
+          1.2.14: 보이스 터치(VOICE) — 듣는 동안만 띄우는 마이크 포그라운드 서비스.
+          SpeechRecognizer 를 접근성 서비스(백그라운드)에서 바로 돌리면 Android 14+ / One UI 가
+          마이크를 조용히 막기 때문에, microphone 타입 포그라운드 서비스와 함께 사용합니다.
+        -->
+        <service
+            android:name=".service.VoiceMicForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
     </application>
 
 </manifest>
