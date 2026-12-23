@@ -19,10 +19,16 @@ import com.jdene.riderremote.data.VoiceTogglePolicy
  *    `android:permission`(signature) 을 걸지 않았습니다** — `바로`와 `리모콘 스위치`의 업로드 서명 키가
  *    서로 달라(`KEY0BARO` vs `Rider Remote Upload`) signature 권한을 걸면 `바로` → `리모콘` 연동이
  *    깨집니다. 테스트 빌드도 `app.baro.test` 와 `com.jdene.riderremote.test` 의 키가 다를 수 있습니다.
+ *    참고: Android 14+ 에서 `getSentFromPackage()` 로 발신 패키지를 알려면 보내는 쪽(`바로`)이
+ *    `BroadcastOptions.setShareIdentityEnabled(true)` 를 써야 합니다(안 쓰면 발신자 미상 → 미신뢰 처리).
  *  - 대신 `intent.action` 을 정확히 검증하고, 발신 패키지(`BroadcastReceiver.getSentFromPackage()`,
  *    Android 14+)가 `바로`(정식·테스트) 또는 자기 자신일 때만 **상시 듣기 자동 재개**를 허용합니다
  *    ([VoiceTogglePolicy]). 그 밖의 발신자이거나 발신자를 알 수 없으면 `voiceEnabled` 만 토글합니다.
- *  - 바꾸는 것은 `MacroStore.voiceEnabled` 뿐입니다(다른 설정·매크로는 건드리지 않음).
+ *  - 1.2.14 v7: 미신뢰 발신으로 `voiceEnabled` 만 켠 경우에는 `MacroStore.voiceAlwaysAutoResumeAllowed` 가
+ *    `false` 로 남아, 접근성 서비스가 다시 연결(`onServiceConnected`)되어도 상시 듣기가 자동 시작되지
+ *    않습니다(우회 차단). 또한 Android 13 이하에서는 발신 패키지를 알 수 없어 항상 `voiceEnabled` 만
+ *    토글되며, 상시 듣기는 앱에서 직접 켜야 합니다(홈 화면 `바로` 연동 안내 문구에 표기).
+ *  - 바꾸는 것은 `MacroStore.voiceEnabled`(과 위 자동 재개 허용 플래그) 뿐입니다(다른 설정·매크로는 건드리지 않음).
  *  - 마이크 권한(RECORD_AUDIO)이 없거나 접근성 서비스가 꺼져 있으면 **켜지 않고** 안내만 합니다.
  *  - 켤 때 `상시 듣기`가 사용자 설정으로 켜져 있고 발신자가 허용된 앱이면 함께 시작하고,
  *    끌 때는 진행 중인 듣기·상시 듣기를 즉시 멈춥니다(저장된 상시 듣기 설정값은 유지).

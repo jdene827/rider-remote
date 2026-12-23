@@ -384,19 +384,35 @@ class VoiceCommandPolicyTest {
     }
 
     @Test
-    fun v6_screenButtonCanStillExecuteOnIntermediateResult() {
-        // 같은 글자의 화면 버튼은 기존처럼 중간 결과에서도 누를 수 있습니다.
+    fun v7_screenButtonBlockedOnIntermediateResult() {
+        // 1.2.14 v7: 같은 글자의 화면 버튼(ScreenButton) 분기도 최종 결과(isFinal)일 때만 실행합니다.
         val nodes = listOf(node("위로", clickableLike = true, isButtonClass = true))
         val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.ScreenButton)
-        assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(fixed!!, false))
+        assertTrue(VoiceMatchPolicy.requiresFinalResult(fixed!!))
+        assertFalse(
+            "isFinal=false 중간 결과에서는 화면 버튼(ScreenButton) 분기를 실행하지 않음",
+            VoiceMatchPolicy.canExecuteFixedCommand(fixed, false)
+        )
         assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(fixed, true))
+
+        // 중복 선택(하나/둘/셋)으로 넘어가는 ScreenButton 도 마찬가지로 최종 결과에서만 실행합니다.
+        val dupNodes = listOf(
+            node("위로", rect(80, 500, 500, 620), clickableLike = true, isButtonClass = true),
+            node("위로", rect(560, 900, 980, 1020), clickableLike = true, isButtonClass = true)
+        )
+        val dup = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), dupNodes)
+        assertTrue(dup is VoiceMatchPolicy.FixedCommand.ScreenButton)
+        val dupFixed = dup as VoiceMatchPolicy.FixedCommand.ScreenButton
+        assertTrue(dupFixed.resolution is VoiceMatchPolicy.Resolution.Duplicate)
+        assertFalse(VoiceMatchPolicy.canExecuteFixedCommand(dupFixed, false))
+        assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(dupFixed, true))
     }
 
     // ---- 1.2.14 v6 차단 3: 커스텀 좌표 화면 방향/크기 검증 ----
 
     @Test
-    fun v6_customScreenCheck_allowsSameScreenAndLegacy() {
+    fun v6_customScreenCheck_allowsSameScreen() {
         assertEquals(
             VoiceMatchPolicy.CustomScreenCheck.OK,
             VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 1080f, 2400f)
@@ -406,17 +422,53 @@ class VoiceCommandPolicyTest {
             VoiceMatchPolicy.CustomScreenCheck.OK,
             VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 1100f, 2350f)
         )
-        // 예전 저장분(화면 크기 0) · 현재 크기 미상은 호환을 위해 허용
+        assertTrue(VoiceMatchPolicy.isCustomScreenCheckAllowed(VoiceMatchPolicy.CustomScreenCheck.OK))
+    }
+
+    @Test
+    fun v7_legacyZeroScreenSizeRejectedWithResaveNotice() {
+        // 1.2.14 v7: 저장 당시 화면 크기(0×0)를 기록하지 않은 예전 좌표는 자동 실행하지 않고 거부합니다.
         assertEquals(
             VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED,
             VoiceMatchPolicy.checkCustomCommandScreen(0, 0, 1080f, 2400f)
         )
         assertEquals(
             VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED,
+            VoiceMatchPolicy.checkCustomCommandScreen(0, 2400, 1080f, 2400f)
+        )
+        assertEquals(
+            VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED,
+            VoiceMatchPolicy.checkCustomCommandScreen(1080, 0, 1080f, 2400f)
+        )
+        assertFalse(
+            "저장 당시 화면 크기 정보가 없는 구좌표(0×0)는 실행을 거부해야 함",
+            VoiceMatchPolicy.isCustomScreenCheckAllowed(VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED)
+        )
+        // 지금 화면 크기를 알 수 없을 때(0)도 실행하지 않습니다.
+        assertEquals(
+            VoiceMatchPolicy.CustomScreenCheck.CURRENT_SIZE_UNKNOWN,
             VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 0f, 0f)
         )
-        assertTrue(VoiceMatchPolicy.isCustomScreenCheckAllowed(VoiceMatchPolicy.CustomScreenCheck.OK))
-        assertTrue(VoiceMatchPolicy.isCustomScreenCheckAllowed(VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED))
+        assertFalse(
+            VoiceMatchPolicy.isCustomScreenCheckAllowed(VoiceMatchPolicy.CustomScreenCheck.CURRENT_SIZE_UNKNOWN)
+        )
+    }
+
+    @Test
+    fun v7_overlayWindowType_doesNotClassifyAndroidPackageAsOverlay() {
+        // 1.2.14 v7: TYPE_SYSTEM(3) 이면서 android 패키지(시스템 권한 다이얼로그)는 일반 앱 창(overlay=false)
+        assertFalse(VoiceMatchPolicy.isOverlayWindowType(VoiceMatchPolicy.WINDOW_TYPE_SYSTEM, "android"))
+        // SystemUI(상태바·내비게이션바)도 오버레이가 아닙니다.
+        assertFalse(VoiceMatchPolicy.isOverlayWindowType(VoiceMatchPolicy.WINDOW_TYPE_SYSTEM, "com.android.systemui"))
+        assertFalse(VoiceMatchPolicy.isOverlayWindowType(VoiceMatchPolicy.WINDOW_TYPE_SYSTEM, "com.android.systemui.volume"))
+        // 제3자 앱의 TYPE_SYSTEM 창(플로팅 버튼 등)은 오버레이입니다.
+        assertTrue(VoiceMatchPolicy.isOverlayWindowType(VoiceMatchPolicy.WINDOW_TYPE_SYSTEM, "app.baro.test"))
+        assertTrue(VoiceMatchPolicy.isOverlayWindowType(VoiceMatchPolicy.WINDOW_TYPE_SYSTEM, "com.jdene.riderremote"))
+        // 타입 자체가 오버레이(접근성 오버레이 4 · 앱 오버레이 2038)인 경우는 패키지와 무관하게 오버레이입니다.
+        assertTrue(VoiceMatchPolicy.isOverlayWindowType(VoiceMatchPolicy.WINDOW_TYPE_ACCESSIBILITY_OVERLAY, "android"))
+        assertTrue(VoiceMatchPolicy.isOverlayWindowType(VoiceMatchPolicy.WINDOW_TYPE_APPLICATION_OVERLAY, "com.android.systemui"))
+        // 일반 앱 창(TYPE_APPLICATION=1)은 오버레이가 아닙니다.
+        assertFalse(VoiceMatchPolicy.isOverlayWindowType(1, "com.baemin.rider"))
     }
 
     @Test

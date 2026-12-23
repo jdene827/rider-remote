@@ -102,6 +102,10 @@
     <string name="voice_overlay_custom_screen_changed">화면 방향·크기가 저장할 때와 달라 실행하지 않았어요 — 좌표를 다시 저장하세요</string>
     <string name="voice_action_custom_blocked">커스텀 명령 (화면 방향·크기 불일치)</string>
     <string name="voice_note_custom_screen_mismatch">화면 방향·크기 불일치 — 실행하지 않음</string>
+    <!-- 1.2.14 v7: 저장 당시 화면 크기가 없는 구좌표는 자동 실행하지 않고 재저장 안내 -->
+    <string name="voice_overlay_custom_size_missing">저장 당시 화면 크기 정보가 없어 좌표를 다시 저장해 주세요</string>
+    <string name="voice_action_custom_blocked_legacy">커스텀 명령 (저장 당시 화면 크기 정보 없음)</string>
+    <string name="voice_note_custom_screen_legacy">저장 당시 화면 크기 정보 없음 — 좌표 다시 저장 필요</string>
 
     <!-- 마이크 알림 서비스 -->
     <string name="voice_mic_channel_name">보이스 터치 · 마이크 사용 중</string>
@@ -138,6 +142,7 @@
     <!-- 상시 듣기 -->
     <string name="home_voice_always_title">상시 듣기 (계속 듣기)</string>
     <string name="home_voice_always_desc_on">켜짐 · 인식이 끝나면 0.6초쯤 뒤 다시 들어 계속 듣습니다. 상단 초록 마이크 표시가 계속 켜집니다.</string>
+    <string name="home_voice_always_desc_paused">일시 정지(대기) · 지금은 듣고 있지 않습니다. 상시 듣기를 껐다 켜거나 보이스 터치를 다시 켜면 재개합니다.</string>
     <string name="home_voice_always_desc_off">꺼짐 · 기본값 OFF. 켜면 버튼을 누르지 않아도 계속 듣습니다.</string>
     <string name="home_voice_always_desc_no_permission">마이크 권한과 보이스 터치 스위치가 필요합니다.</string>
     <string name="home_voice_always_caution">배터리·발열이 늘고 주변 소리를 잘못 알아들을 수 있어요. 켜기 전 안내를 꼭 읽어 주세요.</string>
@@ -202,11 +207,12 @@
     <string name="home_voice_floating_title">플로팅 ON/OFF 버튼 표시</string>
     <string name="home_voice_floating_desc_on">켜짐 · 화면 한쪽에 작은 마이크 버튼이 떠 있습니다. 톡 탭하면 보이스 터치 ON/OFF, 끌면 위치 이동.</string>
     <string name="home_voice_floating_desc_off">꺼짐 · 기본값 OFF. 켜면 다른 앱 위에서도 보이스 터치를 바로 켜고 끌 수 있습니다.</string>
-    <string name="home_voice_floating_caution">기존 오버레이 권한(SYSTEM_ALERT_WINDOW)을 그대로 씁니다. 놓은 위치는 기억되며, 초록 테두리는 ON · 주황 테두리는 상시 듣기 ON 입니다.</string>
+    <string name="home_voice_floating_caution">기존 오버레이 권한(SYSTEM_ALERT_WINDOW)을 그대로 씁니다. 놓은 위치는 기억되며, 초록 테두리는 ON · 주황 테두리는 상시 듣기 ON · 회색 ‘대기’는 일시 정지입니다.</string>
     <string name="toast_voice_floating_on">플로팅 버튼을 표시했습니다 — 끌어서 옮기고 톡 탭해서 켜고 끄세요</string>
     <string name="toast_voice_floating_off">플로팅 버튼을 숨겼습니다</string>
     <string name="toast_voice_floating_needs_service">접근성 서비스를 켜면 플로팅 버튼이 자동으로 나타납니다.</string>
     <string name="voice_floating_content_desc">보이스 터치 ON/OFF 플로팅 버튼</string>
+    <string name="voice_floating_paused_label">대기</string>
     <string name="home_voice_direction_hint">내장 방향: ‘올려’ = 손가락 아래(72%)→위(28%) · ‘내려’ = 위(28%)→아래(72%) · ‘왼쪽/오른쪽’ = 가로 72%↔28% · ‘뒤로’ = 뒤로가기</string>
-    <string name="home_voice_baro_hint">바로(Baro) 플로팅 앱에서도 보이스 터치 ON/OFF 버튼을 추가해 제어할 수 있어요.</string>
+    <string name="home_voice_baro_hint">바로(Baro) 플로팅 앱에서도 보이스 터치 ON/OFF 버튼을 추가해 제어할 수 있어요.\nAndroid 13 이하에서는 외부 토글 시 보이스 터치 기능만 ON/OFF 되며, 상시 듣기는 앱에서 직접 켜야 합니다.</string>
 </resources>

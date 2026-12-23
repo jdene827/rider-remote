@@ -125,6 +125,8 @@ fun HomeScreen(
     micPermissionGranted: Boolean,
     voiceListenSeconds: Int,
     voiceAlwaysListen: Boolean,
+    /** 1.2.14 v7: 상시 듣기 루프가 지금 실제로 돌고 있는지 (일시 정지/대기 구분용) */
+    voiceAlwaysActive: Boolean,
     voiceFloatingButton: Boolean,
     voiceCommandCount: Int,
     onToggleVoice: (Boolean) -> Unit,
@@ -411,7 +413,8 @@ fun HomeScreen(
                         title = stringResource(R.string.home_voice_always_title),
                         description = when {
                             !micPermissionGranted -> stringResource(R.string.home_voice_always_desc_no_permission)
-                            voiceAlwaysListen -> stringResource(R.string.home_voice_always_desc_on)
+                            voiceAlwaysListen && voiceAlwaysActive -> stringResource(R.string.home_voice_always_desc_on)
+                            voiceAlwaysListen -> stringResource(R.string.home_voice_always_desc_paused)
                             else -> stringResource(R.string.home_voice_always_desc_off)
                         },
                         checked = voiceAlwaysListen,

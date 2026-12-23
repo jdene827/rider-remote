@@ -102,6 +102,10 @@
     <string name="voice_overlay_custom_screen_changed">Screen orientation or size changed since saving — not executed. Re-save the coordinates.</string>
     <string name="voice_action_custom_blocked">Custom command (screen orientation/size mismatch)</string>
     <string name="voice_note_custom_screen_mismatch">Screen orientation/size mismatch — not executed</string>
+    <!-- 1.2.14 v7: legacy coordinates saved without screen size are not executed — ask to re-save -->
+    <string name="voice_overlay_custom_size_missing">The screen size was not recorded when saved — please re-save the coordinates</string>
+    <string name="voice_action_custom_blocked_legacy">Custom command (saved screen size missing)</string>
+    <string name="voice_note_custom_screen_legacy">Saved screen size missing — re-save the coordinates</string>
 
     <!-- Microphone foreground service -->
     <string name="voice_mic_channel_name">Voice Touch · microphone in use</string>
@@ -138,6 +142,7 @@
     <!-- Always listen -->
     <string name="home_voice_always_title">Always listen (keep listening)</string>
     <string name="home_voice_always_desc_on">On · after each recognition ends it listens again after about 0.6s. The green microphone indicator stays on.</string>
+    <string name="home_voice_always_desc_paused">Paused (idle) · Not listening right now. Turn Always listen off and on, or toggle Voice Touch again to resume.</string>
     <string name="home_voice_always_desc_off">Off · Default OFF. When on, it keeps listening without pressing a button.</string>
     <string name="home_voice_always_desc_no_permission">Requires the microphone permission and the Voice Touch switch.</string>
     <string name="home_voice_always_caution">Battery and heat increase, and ambient sounds may be misheard. Please read the notice before turning it on.</string>
@@ -202,11 +207,12 @@
     <string name="home_voice_floating_title">Show floating ON/OFF button</string>
     <string name="home_voice_floating_desc_on">On · A small mic button floats at one side of the screen. Tap to toggle Voice Touch, drag to move it.</string>
     <string name="home_voice_floating_desc_off">Off · Default OFF. Turn on to toggle Voice Touch right over other apps.</string>
-    <string name="home_voice_floating_caution">Reuses the existing overlay permission (SYSTEM_ALERT_WINDOW). Its position is remembered; green ring = ON, orange ring = Always listen ON.</string>
+    <string name="home_voice_floating_caution">Reuses the existing overlay permission (SYSTEM_ALERT_WINDOW). Its position is remembered; green ring = ON, orange ring = Always listen ON, gray \'PAUSE\' = paused (not listening).</string>
     <string name="toast_voice_floating_on">Floating button shown — drag to move, tap to toggle</string>
     <string name="toast_voice_floating_off">Floating button hidden</string>
     <string name="toast_voice_floating_needs_service">Turn on the accessibility service and the floating button appears automatically.</string>
     <string name="voice_floating_content_desc">Voice Touch ON/OFF floating button</string>
+    <string name="voice_floating_paused_label">PAUSE</string>
     <string name="home_voice_direction_hint">Built-in directions: "up" = finger 72%→28% (bottom→top) · "down" = 28%→72% · "left/right" = 72%↔28% horizontally · "back" = Back</string>
-    <string name="home_voice_baro_hint">You can also add a Voice Touch ON/OFF button in the Baro floating app to control it.</string>
+    <string name="home_voice_baro_hint">You can also add a Voice Touch ON/OFF button in the Baro floating app to control it.\nOn Android 13 and below, an external toggle only turns the Voice Touch feature ON/OFF; turn on Always listen in the app itself.</string>
 </resources>

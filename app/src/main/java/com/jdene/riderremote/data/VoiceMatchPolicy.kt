@@ -626,12 +626,14 @@ object VoiceMatchPolicy {
      *
      * 내장 방향·뒤로 명령과 사용자 커스텀 좌표 명령은 말이 아직 바뀌는 중간 결과에서 실행하면
      * 인식이 흔들릴 때 엉뚱한 스크롤·뒤로가기·좌표 탭이 나갑니다. 최종 결과(`onResults`)에서만 실행합니다.
-     * 같은 글자의 화면 버튼(ScreenButton)은 기존처럼 중간 결과에서도 누를 수 있습니다.
+     *
+     * 1.2.14 v7 수정: 같은 글자의 화면 버튼(`ScreenButton`)도 중간 결과에서 누르면 인식이 흔들릴 때
+     * 같은 이름의 버튼·중복 선택이 잘못 실행될 수 있어, 세 가지 고정 명령 모두 **최종 결과에서만** 실행합니다.
      */
     fun requiresFinalResult(fixed: FixedCommand): Boolean = when (fixed) {
         is FixedCommand.Custom -> true
         is FixedCommand.Builtin -> true
-        is FixedCommand.ScreenButton -> false
+        is FixedCommand.ScreenButton -> true
     }
 
     /** 1.2.14 v6: 이 고정 명령을 지금(isFinal) 실행해도 되는지 봅니다. */
@@ -642,8 +644,10 @@ object VoiceMatchPolicy {
     enum class CustomScreenCheck {
         /** 저장 당시 화면 크기와 지금 화면이 같거나 허용 범위 안 */
         OK,
-        /** 화면 크기를 기록하지 않은 예전 저장분(또는 현재 크기 미상) — 그대로 실행 허용 */
+        /** 저장 당시 화면 크기를 기록하지 않은 예전 저장분(0 이하) — 실행하지 않고 좌표를 다시 저장하도록 안내 */
         LEGACY_UNSPECIFIED,
+        /** 지금 화면 크기를 알 수 없음 — 실행하지 않음 */
+        CURRENT_SIZE_UNKNOWN,
         /** 세로↔가로 방향이 바뀜 */
         ORIENTATION_CHANGED,
         /** 방향은 같지만 크기가 크게 달라짐 */
@@ -657,7 +661,9 @@ object VoiceMatchPolicy {
      * 1.2.14 v6: 커스텀 좌표 명령을 지금 화면에서 실행해도 되는지 봅니다.
      *
      * - 저장 당시 화면 크기(`screenWidth`/`screenHeight`)를 기록하지 않은 예전 저장분(0 이하)은
-     *   호환을 위해 그대로 실행합니다.
+     *   1.2.14 v7부터 **자동 실행하지 않고** 좌표를 다시 저장하도록 안내합니다
+     *   (`LEGACY_UNSPECIFIED` — 실행 거부).
+     * - 지금 화면 크기를 알 수 없을 때도 실행하지 않습니다(`CURRENT_SIZE_UNKNOWN`).
      * - 세로/가로 방향이 바뀌었거나 크기가 25% 넘게 달라지면 실행하지 않고 안내합니다.
      */
     fun checkCustomCommandScreen(
@@ -667,7 +673,7 @@ object VoiceMatchPolicy {
         currentHeight: Float
     ): CustomScreenCheck {
         if (recordedWidth <= 0 || recordedHeight <= 0) return CustomScreenCheck.LEGACY_UNSPECIFIED
-        if (currentWidth <= 0f || currentHeight <= 0f) return CustomScreenCheck.LEGACY_UNSPECIFIED
+        if (currentWidth <= 0f || currentHeight <= 0f) return CustomScreenCheck.CURRENT_SIZE_UNKNOWN
         val recordedLandscape = recordedWidth > recordedHeight
         val currentLandscape = currentWidth > currentHeight
         if (recordedLandscape != currentLandscape) return CustomScreenCheck.ORIENTATION_CHANGED
@@ -679,9 +685,37 @@ object VoiceMatchPolicy {
         return CustomScreenCheck.OK
     }
 
-    /** 1.2.14 v6: 화면 검증 결과가 실행 허용인지. */
+    /** 1.2.14 v7: 화면 검증 결과가 실행 허용인지 — 저장 화면 크기와 일치(OK)일 때만 허용합니다. */
     fun isCustomScreenCheckAllowed(check: CustomScreenCheck): Boolean =
-        check == CustomScreenCheck.OK || check == CustomScreenCheck.LEGACY_UNSPECIFIED
+        check == CustomScreenCheck.OK
+
+    // ------------------------------------------------------------------ 1.2.14 v7: 오버레이 창 판별
+
+    /** `AccessibilityWindowInfo.TYPE_SYSTEM` */
+    const val WINDOW_TYPE_SYSTEM = 3
+    /** `AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY` */
+    const val WINDOW_TYPE_ACCESSIBILITY_OVERLAY = 4
+    /** `WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY` */
+    const val WINDOW_TYPE_APPLICATION_OVERLAY = 2038
+
+    /**
+     * 1.2.14 v7 수정: 이 창이 앱 오버레이(플로팅 버튼 등) 창인지 판별합니다.
+     *
+     * 안드로이드의 `AccessibilityWindowInfo.getType()` 은 `TYPE_APPLICATION_OVERLAY`(2038) 창을
+     * `TYPE_SYSTEM`(3)으로 바꿔 보고합니다. 그래서 `TYPE_SYSTEM` 이면서 SystemUI(상태바·내비게이션바)도
+     * 아니고 `android` 패키지(시스템 권한 다이얼로그)도 아닐 때만 제3자 오버레이 창으로 봅니다.
+     * `android` 패키지의 권한 다이얼로그(`허용` 버튼 등)를 오버레이로 잘못 분류하면 일반 앱 창으로 취급돼야 할
+     * 노드가 오버레이 전용 규칙(캐시 제외 면제 등)을 받게 되므로 명시적으로 제외합니다.
+     */
+    fun isOverlayWindowType(windowType: Int, packageName: String): Boolean {
+        if (windowType == WINDOW_TYPE_ACCESSIBILITY_OVERLAY) return true
+        if (windowType == WINDOW_TYPE_APPLICATION_OVERLAY) return true
+        if (windowType == WINDOW_TYPE_SYSTEM &&
+            !isSystemUiPackage(packageName) &&
+            packageName != "android"
+        ) return true
+        return false
+    }
 
     /** 고정 명령 판정 결과. */
     sealed interface FixedCommand {
@@ -703,6 +737,8 @@ object VoiceMatchPolicy {
      *     글자만 같은 안내 문구·제목은 버튼이 아니므로 내장 스크롤이 그대로 동작합니다.)
      *     같은 글자 버튼이 여러 개면 기존 중복 선택(`하나/둘/셋`)으로 넘깁니다.
      *  3. 해당 없으면 null → 호출자가 화면 글자 동적 매칭([resolve])으로 넘어갑니다.
+     *
+     * 위 결과는 모두 [requiresFinalResult] 에 따라 최종 인식 결과(`isFinal == true`)일 때만 실행합니다.
      */
     fun resolveFixedCommand(
         candidates: List<String>,

@@ -18,6 +18,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.VoiceStateBus
 import kotlin.math.abs
 
 /**
@@ -27,6 +28,8 @@ import kotlin.math.abs
  *   `바로` 브로드캐스트와 같은 로직). 마이크 권한/접근성 서비스가 없으면 켜지 않고 안내만 합니다.
  * - **드래그**: 원하는 위치로 자유롭게 옮기고, 놓은 위치를 `MacroStore.voiceFloatingX/Y` 에 저장합니다.
  * - ON 이면 청록색, OFF 면 어두운 회색, 상시 듣기 ON 이면 주황 테두리로 상태를 구분합니다.
+ * - 1.2.14 v7: 상시 듣기 저장값이 켜져 있어도 `VOICE` 버튼으로 일시 취소되어 실제로 듣고 있지 않으면
+ *   (`VoiceStateBus.alwaysActive == false`) 회색 테두리와 `대기` 라벨로 일시 정지 상태를 보여 줍니다.
  *
  * 창은 접근성 서비스의 `TYPE_ACCESSIBILITY_OVERLAY` 로 붙습니다(보이스 터치가 접근성 서비스를
  * 필요로 하므로 서비스가 켜져 있는 동안 다른 앱 위에서도 안정적으로 유지되고, 추가 권한이 필요 없습니다).
@@ -218,7 +221,11 @@ object VoiceFloatingButton {
             if (w <= 0f || h <= 0f) return
             val store = MacroStore(context)
             val on = store.voiceEnabled
-            val always = on && store.voiceAlwaysListen
+            val alwaysPref = on && store.voiceAlwaysListen
+            // 1.2.14 v7: 저장값이 아니라 런타임 상태(VoiceStateBus.alwaysActive)까지 확인해
+            // VOICE 버튼으로 일시 취소(일시 정지)된 상태를 정확히 표시합니다.
+            val alwaysActive = alwaysPref && VoiceStateBus.alwaysActive
+            val alwaysPaused = alwaysPref && !VoiceStateBus.alwaysActive
 
             val cx = w / 2f
             val cy = h / 2f
@@ -229,10 +236,11 @@ object VoiceFloatingButton {
             bgPaint.color = if (on) 0xFF2AC1BC.toInt() else 0xE61A1C1F.toInt()
             canvas.drawCircle(cx, cy, radius, bgPaint)
 
-            // 테두리 — 상시 듣기: 주황 / ON: 밝은 청록 / OFF: 회색
+            // 테두리 — 상시 듣기(듣는 중): 주황 / 상시 듣기 일시 정지(대기): 회색 / ON: 밝은 청록 / OFF: 회색
             ringPaint.strokeWidth = dp(3f)
             ringPaint.color = when {
-                always -> 0xFFFFB74D.toInt()
+                alwaysActive -> 0xFFFFB74D.toInt()
+                alwaysPaused -> 0xFF9AA0A6.toInt()
                 on -> 0xFF00F0FF.toInt()
                 else -> 0xFF9AA0A6.toInt()
             }
@@ -256,11 +264,16 @@ object VoiceFloatingButton {
             canvas.drawLine(cx, capTop + dp(19.5f), cx, iconBottom, iconStroke)
             canvas.drawLine(cx - dp(5.5f), iconBottom, cx + dp(5.5f), iconBottom, iconStroke)
 
-            // ON / OFF 글자 — 기준선을 위로 올리고 글자 크기를 테두리 안에 맞춥니다.
+            // ON / OFF / 대기 글자 — 기준선을 위로 올리고 글자 크기를 테두리 안에 맞춥니다.
             // (시스템 글자 크기 설정이 커도 11.5dp 를 넘지 않게 해 다시 잘리지 않도록 합니다.)
             labelPaint.color = if (on) Color.WHITE else 0xFFD0D4DA.toInt()
             labelPaint.textSize = minOf(10f * scaled, dp(11.5f))
-            canvas.drawText(if (on) "ON" else "OFF", cx, cy + dp(19f), labelPaint)
+            val label = when {
+                alwaysPaused -> context.getString(com.jdene.riderremote.R.string.voice_floating_paused_label)
+                on -> "ON"
+                else -> "OFF"
+            }
+            canvas.drawText(label, cx, cy + dp(19f), labelPaint)
         }
     }
 }

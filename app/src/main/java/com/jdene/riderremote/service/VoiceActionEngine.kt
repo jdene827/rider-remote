@@ -8,8 +8,6 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.accessibility.AccessibilityWindowInfo
-import android.view.WindowManager
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
@@ -131,6 +129,8 @@ object VoiceActionEngine {
             }
 
             is VoiceMatchPolicy.FixedCommand.ScreenButton -> {
+                // 1.2.14 v7 수정: 같은 글자의 화면 버튼 분기도 최종 인식 결과(isFinal)일 때만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
                 when (val res = fixed.resolution) {
                     is VoiceMatchPolicy.Resolution.Match -> {
                         VoiceTouchController.stopNow()
@@ -503,20 +503,31 @@ object VoiceActionEngine {
         val label = command.phrase.trim().ifBlank { heard }
 
         // 1.2.14 v6 수정: 저장 당시 화면 방향·크기와 지금 화면이 크게 다르면 실행하지 않고 안내합니다.
-        // (예전 저장분처럼 화면 크기가 0 이면 호환을 위해 그대로 실행합니다.)
+        // 1.2.14 v7 수정: 저장 당시 화면 크기를 기록하지 않은 예전 저장분(0 이하)도 자동 실행하지 않고
+        // "화면 크기 정보가 없어 좌표를 다시 저장해 주세요" 알약·로그로 안내합니다.
         val screenCheck = VoiceMatchPolicy.checkCustomCommandScreen(
             command.screenWidth, command.screenHeight, screenW, screenH
         )
         if (!VoiceMatchPolicy.isCustomScreenCheckAllowed(screenCheck)) {
-            val actionText = service.getString(R.string.voice_action_custom_blocked)
+            val legacyMissing = screenCheck == VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED
+            val actionText = service.getString(
+                if (legacyMissing) R.string.voice_action_custom_blocked_legacy
+                else R.string.voice_action_custom_blocked
+            )
             VoiceTelemetry.publishMiss(
                 heard, actionText, elapsedMs,
-                service.getString(R.string.voice_note_custom_screen_mismatch)
+                service.getString(
+                    if (legacyMissing) R.string.voice_note_custom_screen_legacy
+                    else R.string.voice_note_custom_screen_mismatch
+                )
             )
             VoiceTouchController.vibrate(service, 90L)
             VoiceOverlay.showNotice(
                 service,
-                service.getString(R.string.voice_overlay_custom_screen_changed),
+                service.getString(
+                    if (legacyMissing) R.string.voice_overlay_custom_size_missing
+                    else R.string.voice_overlay_custom_screen_changed
+                ),
                 2600L,
                 VoiceOverlay.NoticeStyle.ERROR
             )
@@ -824,27 +835,14 @@ object VoiceActionEngine {
     private const val OVERLAY_TYPE_FLAG = Int.MIN_VALUE
 
     /**
-     * 1.2.14 수정: 이 창이 앱 오버레이(`TYPE_APPLICATION_OVERLAY`) 창인지 판별합니다.
+     * 1.2.14 v7 수정: 이 창이 앱 오버레이(`TYPE_APPLICATION_OVERLAY`) 창인지 판별합니다.
      *
-     * 안드로이드의 `AccessibilityWindowInfo.getType()` 은 `WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY`(2038)
-     * 창을 `TYPE_SYSTEM`(3)으로 바꿔 보고합니다(AOSP `AccessibilityWindowManager.getTypeForWindowManagerWindowType`).
-     * 그래서 ① 타입이 그대로 2038인 경우, ② `TYPE_SYSTEM` 이면서 패키지가 시스템 UI(상태바·내비게이션바 등)가 아닌
-     * 경우(제3자 플로팅 앱의 오버레이 창), ③ 접근성 오버레이(`TYPE_ACCESSIBILITY_OVERLAY`)를 오버레이 창으로 봅니다.
+     * 판별 규칙은 JVM 단위 테스트가 가능한 [VoiceMatchPolicy.isOverlayWindowType] 로 옮겼습니다.
+     * `TYPE_SYSTEM` 이면서 SystemUI(`com.android.systemui`·`com.android.systemui.*`)도 아니고
+     * `android` 패키지(시스템 권한 다이얼로그)도 아닌 경우만 제3자 오버레이 창으로 봅니다.
      */
-    private fun isOverlayWindowType(type: Int, packageName: String): Boolean {
-        if (type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return true
-        if (type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) return true
-        if (type == AccessibilityWindowInfo.TYPE_SYSTEM && !isSystemUiPackage(packageName)) return true
-        return false
-    }
-
-    /**
-     * 1.2.14 v6 수정: `isSystemUiPackage` 는 com.android.systemui / com.android.systemui.* 로만 좁힙니다.
-     * `android` 패키지는 시스템 권한 다이얼로그(`허용` 버튼)라서 SystemUI 로 묶으면 안 됩니다.
-     */
-    private fun isSystemUiPackage(packageName: String): Boolean =
-        packageName == "com.android.systemui" ||
-            packageName.startsWith("com.android.systemui.")
+    private fun isOverlayWindowType(type: Int, packageName: String): Boolean =
+        VoiceMatchPolicy.isOverlayWindowType(type, packageName)
 
     private fun rootPackage(root: AccessibilityNodeInfo): String =
         runCatching { root.packageName?.toString() }.getOrNull().orEmpty()
@@ -1156,6 +1154,8 @@ object VoiceTestEngine {
             }
 
             is VoiceMatchPolicy.FixedCommand.ScreenButton -> {
+                // 1.2.14 v7 수정: 테스트 모드의 화면 버튼 분기도 최종 인식 결과(isFinal)일 때만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
                 when (val res = fixed.resolution) {
                     is VoiceMatchPolicy.Resolution.Match -> {
                         VoiceTouchController.stopNow()

@@ -48,6 +48,18 @@ class MacroStore(context: Context) {
         get() = prefs.getBoolean(KEY_VOICE_ALWAYS_LISTEN, false)
         set(value) = prefs.edit().putBoolean(KEY_VOICE_ALWAYS_LISTEN, value).apply()
 
+    /**
+     * 1.2.14 v7: 상시 듣기 **자동 재개 허용** 플래그 — 기본값 OFF.
+     *
+     * 신뢰 발신자(`바로` 정식·테스트 · 자기 자신 · 사용자가 앱 안 스위치로 직접 ON)가 보이스 터치를
+     * 켰을 때만 `true` 로 두고, 미신뢰 발신의 `VoiceToggleReceiver` 가 `voiceEnabled` 만 켰을 때는
+     * `false` 로 둡니다. `RiderAccessibilityService.onServiceConnected` 는
+     * `voiceEnabled && voiceAlwaysListen && voiceAlwaysAutoResumeAllowed` 일 때만 상시 듣기를 자동 시작합니다.
+     */
+    var voiceAlwaysAutoResumeAllowed: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_ALWAYS_AUTO_RESUME_ALLOWED, false)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_ALWAYS_AUTO_RESUME_ALLOWED, value).apply()
+
     /** 1.2.14: 리모콘 자체의 `플로팅 ON/OFF 버튼` 표시 여부 — 기본값 OFF. */
     var voiceFloatingButton: Boolean
         get() = prefs.getBoolean(KEY_VOICE_FLOATING, false)
@@ -863,6 +875,7 @@ class MacroStore(context: Context) {
         const val KEY_VOICE_ENABLED = "voice_enabled"
         const val KEY_VOICE_LISTEN_SECONDS = "voice_listen_seconds"
         const val KEY_VOICE_ALWAYS_LISTEN = "voice_always_listen"
+        const val KEY_VOICE_ALWAYS_AUTO_RESUME_ALLOWED = "voice_always_auto_resume_allowed"
         const val KEY_VOICE_FLOATING = "voice_floating_button"
         const val KEY_VOICE_FLOATING_X = "voice_floating_x"
         const val KEY_VOICE_FLOATING_Y = "voice_floating_y"

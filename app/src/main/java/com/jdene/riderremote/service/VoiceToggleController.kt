@@ -20,7 +20,9 @@ import com.jdene.riderremote.data.VoiceTogglePolicy
  *
  *  - 켜기: 마이크 권한(RECORD_AUDIO)과 접근성 서비스가 모두 준비된 때에만 켭니다.
  *    준비되지 않았으면 상태를 바꾸지 않고 안내 문구만 돌려줍니다.
- *  - 켤 때 상시 듣기(`voiceAlwaysListen`)가 켜져 있었으면 함께 시작합니다.
+ *  - 켤 때 상시 듣기(`voiceAlwaysListen`)가 켜져 있었으면 함께 시작합니다. 단, 1.2.14 v7부터는
+ *    신뢰 발신자(`바로` 정식·테스트 · 자기 자신 · 앱 안 직접 ON)일 때만
+ *    `voiceAlwaysAutoResumeAllowed` 를 `true` 로 두어 나중의 `onServiceConnected` 자동 시작까지 허용합니다.
  *  - 끄기: 상시 듣기 루프와 진행 중인 듣기 세션을 즉시 멈춥니다.
  *    단, 사용자가 저장해 둔 상시 듣기 설정값(`voiceAlwaysListen`)은 **그대로 유지**해서
  *    다시 켤 때 상시 듣기가 자동으로 같이 재개되게 합니다(2026-12-23 수정).
@@ -68,6 +70,10 @@ object VoiceToggleController {
                 )
             }
             store.voiceEnabled = true
+            // 1.2.14 v7: 신뢰 발신자(바로·자기 자신)가 켰을 때만 상시 듣기 자동 재개를 허용합니다.
+            // 미신뢰 발신자가 voiceEnabled 만 켠 경우 false → onServiceConnected 자동 시작을 막습니다.
+            store.voiceAlwaysAutoResumeAllowed =
+                VoiceTogglePolicy.autoResumeFlagForToggle(allowAlwaysResume)
             VoiceTelemetry.setMicGranted(true)
             // 1.2.14 v6 수정: 발신자가 허용된 앱(바로·자기 자신)이고 사용자가 저장해 둔
             // 상시 듣기 설정값이 켜져 있을 때만 자동 재개합니다. 결과를 확인해 STARTED 가 아니면
@@ -76,6 +82,7 @@ object VoiceToggleController {
                 val result = runCatching { service.startAlwaysListen() }.getOrNull()
                 if (result != VoiceTouchController.StartResult.STARTED) {
                     store.voiceEnabled = false
+                    store.voiceAlwaysAutoResumeAllowed = false
                     VoiceStateBus.notifyChanged()
                     VoiceFloatingButton.refresh()
                     val reason = when (result) {
@@ -104,9 +111,10 @@ object VoiceToggleController {
         }
 
         store.voiceEnabled = false
+        store.voiceAlwaysAutoResumeAllowed = false
         // 1.2.14 수정: 끌 때 상시 듣기 루프만 멈추고 저장값(voiceAlwaysListen)은 유지합니다.
         // 그래야 다시 켰을 때 상시 듣기가 같이 재개됩니다.
-        VoiceTouchController.stopAlways(clearPreference = false)
+        VoiceTouchController.stopAlways()
         VoiceTouchController.cancel()
         VoiceStateBus.notifyChanged()
         VoiceFloatingButton.refresh()

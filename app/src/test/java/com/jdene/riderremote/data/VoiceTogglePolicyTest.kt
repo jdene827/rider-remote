@@ -36,4 +36,32 @@ class VoiceTogglePolicyTest {
         assertFalse(VoiceTogglePolicy.shouldResumeAlwaysOnEnable(true, false))
         assertFalse(VoiceTogglePolicy.shouldResumeAlwaysOnEnable(false, false))
     }
+
+    @Test
+    fun v7_untrustedToggle_doesNotAutoStartAlwaysListenOnServiceConnected() {
+        // 1.2.14 v7: 미신뢰 발신자가 voiceEnabled 만 켜면 autoResumeAllowed=false →
+        // 접근성 서비스가 다시 연결(onServiceConnected)되어도 상시 듣기를 자동 시작하지 않습니다.
+        val untrustedFlag = VoiceTogglePolicy.autoResumeFlagForToggle(isTrustedCaller = false)
+        assertFalse(untrustedFlag)
+        assertFalse(
+            VoiceTogglePolicy.shouldAutoStartAlwaysOnServiceConnected(
+                voiceEnabled = true,
+                storedAlwaysListen = true,
+                autoResumeAllowed = untrustedFlag
+            )
+        )
+        // 신뢰 발신자(바로·자기 자신)가 켠 경우에만 서비스 연결 시 자동 시작합니다.
+        val trustedFlag = VoiceTogglePolicy.autoResumeFlagForToggle(isTrustedCaller = true)
+        assertTrue(trustedFlag)
+        assertTrue(
+            VoiceTogglePolicy.shouldAutoStartAlwaysOnServiceConnected(
+                voiceEnabled = true,
+                storedAlwaysListen = true,
+                autoResumeAllowed = trustedFlag
+            )
+        )
+        // 보이스 터치가 꺼졌거나 상시 듣기 저장값이 꺼졌으면 허용 플래그와 무관하게 시작하지 않습니다.
+        assertFalse(VoiceTogglePolicy.shouldAutoStartAlwaysOnServiceConnected(false, true, true))
+        assertFalse(VoiceTogglePolicy.shouldAutoStartAlwaysOnServiceConnected(true, false, true))
+    }
 }

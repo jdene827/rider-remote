@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
         if (!granted && revertVoiceEnableOnDeny) {
             voiceEnabled.value = false
             store.voiceEnabled = false
+            store.voiceAlwaysAutoResumeAllowed = false
         }
         revertVoiceEnableOnDeny = false
         // 1.2.14 v6 수정: 상시 듣기를 켜려고 권한 요청을 한 경우 — 허용 직후에도 상시 듣기 전용 주의 창을
@@ -456,6 +457,7 @@ class MainActivity : ComponentActivity() {
                                     micPermissionGranted = micPermissionGranted.value,
                                     voiceListenSeconds = voiceListenSeconds.value,
                                     voiceAlwaysListen = voiceAlwaysListen.value,
+                                    voiceAlwaysActive = VoiceStateBus.alwaysActive,
                                     voiceFloatingButton = voiceFloatingButton.value,
                                     voiceCommandCount = voiceCommands.value.size,
                                     onToggleVoice = { enabled ->
@@ -466,10 +468,12 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             voiceEnabled.value = enabled
                                             store.voiceEnabled = enabled
+                                            // 1.2.14 v7: 사용자가 앱 안 스위치로 직접 켜면 상시 듣기 자동 재개를 허용합니다.
+                                            store.voiceAlwaysAutoResumeAllowed = enabled
                                             if (!enabled) {
                                                 // 1.2.14 수정: 보이스 터치를 끄면 상시 듣기 루프만 멈추고
                                                 // 저장값(voiceAlwaysListen)은 유지합니다(다시 켜면 함께 재개).
-                                                VoiceTouchController.stopAlways(clearPreference = false)
+                                                VoiceTouchController.stopAlways()
                                             } else if (store.voiceAlwaysListen) {
                                                 // 저장된 상시 듣기 설정이 있으면 함께 재개합니다.
                                                 resumeAlwaysListenIfWanted()
@@ -483,7 +487,7 @@ class MainActivity : ComponentActivity() {
                                     onRequestMicPermission = ::requestVoiceMicWithConsent,
                                     onOpenVoiceTest = {
                                         // 테스트 화면에서는 상시 듣기 루프를 잠시 멈춥니다(저장 값은 그대로).
-                                        VoiceTouchController.stopAlways(clearPreference = false)
+                                        VoiceTouchController.stopAlways()
                                         showVoiceTest.value = true
                                     },
                                     onOpenVoiceCommands = ::openVoiceCommandsDialog,
@@ -1257,6 +1261,8 @@ class MainActivity : ComponentActivity() {
         if (enableVoice) {
             voiceEnabled.value = true
             store.voiceEnabled = true
+            // 1.2.14 v7: 사용자가 앱 안에서 직접 켠 경우이므로 상시 듣기 자동 재개를 허용합니다.
+            store.voiceAlwaysAutoResumeAllowed = true
         }
         revertVoiceEnableOnDeny = enableVoice
         requestMicPermission()
@@ -1285,7 +1291,7 @@ class MainActivity : ComponentActivity() {
         if (!enabled) {
             store.voiceAlwaysListen = false
             voiceAlwaysListen.value = false
-            VoiceTouchController.stopAlways(clearPreference = false)
+            VoiceTouchController.stopAlways()
             VoiceStateBus.notifyChanged()
             VoiceFloatingButton.refresh()
             Toast.makeText(this, getString(R.string.toast_voice_always_off), Toast.LENGTH_SHORT).show()
@@ -1300,6 +1306,8 @@ class MainActivity : ComponentActivity() {
             voiceEnabled.value = true
             store.voiceEnabled = true
         }
+        // 1.2.14 v7: 사용자가 앱 안에서 상시 듣기를 직접 켰으므로 자동 재개를 허용합니다.
+        store.voiceAlwaysAutoResumeAllowed = true
         store.voiceAlwaysListen = true
         voiceAlwaysListen.value = true
         VoiceStateBus.notifyChanged()
@@ -1334,6 +1342,8 @@ class MainActivity : ComponentActivity() {
     /** 테스트 화면을 닫은 뒤, 상시 듣기 저장값이 켜져 있으면 다시 시작합니다. */
     private fun resumeAlwaysListenIfWanted() {
         if (!store.voiceEnabled || !store.voiceAlwaysListen) return
+        // 1.2.14 v7: 미신뢰 발신 토글로 켜진 상태(autoResumeAllowed == false)에서는 앱 화면 전환으로 재개하지 않습니다.
+        if (!store.voiceAlwaysAutoResumeAllowed) return
         val service = RiderAccessibilityService.instance ?: return
         runCatching { service.startAlwaysListen() }
     }

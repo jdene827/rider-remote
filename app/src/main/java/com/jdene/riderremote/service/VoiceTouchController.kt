@@ -129,11 +129,14 @@ object VoiceTouchController {
     /** 1.2.14: 상시 듣기 루프가 돌고 있는지 */
     val isAlwaysActive: Boolean get() = alwaysOn
 
-    /** 상시 듣기 저장값을 끄고 설정 화면·플로팅 버튼 표시를 바로 맞춥니다. */
-    private fun clearAlwaysPreference(ctx: Context?) {
-        if (ctx == null) return
-        runCatching { MacroStore(ctx).voiceAlwaysListen = false }
-        VoiceStateBus.notifyChanged()
+    /**
+     * 1.2.14 v7: 런타임 상시 듣기 상태를 [VoiceStateBus] 에 반영하고 플로팅 버튼 표시도 갱신합니다.
+     * 상시 듣기 중 `VOICE` 버튼으로 일시 취소(일시 정지)되면 저장값은 그대로지만
+     * `alwaysActive` 가 false 가 되어 플로팅 버튼·설정 화면이 대기(일시 정지) 상태를 보여 줍니다.
+     */
+    private fun syncAlwaysActiveState() {
+        val active = alwaysOn || restartScheduled
+        VoiceStateBus.updateAlwaysActive(active)
         VoiceFloatingButton.refresh()
     }
 
@@ -165,7 +168,7 @@ object VoiceTouchController {
     ): StartResult {
         // 1.2.14: 테스트 듣기는 상시 듣기 루프를 잠시 멈춥니다(저장된 스위치는 그대로 — 화면을 닫으면 다시 시작).
         if (testMode && (alwaysOn || restartScheduled)) {
-            stopAlwaysInternal(clearPreference = false)
+            stopAlwaysInternal()
         }
         if (listening) {
             cancelInternal("취소")
@@ -210,24 +213,24 @@ object VoiceTouchController {
             alwaysListener = null
             cancelRestartSchedule()
         }
+        syncAlwaysActiveState()
         return result
     }
 
     /** 1.2.14: 상시 듣기 중지 — 스위치를 끄거나 보이스 터치를 끌 때 부릅니다. */
-    fun stopAlways(clearPreference: Boolean = false) {
-        runOnMain { stopAlwaysInternal(clearPreference) }
+    fun stopAlways() {
+        runOnMain { stopAlwaysInternal() }
     }
 
-    private fun stopAlwaysInternal(clearPreference: Boolean) {
+    private fun stopAlwaysInternal() {
         val wasActive = alwaysOn || restartScheduled
         alwaysOn = false
         cancelRestartSchedule()
         consecutiveErrors = 0
         alwaysListener = null
         alwaysService = null
-        if (clearPreference) {
-            clearAlwaysPreference(appCtx)
-        }
+        // 1.2.14 v7: 저장값(voiceAlwaysListen)은 건드리지 않고 런타임 상태만 대기로 반영합니다.
+        syncAlwaysActiveState()
         if (listening) {
             finishWith(sessionId, "상시 듣기 중지", notifyListener = true)
             return
@@ -383,6 +386,7 @@ object VoiceTouchController {
             alwaysOn = false
             alwaysListener = null
             cancelRestartSchedule()
+            syncAlwaysActiveState()
         }
         cleanupResources()
         VoiceTelemetry.setSession(false, testMode)
@@ -598,8 +602,10 @@ object VoiceTouchController {
                         VoiceTelemetry.setRms(0f)
                         stopMicService(ctx)
                     }
+                    syncAlwaysActiveState()
                     return@runOnMain
                 }
+                syncAlwaysActiveState()
             }
             if (!listening) return@runOnMain
             val my = sessionId
@@ -615,6 +621,7 @@ object VoiceTouchController {
             alwaysListener = null
             alwaysService = null
             consecutiveErrors = 0
+            syncAlwaysActiveState()
             if (listening) {
                 val my = sessionId
                 finishWith(my, "해제", notifyListener = false)
@@ -635,6 +642,8 @@ object VoiceTouchController {
             consecutiveErrors = 0
             alwaysListener = null
             alwaysService = null
+            // 1.2.14 v7: VOICE 버튼으로 일시 취소된 상태를 플로팅 버튼·설정 화면에 대기로 반영합니다.
+            syncAlwaysActiveState()
         }
         if (!listening) return
         val my = sessionId
@@ -681,11 +690,17 @@ object VoiceTouchController {
      */
     private fun scheduleNextAlwaysSession() {
         if (!alwaysOn || restartScheduled) return
-        val ctx = appCtx ?: run { alwaysOn = false; return }
+        val ctx = appCtx
+        if (ctx == null) {
+            alwaysOn = false
+            syncAlwaysActiveState()
+            return
+        }
         if (!MacroStore(ctx).voiceEnabled) {
             // voiceEnabled=false 면 즉시 중지 — 저장된 상시 듣기 설정값(voiceAlwaysListen)은 그대로 둡니다.
             alwaysOn = false
             alwaysListener = null
+            syncAlwaysActiveState()
             cleanupResources(keepMicService = false)
             VoiceOverlay.hide()
             stopMicService(ctx)
@@ -693,16 +708,25 @@ object VoiceTouchController {
         }
         val delayMs = VoiceAlwaysPolicy.restartDelayMs(consecutiveErrors)
         restartScheduled = true
+        syncAlwaysActiveState()
         val runnable = Runnable {
             restartScheduled = false
             restartRunnable = null
-            if (!alwaysOn) return@Runnable
-            val ctxNow = appCtx ?: return@Runnable
+            if (!alwaysOn) {
+                syncAlwaysActiveState()
+                return@Runnable
+            }
+            val ctxNow = appCtx
+            if (ctxNow == null) {
+                syncAlwaysActiveState()
+                return@Runnable
+            }
             val store = MacroStore(ctxNow)
             if (!store.voiceEnabled) {
                 // 1.2.14 수정: 멈추되 저장된 상시 듣기 설정값은 유지합니다(다시 켜면 함께 재개).
                 alwaysOn = false
                 alwaysListener = null
+                syncAlwaysActiveState()
                 cleanupResources(keepMicService = false)
                 VoiceOverlay.hide()
                 stopMicService(ctxNow)
@@ -721,6 +745,7 @@ object VoiceTouchController {
                 // 1.2.14 v6 수정: 저장값(voiceAlwaysListen)은 사용자가 스위치를 끌 때만 지웁니다.
                 alwaysOn = false
                 alwaysListener = null
+                syncAlwaysActiveState()
             }
         }
         restartRunnable = runnable

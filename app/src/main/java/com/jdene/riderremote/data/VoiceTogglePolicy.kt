@@ -37,4 +37,24 @@ object VoiceTogglePolicy {
      */
     fun shouldResumeAlwaysOnEnable(isTrustedCaller: Boolean, storedAlwaysListen: Boolean): Boolean =
         isTrustedCaller && storedAlwaysListen
+
+    /**
+     * 1.2.14 v7: 토글로 보이스 터치를 켤 때 `MacroStore.voiceAlwaysAutoResumeAllowed` 에 저장할 값.
+     *
+     * 신뢰 발신자(바로 정식·테스트, 자기 자신)가 켰을 때만 `true` 이고,
+     * 미신뢰 발신자가 `voiceEnabled`만 켰을 때는 `false` 입니다.
+     */
+    fun autoResumeFlagForToggle(isTrustedCaller: Boolean): Boolean = isTrustedCaller
+
+    /**
+     * 1.2.14 v7: 접근성 서비스가 연결(`onServiceConnected`)될 때 상시 듣기를 자동 시작해도 되는지.
+     *
+     * 미신뢰 발신의 토글로 `voiceEnabled`만 켜진 상태(`autoResumeAllowed == false`)에서는
+     * 서비스 재연결을 빌미로 상시 듣기가 자동 시작되는 우회를 막습니다.
+     */
+    fun shouldAutoStartAlwaysOnServiceConnected(
+        voiceEnabled: Boolean,
+        storedAlwaysListen: Boolean,
+        autoResumeAllowed: Boolean
+    ): Boolean = voiceEnabled && storedAlwaysListen && autoResumeAllowed
 }

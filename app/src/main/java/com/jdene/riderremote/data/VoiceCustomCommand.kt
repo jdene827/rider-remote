@@ -38,11 +38,12 @@ data class VoiceCustomCommand(
     val end: ScreenPoint,
     val enabled: Boolean = true,
     /**
-     * 1.2.14 v6: 저장 당시 화면 너비(px). 0 이하면 화면 크기를 기록하지 않은 예전 저장분으로 보고
-     * 호환 검증 없이 실행합니다([VoiceMatchPolicy.checkCustomCommandScreen]).
+     * 1.2.14 v6: 저장 당시 화면 너비(px). 0 이하면 화면 크기를 기록하지 않은 예전 저장분입니다.
+     * 1.2.14 v7부터는 이 값이 비어 있는 예전 좌표를 자동 실행하지 않고 다시 저장하도록 안내합니다
+     * ([VoiceMatchPolicy.checkCustomCommandScreen] · `CustomScreenCheck.LEGACY_UNSPECIFIED`).
      */
     val screenWidth: Int = 0,
-    /** 1.2.14 v6: 저장 당시 화면 높이(px). 0 이하면 예전 저장분. */
+    /** 1.2.14 v6: 저장 당시 화면 높이(px). 0 이하면 예전 저장분(1.2.14 v7부터 실행 거부). */
     val screenHeight: Int = 0
 ) {
     /** 매칭에 쓰는 정규화 문장 — [VoiceMatchPolicy.normalize] 와 같은 규칙(공백·문장부호 제거, 소문자). */
@@ -109,7 +110,7 @@ data class VoiceCustomCommand(
                 start = start,
                 end = end,
                 enabled = json.optBoolean("enabled", true),
-                // 1.2.14 v6: 예전 저장분에는 이 값이 없어 0(호환 실행)으로 읽힙니다.
+                // 1.2.14 v6: 예전 저장분에는 이 값이 없어 0으로 읽히며, v7부터는 다시 저장하도록 안내합니다.
                 screenWidth = json.optInt("screenWidth", 0).coerceAtLeast(0),
                 screenHeight = json.optInt("screenHeight", 0).coerceAtLeast(0)
             )

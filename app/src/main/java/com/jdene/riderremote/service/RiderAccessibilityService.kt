@@ -22,6 +22,7 @@ import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RemoteKeyFilter
 import com.jdene.riderremote.data.TriggerButton
+import com.jdene.riderremote.data.VoiceTogglePolicy
 import com.jdene.riderremote.ui.*
 
 /**
@@ -70,7 +71,14 @@ class RiderAccessibilityService : AccessibilityService() {
         instance = this
         store = MacroStore(this)
         // 1.2.14: 상시 듣기 스위치가 켜져 있고 보이스 터치가 켜져 있으면 접근성 서비스가 연결될 때 자동으로 시작합니다.
-        if (store.voiceEnabled && store.voiceAlwaysListen) {
+        // 1.2.14 v7 수정: 미신뢰 발신의 토글(VoiceToggleReceiver)로 voiceEnabled 만 켜진 상태
+        // (voiceAlwaysAutoResumeAllowed == false)에서는 서비스 재연결로 상시 듣기가 자동 시작되지 않게 막습니다.
+        if (VoiceTogglePolicy.shouldAutoStartAlwaysOnServiceConnected(
+                store.voiceEnabled,
+                store.voiceAlwaysListen,
+                store.voiceAlwaysAutoResumeAllowed
+            )
+        ) {
             startAlwaysListen()
         }
         // 1.2.14: 플로팅 ON/OFF 버튼 표시 스위치가 켜져 있으면 접근성 오버레이로 띄웁니다.

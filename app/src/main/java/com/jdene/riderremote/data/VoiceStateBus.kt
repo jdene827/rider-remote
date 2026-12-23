@@ -16,7 +16,24 @@ object VoiceStateBus {
     var revision: Int by mutableStateOf(0)
         private set
 
+    /**
+     * 1.2.14 v7: 상시 듣기 루프가 **지금 실제로 돌고 있는지** (런타임 상태).
+     *
+     * 저장값 `MacroStore.voiceAlwaysListen` 과 다를 수 있습니다 — 상시 듣기 중 `VOICE` 버튼으로
+     * 일시 취소(일시 정지)되면 저장값은 유지되지만 이 값은 `false` 가 되어, 플로팅 버튼·설정 화면이
+     * "듣는 중"이 아닌 대기 상태임을 정확하게 보여 줍니다.
+     */
+    var alwaysActive: Boolean by mutableStateOf(false)
+        private set
+
     fun notifyChanged() {
+        revision += 1
+    }
+
+    /** 1.2.14 v7: 런타임 상시 듣기 상태를 갱신합니다. 값이 바뀐 경우에만 revision 을 올립니다. */
+    fun updateAlwaysActive(active: Boolean) {
+        if (alwaysActive == active) return
+        alwaysActive = active
         revision += 1
     }
 }
