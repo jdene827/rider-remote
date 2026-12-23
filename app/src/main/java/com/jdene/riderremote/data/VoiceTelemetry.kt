@@ -40,6 +40,8 @@ data class VoiceUiState(
     val fgsNote: String = "",
     /** 중복 항목이 여러 개일 때 뜬 선택 배지 이름 (예: 하나, 둘, 셋) */
     val duplicateLabels: List<String> = emptyList(),
+    /** 1.2.14 수정: 중복 선택이 뜬 항목의 진단용 한 줄(pkg · text · overlay/app). 메모리 전용. */
+    val duplicateNote: String = "",
     val logs: List<VoiceLogEntry> = emptyList()
 )
 
@@ -102,11 +104,34 @@ object VoiceTelemetry {
 
     fun setFgsNote(note: String) = _state.update { it.copy(fgsNote = note) }
 
-    fun setDuplicates(labels: List<String>, text: String) = _state.update {
-        it.copy(kind = KIND_CHOOSING, stateText = text, duplicateLabels = labels)
+    /**
+     * 1.2.14 수정: 중복 선택(하나/둘/셋)이 떴을 때만 메모리 기록에 간단한 노트(pkg · text · overlay/app)를
+     * 남깁니다. 외부로 보내지 않습니다(메모리 상태라 결과 기록·초기화 시 사라집니다).
+     */
+    fun setDuplicates(labels: List<String>, text: String, note: String = "") = _state.update { current ->
+        val entry = if (note.isNotBlank()) {
+            VoiceLogEntry(
+                atMillis = System.currentTimeMillis(),
+                heard = "-",
+                matched = labels.joinToString("/"),
+                action = "중복 선택",
+                elapsedMs = 0L,
+                success = true,
+                note = note
+            )
+        } else null
+        current.copy(
+            kind = KIND_CHOOSING,
+            stateText = text,
+            duplicateLabels = labels,
+            duplicateNote = note,
+            logs = if (entry != null) (listOf(entry) + current.logs).take(MAX_LOGS) else current.logs
+        )
     }
 
-    fun clearDuplicates() = _state.update { it.copy(duplicateLabels = emptyList()) }
+    fun clearDuplicates() = _state.update {
+        it.copy(duplicateLabels = emptyList(), duplicateNote = "")
+    }
 
     fun publishResult(
         heard: String,
@@ -135,6 +160,7 @@ object VoiceTelemetry {
             lastErrorCode = if (success) 0 else current.lastErrorCode,
             lastErrorLabel = if (success) "" else current.lastErrorLabel,
             duplicateLabels = emptyList(),
+            duplicateNote = "",
             logs = (listOf(entry) + current.logs).take(MAX_LOGS)
         )
     }
@@ -163,6 +189,7 @@ object VoiceTelemetry {
             lastAction = action,
             lastElapsedMs = elapsedMs,
             duplicateLabels = emptyList(),
+            duplicateNote = "",
             logs = (listOf(entry) + current.logs).take(MAX_LOGS)
         )
     }
@@ -172,7 +199,8 @@ object VoiceTelemetry {
             kind = KIND_IDLE,
             stateText = "대기",
             rmsDb = 0f,
-            duplicateLabels = emptyList()
+            duplicateLabels = emptyList(),
+            duplicateNote = ""
         )
     }
 

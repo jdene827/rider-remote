@@ -344,6 +344,13 @@ fun VoiceTestScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        if (state.duplicateNote.isNotBlank()) {
+                            Text(
+                                text = state.duplicateNote,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     if (state.lastAction.isBlank()) {
                         Text(

@@ -8,6 +8,8 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.view.WindowManager
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
@@ -64,6 +66,14 @@ object VoiceActionEngine {
         val info: AccessibilityNodeInfo,
         val target: AccessibilityNodeInfo?,
         val node: VoiceMatchPolicy.Node
+    )
+
+    /** 1.2.14 수정: 접근성 창 하나의 루트와 그 창의 종류(오버레이 여부·패키지). */
+    private class RootWindow(
+        val root: AccessibilityNodeInfo,
+        val windowId: Int,
+        val isOverlayWindow: Boolean,
+        val packageName: String
     )
 
     private var lastExecuteAt = 0L
@@ -243,9 +253,13 @@ object VoiceActionEngine {
         pendingStartedAt = SystemClock.elapsedRealtime()
 
         val labels = VoiceMatchPolicy.CHOICE_LABELS.take(choices.size)
+        val dupNote = choices.joinToString(" | ") {
+            VoiceMatchPolicy.describeMatchForTelemetry(it.node)
+        }
         VoiceTelemetry.setDuplicates(
             labels,
-            service.getString(R.string.voice_state_choosing, choices.size)
+            service.getString(R.string.voice_state_choosing, choices.size),
+            dupNote
         )
         val badges = choices.mapIndexed { index, match ->
             VoiceOverlay.ChoiceBadge(
@@ -686,35 +700,76 @@ object VoiceActionEngine {
 
     private fun scanScreen(service: AccessibilityService): List<Scanned> {
         val ownPkg = runCatching { service.packageName?.toString() }.getOrNull()
-        val (_, screenH) = DisplayGeometry.sizeOf(service)
+        val (screenW, screenH) = DisplayGeometry.sizeOf(service)
         val screenHInt = screenH.toInt().coerceAtLeast(1)
+        val screenWInt = screenW.toInt().coerceAtLeast(1)
         val out = ArrayList<Scanned>()
         val seen = HashSet<String>()
-        for (root in collectRoots(service)) {
-            collectVisible(root, out, seen, ownPkg, screenHInt, 0)
+        for (win in collectRoots(service)) {
+            collectVisible(
+                win.root, out, seen, ownPkg, screenWInt, screenHInt,
+                win.isOverlayWindow, 0
+            )
         }
         return out
     }
 
-    private fun collectRoots(service: AccessibilityService): List<AccessibilityNodeInfo> {
-        val roots = ArrayList<AccessibilityNodeInfo>()
+    /**
+     * 1.2.14 수정: `rootInActiveWindow` 와 `service.windows` 를 모을 때
+     *  - `windowId` 중복을 건너뛰고,
+     *  - 비어 있거나(패키지·내용 없음) 캐시 잔여(창 id와 루트 windowId 불일치)인 루트를 안전하게 거릅니다.
+     *  - 각 창이 `TYPE_APPLICATION_OVERLAY`(플로팅 버튼 등)인지 기록합니다.
+     */
+    private fun collectRoots(service: AccessibilityService): List<RootWindow> {
+        val roots = ArrayList<RootWindow>()
         val seen = HashSet<Int>()
+        val windows = runCatching { service.windows }.getOrNull()
+        val windowTypes = HashMap<Int, Int>()
+        if (windows != null) {
+            for (w in windows) {
+                val id = runCatching { w.id }.getOrNull() ?: continue
+                val type = runCatching { w.type }.getOrNull() ?: -1
+                val rootPkg = runCatching { w.root?.packageName?.toString() }.getOrNull().orEmpty()
+                windowTypes[id] = if (isOverlayWindowType(type, rootPkg)) OVERLAY_TYPE_FLAG else type
+            }
+        }
         try {
             val active = service.rootInActiveWindow
-            if (active != null) {
-                roots.add(active)
-                seen.add(active.windowId)
+            if (active != null && isUsableRoot(active)) {
+                val id = runCatching { active.windowId }.getOrNull() ?: -1
+                val type = if (id >= 0) windowTypes[id] ?: -1 else -1
+                roots.add(
+                    RootWindow(
+                        root = active,
+                        windowId = id,
+                        isOverlayWindow = type == OVERLAY_TYPE_FLAG,
+                        packageName = rootPackage(active)
+                    )
+                )
+                if (id >= 0) seen.add(id)
             }
         } catch (_: Throwable) {
         }
         try {
-            val windows = service.windows
             if (windows != null) {
                 for (w in windows) {
                     val id = runCatching { w.id }.getOrNull() ?: continue
-                    if (!seen.add(id)) continue
+                    if (id < 0 || !seen.add(id)) continue
                     val root = runCatching { w.root }.getOrNull() ?: continue
-                    roots.add(root)
+                    if (!isUsableRoot(root)) continue
+                    val rootId = runCatching { root.windowId }.getOrNull() ?: -1
+                    // 창 id와 루트의 windowId가 어긋나면 캐시 잔여로 보고 거릅니다.
+                    if (rootId >= 0 && rootId != id) continue
+                    val type = runCatching { w.type }.getOrNull() ?: -1
+                    val pkg = rootPackage(root)
+                    roots.add(
+                        RootWindow(
+                            root = root,
+                            windowId = id,
+                            isOverlayWindow = isOverlayWindowType(type, pkg),
+                            packageName = pkg
+                        )
+                    )
                 }
             }
         } catch (_: Throwable) {
@@ -722,12 +777,50 @@ object VoiceActionEngine {
         return roots
     }
 
+    private const val OVERLAY_TYPE_FLAG = Int.MIN_VALUE
+
+    /**
+     * 1.2.14 수정: 이 창이 앱 오버레이(`TYPE_APPLICATION_OVERLAY`) 창인지 판별합니다.
+     *
+     * 안드로이드의 `AccessibilityWindowInfo.getType()` 은 `WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY`(2038)
+     * 창을 `TYPE_SYSTEM`(3)으로 바꿔 보고합니다(AOSP `AccessibilityWindowManager.getTypeForWindowManagerWindowType`).
+     * 그래서 ① 타입이 그대로 2038인 경우, ② `TYPE_SYSTEM` 이면서 패키지가 시스템 UI(상태바·내비게이션바 등)가 아닌
+     * 경우(제3자 플로팅 앱의 오버레이 창), ③ 접근성 오버레이(`TYPE_ACCESSIBILITY_OVERLAY`)를 오버레이 창으로 봅니다.
+     */
+    private fun isOverlayWindowType(type: Int, packageName: String): Boolean {
+        if (type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return true
+        if (type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY) return true
+        if (type == AccessibilityWindowInfo.TYPE_SYSTEM && !isSystemUiPackage(packageName)) return true
+        return false
+    }
+
+    private fun isSystemUiPackage(packageName: String): Boolean =
+        packageName.isEmpty() ||
+            packageName == "android" ||
+            packageName == "com.android.systemui" ||
+            packageName.startsWith("com.android.systemui.")
+
+    private fun rootPackage(root: AccessibilityNodeInfo): String =
+        runCatching { root.packageName?.toString() }.getOrNull().orEmpty()
+
+    /** 패키지·내용(영역 또는 자식)이 있는 유효한 루트인지. 비어 있거나 캐시 잔여인 창을 거릅니다. */
+    private fun isUsableRoot(root: AccessibilityNodeInfo): Boolean {
+        if (rootPackage(root).isEmpty()) return false
+        val rect = Rect()
+        runCatching { root.getBoundsInScreen(rect) }
+        val hasBounds = !rect.isEmpty
+        val hasChildren = runCatching { root.childCount > 0 }.getOrDefault(false)
+        return hasBounds || hasChildren
+    }
+
     private fun collectVisible(
         node: AccessibilityNodeInfo,
         out: MutableList<Scanned>,
         seen: HashSet<String>,
         ownPkg: String?,
+        screenW: Int,
         screenH: Int,
+        isOverlayWindow: Boolean,
         depth: Int
     ) {
         if (out.size >= MAX_SCAN_NODES || depth > MAX_SCAN_DEPTH) return
@@ -738,24 +831,34 @@ object VoiceActionEngine {
                     val rect = Rect()
                     node.getBoundsInScreen(rect)
                     if (!rect.isEmpty) {
-                        val target = findClickableTarget(node)
-                        val cls = node.className?.toString() ?: ""
-                        val isButton = cls.contains("Button", ignoreCase = true)
-                        val bottomRatio = (rect.exactCenterY() / screenH.toFloat()).coerceIn(0f, 1f)
                         val bounds = VoiceMatchPolicy.IntRect(rect.left, rect.top, rect.right, rect.bottom)
-                        for (text in nodeTexts(node)) {
-                            val key = "$pkg|$text|${rect.toShortString()}"
-                            if (!seen.add(key)) continue
-                            val policyNode = VoiceMatchPolicy.Node(
-                                text = text,
-                                bounds = bounds,
-                                clickableLike = target != null,
-                                isButtonClass = isButton,
-                                bottomRatio = bottomRatio,
-                                packageName = pkg
-                            )
-                            out.add(Scanned(node, target, policyNode))
-                            if (out.size >= MAX_SCAN_NODES) return
+                        val stale = VoiceMatchPolicy.isSuspiciousStaleBounds(bounds, screenW, screenH)
+                        val outsideScreen = rect.left >= screenW || rect.top >= screenH ||
+                            rect.right <= 0 || rect.bottom <= 0
+                        // 1.2.14 안전선: 일반 앱(One UI Home 등)에서 (0,0) 근처에 붙은 비정상
+                        // (캐시 잔여) 노드·화면 밖 노드는 제외합니다. 오버레이 창은 정책에서 중복을 합칩니다.
+                        val staleNormal = !isOverlayWindow && stale
+                        if (!outsideScreen && !staleNormal) {
+                            val target = findClickableTarget(node)
+                            val cls = node.className?.toString() ?: ""
+                            val isButton = cls.contains("Button", ignoreCase = true)
+                            val bottomRatio = (rect.exactCenterY() / screenH.toFloat()).coerceIn(0f, 1f)
+                            for (text in nodeTexts(node)) {
+                                val key = "$pkg|$text|${rect.toShortString()}"
+                                if (!seen.add(key)) continue
+                                val policyNode = VoiceMatchPolicy.Node(
+                                    text = text,
+                                    bounds = bounds,
+                                    clickableLike = target != null,
+                                    isButtonClass = isButton,
+                                    bottomRatio = bottomRatio,
+                                    packageName = pkg,
+                                    isOverlayWindow = isOverlayWindow,
+                                    isStaleBounds = stale
+                                )
+                                out.add(Scanned(node, target, policyNode))
+                                if (out.size >= MAX_SCAN_NODES) return
+                            }
                         }
                     }
                 }
@@ -764,7 +867,10 @@ object VoiceActionEngine {
             for (i in 0 until count) {
                 if (out.size >= MAX_SCAN_NODES) return
                 val child = runCatching { node.getChild(i) }.getOrNull() ?: continue
-                collectVisible(child, out, seen, ownPkg, screenH, depth + 1)
+                collectVisible(
+                    child, out, seen, ownPkg, screenW, screenH,
+                    isOverlayWindow, depth + 1
+                )
             }
         } catch (_: Throwable) {
         }
@@ -1117,9 +1223,13 @@ object VoiceTestEngine {
         choiceStartedAt = SystemClock.elapsedRealtime()
 
         val labels = VoiceMatchPolicy.CHOICE_LABELS.take(choices.size)
+        val dupNote = choices.joinToString(" | ") {
+            VoiceMatchPolicy.describeMatchForTelemetry(it.node)
+        }
         VoiceTelemetry.setDuplicates(
             labels,
-            context.getString(R.string.voice_state_choosing, choices.size)
+            context.getString(R.string.voice_state_choosing, choices.size),
+            dupNote
         )
         val service = RiderAccessibilityService.instance
         if (service != null) {

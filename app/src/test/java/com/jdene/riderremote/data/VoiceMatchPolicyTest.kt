@@ -20,14 +20,19 @@ class VoiceMatchPolicyTest {
         bounds: VoiceMatchPolicy.IntRect = rect(100, 100, 300, 160),
         clickableLike: Boolean = false,
         isButtonClass: Boolean = false,
-        bottomRatio: Float = 0.5f
+        bottomRatio: Float = 0.5f,
+        packageName: String = "test",
+        isOverlayWindow: Boolean = false,
+        isStaleBounds: Boolean = false
     ) = VoiceMatchPolicy.Node(
         text = text,
         bounds = bounds,
         clickableLike = clickableLike,
         isButtonClass = isButtonClass,
         bottomRatio = bottomRatio,
-        packageName = "test"
+        packageName = packageName,
+        isOverlayWindow = isOverlayWindow,
+        isStaleBounds = isStaleBounds
     )
 
     // ---- normalize / 안내 문구 ----
@@ -469,5 +474,153 @@ class VoiceMatchPolicyTest {
         // "일번 / 이번" 거부는 그대로 유지
         assertNull(VoiceMatchPolicy.parseChoiceIndex("일번"))
         assertNull(VoiceMatchPolicy.parseChoiceIndex("이번"))
+    }
+
+    // ---- 1.2.14 수정: 오버레이 창 중복 캐시 병합 (One UI Home 손전등 하나/둘 재발 방지) ----
+
+    @Test
+    fun overlayDuplicates_samePkgSameTextFarApartBounds_collapsedToSingleMatch() {
+        // 같은 오버레이 앱(app.baro)의 손전등 플로팅 버튼이 삼성 One UI 접근성 캐시 때문에
+        // 서로 멀리 떨어진 bounds로 2개 잡혀도 같은 버튼 하나로 합칩니다(하나/둘 배지 방지).
+        val staleTopLeft = node(
+            "손전등", rect(90, 130, 350, 390),
+            clickableLike = true, bottomRatio = 0.08f,
+            packageName = "app.baro", isOverlayWindow = true, isStaleBounds = true
+        )
+        val realButton = node(
+            "손전등", rect(60, 900, 320, 1160),
+            clickableLike = true, bottomRatio = 0.42f,
+            packageName = "app.baro", isOverlayWindow = true
+        )
+        val matches = VoiceMatchPolicy.rankMatches("손전등", listOf(staleTopLeft, realButton))
+        assertEquals(1, matches.size)
+        // 우선순위: 정상 화면 좌표(좌상단 캐시가 아닌 진짜 버튼 자리) 유지
+        assertEquals(realButton.bounds, matches[0].node.bounds)
+        assertTrue(VoiceMatchPolicy.duplicateChoices(matches).isEmpty())
+
+        val r = VoiceMatchPolicy.resolve(listOf("손전등"), listOf(staleTopLeft, realButton))
+        assertTrue(r is VoiceMatchPolicy.Resolution.Match)
+        val m = r as VoiceMatchPolicy.Resolution.Match
+        assertEquals(realButton.bounds, m.match.node.bounds)
+        assertTrue(m.match.node.isOverlayWindow)
+    }
+
+    @Test
+    fun overlayDuplicates_samePkgFarApartNormalBounds_stillCollapsedToOne() {
+        // 좌상단이 아니라 화면 안 서로 다른 위치(예: 이전 위치 캐시)로 벌어져도 같은 오버레이 앱의
+        // 같은 글자는 1개로 합칩니다.
+        val a = node(
+            "손전등", rect(60, 900, 320, 1160),
+            clickableLike = true, packageName = "app.baro", isOverlayWindow = true
+        )
+        val b = node(
+            "손전등", rect(900, 300, 1160, 560),
+            clickableLike = true, packageName = "app.baro", isOverlayWindow = true
+        )
+        assertEquals(1, VoiceMatchPolicy.rankMatches("손전등", listOf(a, b)).size)
+        assertEquals(1, VoiceMatchPolicy.rankMatches("손전등", listOf(b, a)).size)
+    }
+
+    @Test
+    fun overlayDuplicates_priorityClickableThenPlausibleThenScore() {
+        // 1) 클릭 가능 > 정상 좌표 > 점수: 클릭 가능한 쪽을 남깁니다.
+        val clickableStale = node(
+            "손전등", rect(90, 130, 350, 390),
+            clickableLike = true, bottomRatio = 0.08f,
+            packageName = "app.baro", isOverlayWindow = true, isStaleBounds = true
+        )
+        val plainReal = node(
+            "손전등", rect(60, 900, 320, 1160),
+            clickableLike = false, bottomRatio = 0.42f,
+            packageName = "app.baro", isOverlayWindow = true
+        )
+        val picked = VoiceMatchPolicy.rankMatches("손전등", listOf(plainReal, clickableStale))
+        assertEquals(1, picked.size)
+        assertTrue(picked[0].node.clickableLike)
+
+        // 2) 둘 다 클릭 가능하고 좌상단 캐시 노드의 점수가 더 높게 전달돼도 정상 좌표를 남깁니다.
+        val highScoreStale = node(
+            "손전등", rect(90, 130, 350, 390),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.95f,
+            packageName = "app.baro", isOverlayWindow = true, isStaleBounds = true
+        )
+        val normalButton = node(
+            "손전등", rect(60, 900, 320, 1160),
+            clickableLike = true, bottomRatio = 0.42f,
+            packageName = "app.baro", isOverlayWindow = true
+        )
+        val kept = VoiceMatchPolicy.rankMatches("손전등", listOf(highScoreStale, normalButton))
+        assertEquals(1, kept.size)
+        assertEquals(normalButton.bounds, kept[0].node.bounds)
+    }
+
+    @Test
+    fun overlayDuplicates_differentPackages_areNotMerged() {
+        val baro = node(
+            "손전등", rect(60, 900, 320, 1160),
+            clickableLike = true, packageName = "app.baro", isOverlayWindow = true
+        )
+        val other = node(
+            "손전등", rect(700, 900, 960, 1160),
+            clickableLike = true, packageName = "com.other.app", isOverlayWindow = true
+        )
+        val matches = VoiceMatchPolicy.rankMatches("손전등", listOf(baro, other))
+        assertEquals(2, matches.size)
+        assertEquals(2, VoiceMatchPolicy.duplicateChoices(matches).size)
+    }
+
+    @Test
+    fun normalAppDuplicates_samePkgSameTextFarApartBounds_keepTwoChoices() {
+        // 일반 앱 창(isOverlayWindow == false)에서 서로 떨어진 같은 이름 버튼은 기존처럼 하나/둘 유지
+        val nodes = listOf(
+            node(
+                "수락", rect(80, 520, 520, 640),
+                clickableLike = true, isButtonClass = true, bottomRatio = 0.24f,
+                packageName = "com.eatsomething", isOverlayWindow = false
+            ),
+            node(
+                "수락", rect(560, 900, 1000, 1020),
+                clickableLike = true, isButtonClass = true, bottomRatio = 0.40f,
+                packageName = "com.eatsomething", isOverlayWindow = false
+            )
+        )
+        val matches = VoiceMatchPolicy.rankMatches("수락", nodes)
+        assertEquals(2, matches.size)
+        val dups = VoiceMatchPolicy.duplicateChoices(matches)
+        assertEquals(2, dups.size)
+        assertEquals(listOf("수락", "수락"), dups.map { it.node.text })
+        val r = VoiceMatchPolicy.resolve(listOf("수락"), nodes)
+        assertTrue(r is VoiceMatchPolicy.Resolution.Duplicate)
+        assertEquals(2, (r as VoiceMatchPolicy.Resolution.Duplicate).choices.size)
+    }
+
+    @Test
+    fun normalApp_staleTopLeftOrZeroSizeBounds_excluded() {
+        // 일반 앱(One UI Home 등)의 (0,0) 근처 캐시 영역·크기 0 노드는 매칭에서 제외합니다.
+        val stale = node(
+            "손전등", rect(20, 30, 120, 130),
+            clickableLike = true, packageName = "com.sec.android.app.launcher", isStaleBounds = true
+        )
+        val zero = node(
+            "손전등", rect(500, 500, 500, 500),
+            clickableLike = true, packageName = "com.sec.android.app.launcher", isStaleBounds = true
+        )
+        val real = node("손전등", rect(80, 1200, 400, 1520), clickableLike = true, packageName = "com.sec.android.app.launcher")
+
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(stale.bounds, 1080, 2400))
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(zero.bounds, 1080, 2400))
+        assertFalse(VoiceMatchPolicy.isSuspiciousStaleBounds(real.bounds, 1080, 2400))
+
+        val matches = VoiceMatchPolicy.rankMatches("손전등", listOf(stale, zero, real))
+        assertEquals(1, matches.size)
+        assertEquals(real.bounds, matches[0].node.bounds)
+    }
+
+    @Test
+    fun telemetryDescription_includesPkgTextAndOverlayKind() {
+        val overlay = node("손전등", packageName = "app.baro", isOverlayWindow = true)
+        val app = node("수락", packageName = "com.eatsomething", isOverlayWindow = false)
+        assertEquals("app.baro · 손전등 · overlay", VoiceMatchPolicy.describeMatchForTelemetry(overlay))
+        assertEquals("com.eatsomething · 수락 · app", VoiceMatchPolicy.describeMatchForTelemetry(app))
     }
 }

@@ -31,7 +31,11 @@ object VoiceMatchPolicy {
         val isButtonClass: Boolean = false,
         /** 화면 위쪽 0f ~ 아래쪽 1f */
         val bottomRatio: Float = 0f,
-        val packageName: String = ""
+        val packageName: String = "",
+        /** 1.2.14 수정: `TYPE_APPLICATION_OVERLAY` 창(플로팅 버튼 등)의 노드인지 */
+        val isOverlayWindow: Boolean = false,
+        /** 1.2.14 수정: 화면 기준으로 비정상(좌상단 캐시·화면 밖·크기 0) 영역으로 판정된 노드인지 */
+        val isStaleBounds: Boolean = false
     )
 
     /** 화면 픽셀 영역. */
@@ -67,6 +71,44 @@ object VoiceMatchPolicy {
             val forceSwipe: Boolean,
             val heard: String
         ) : Resolution
+    }
+
+    // ------------------------------------------------------------------ 비정상(캐시 잔여) 영역
+
+    /** 화면 크기를 모를 때 (0,0)에 완전히 붙은 작은 영역을 캐시 잔여로 보는 기준(px). */
+    private const val STALE_TOP_LEFT_TINY_PX = 24
+
+    /**
+     * 1.2.14 수정: 크기가 없거나(width/height <= 0), 화면 밖이거나,
+     * 또는 화면 좌상단 (0,0) 근처에 작게 붙어 있는 **비정상(캐시 잔여) 영역**인지 봅니다.
+     *
+     * 삼성 One UI 접근성 캐시가 오버레이 창의 노드를 엉뚱한 좌상단 좌표로 돌려줄 때가 있어,
+     * 일반 앱(One UI Home 등)에서는 이런 노드를 안전하게 제외하고, 오버레이 창 중복에서는
+     * "정상 좌표"를 고르는 우선순위에 씁니다.
+     *
+     * [screenWidth]·[screenHeight] 를 주면 화면 비율 기준(가로 12%·세로 8% 이내의 좌상단 +
+     * 화면의 절반 이하 크기)으로 판단합니다. 화면 크기를 모르면 (0,0)에 완전히 붙은 24px 이내의
+     * 작은 영역만 봅니다.
+     */
+    fun isSuspiciousStaleBounds(
+        bounds: IntRect,
+        screenWidth: Int = 0,
+        screenHeight: Int = 0
+    ): Boolean {
+        if (bounds.isEmpty) return true
+        if (bounds.right <= 0 || bounds.bottom <= 0) return true
+        if (screenWidth <= 0 || screenHeight <= 0) {
+            return bounds.left <= STALE_TOP_LEFT_TINY_PX &&
+                bounds.top <= STALE_TOP_LEFT_TINY_PX &&
+                bounds.right <= 240 && bounds.bottom <= 240
+        }
+        if (bounds.left >= screenWidth || bounds.top >= screenHeight) return true
+        val anchorX = (screenWidth * 0.12f).toInt().coerceAtLeast(STALE_TOP_LEFT_TINY_PX)
+        val anchorY = (screenHeight * 0.08f).toInt().coerceAtLeast(STALE_TOP_LEFT_TINY_PX)
+        val maxRight = (screenWidth * 0.55f).toInt()
+        val maxBottom = (screenHeight * 0.35f).toInt()
+        return bounds.left <= anchorX && bounds.top <= anchorY &&
+            bounds.right <= maxRight && bounds.bottom <= maxBottom
     }
 
     // ------------------------------------------------------------------ 글자
@@ -228,15 +270,48 @@ object VoiceMatchPolicy {
     }
 
     /**
+     * 1.2.14 수정: 같은 오버레이 앱(`isOverlayWindow == true`)의 같은 글자는 삼성 One UI 접근성 캐시 때문에
+     * bounds가 서로 멀리 어긋나 잡혀도 **같은 버튼 하나**입니다(pkg + 정규화 텍스트 동일).
+     */
+    fun sameOverlayButton(a: Node, b: Node): Boolean =
+        a.isOverlayWindow && b.isOverlayWindow &&
+            a.packageName.isNotEmpty() && a.packageName == b.packageName &&
+            normalize(a.text) == normalize(b.text)
+
+    /**
+     * 같은 오버레이 버튼 후보 중 남길 하나를 고르는 우선순위:
+     * 클릭 가능 > 화면 안 정상 좌표(비정상 좌상단 캐시 아님) > 높은 점수 > Button 클래스.
+     */
+    private fun preferOverlayDuplicate(candidate: NodeMatch, current: NodeMatch): Boolean {
+        if (candidate.node.clickableLike != current.node.clickableLike) return candidate.node.clickableLike
+        val candPlausible = !candidate.node.isStaleBounds && !candidate.node.bounds.isEmpty
+        val curPlausible = !current.node.isStaleBounds && !current.node.bounds.isEmpty
+        if (candPlausible != curPlausible) return candPlausible
+        if (candidate.score != current.score) return candidate.score > current.score
+        if (candidate.node.isButtonClass != current.node.isButtonClass) return candidate.node.isButtonClass
+        return false
+    }
+
+    /** 중복 선택이 떴을 때 진단 기록에 남길 한 줄: pkg · text · overlay/app */
+    fun describeMatchForTelemetry(node: Node): String =
+        "${node.packageName.ifEmpty { "?" }} · ${node.text.trim()} · ${if (node.isOverlayWindow) "overlay" else "app"}"
+
+    /**
      * 말한 글자(query)와 맞는 노드를 점수 높은 순서로 돌려줍니다.
      * 같은 버튼 영역에서 같은 글자가 겹쳐 나온 것(바깥 컨테이너 contentDescription + 안쪽 TextView text,
      * 또는 text + contentDescription)은 하나로 합칩니다.
+     *
+     * 1.2.14 수정:
+     *  - 같은 오버레이 앱의 같은 글자는 bounds가 어긋나 있어도 하나로 합칩니다(One UI 캐시 중복 방지).
+     *  - 일반 앱 창의 비정상(좌상단 캐시·크기 0) 노드는 매칭에서 제외합니다(안전선).
      */
     fun rankMatches(query: String, nodes: List<Node>): List<NodeMatch> {
         val q = normalize(query)
         if (q.isEmpty()) return emptyList()
         val raw = ArrayList<NodeMatch>()
         nodes.forEachIndexed { index, node ->
+            if (node.bounds.isEmpty) return@forEachIndexed
+            if (!node.isOverlayWindow && node.isStaleBounds) return@forEachIndexed
             val scored = scoreNode(q, node) ?: return@forEachIndexed
             raw.add(NodeMatch(index, node, scored.first, scored.second, q))
         }
@@ -248,13 +323,19 @@ object VoiceMatchPolicy {
         // 같은 버튼 영역에서 같은 글자가 겹쳐 나온 것(text + contentDescription, 부모 + 자식)은 하나만 남깁니다.
         val kept = ArrayList<NodeMatch>(raw.size)
         for (m in raw) {
-            val dupIndex = kept.indexOfFirst {
-                normalize(it.node.text) == normalize(m.node.text) &&
-                    sameButtonArea(it.node.bounds, m.node.bounds)
+            val dupIndex = kept.indexOfFirst { current ->
+                if (sameOverlayButton(current.node, m.node)) return@indexOfFirst true
+                normalize(current.node.text) == normalize(m.node.text) &&
+                    sameButtonArea(current.node.bounds, m.node.bounds)
             }
             if (dupIndex >= 0) {
                 val current = kept[dupIndex]
-                if (preferForSameButton(m.node, current.node)) kept[dupIndex] = m
+                val keepNew = if (sameOverlayButton(current.node, m.node)) {
+                    preferOverlayDuplicate(m, current)
+                } else {
+                    preferForSameButton(m.node, current.node)
+                }
+                if (keepNew) kept[dupIndex] = m
                 continue
             }
             kept.add(m)
@@ -272,7 +353,10 @@ object VoiceMatchPolicy {
         val distinct = ArrayList<NodeMatch>()
         for (m in matches) {
             if (m.tier != best.tier) continue
-            if (distinct.none { sameButtonArea(it.node.bounds, m.node.bounds) }) {
+            if (distinct.none {
+                    sameOverlayButton(it.node, m.node) || sameButtonArea(it.node.bounds, m.node.bounds)
+                }
+            ) {
                 distinct.add(m)
                 if (distinct.size >= max) break
             }
