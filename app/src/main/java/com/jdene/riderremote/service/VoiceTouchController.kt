@@ -25,6 +25,7 @@ import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.VoiceAlwaysPolicy
 import com.jdene.riderremote.data.VoiceBeepMutePolicy
 import com.jdene.riderremote.data.VoiceMatchPolicy
+import com.jdene.riderremote.data.VoicePartialCommitPolicy
 import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
 
@@ -103,6 +104,8 @@ object VoiceTouchController {
 
     private var timeoutRunnable: Runnable? = null
     private var watchdogRunnable: Runnable? = null
+    /** 1.2.14 v15: 내장 명령 중간 인식 뒤 `0.4초` 침묵 확정 실행 타이머 */
+    private var partialCommitRunnable: Runnable? = null
     private var pendingStartRunnable: Runnable? = null
     private var pendingStartSession = -1
     private var micServiceReady = false
@@ -354,6 +357,8 @@ object VoiceTouchController {
             .coerceAtLeast(300L)
         val timeout = Runnable {
             if (listening && sessionId == mySession) {
+                // 1.2.14 v15: 타임아웃 시점에도 침묵 확정 타이머가 대기 중이었다면 취소 후 종료합니다.
+                cancelPartialCommit()
                 finishWith(mySession, "⏱ ${seconds}초 동안 듣고 종료(일치 없음)", notifyListener = true)
             }
         }
@@ -514,15 +519,27 @@ object VoiceTouchController {
             lastHeard = cands.first()
             lastPartialAt = SystemClock.elapsedRealtime()
             VoiceTelemetry.setHeard(cands.first(), cands)
+            // 1.2.14 v15: 새 중간 인식이 오면 이전 0.4초 침묵 확정 타이머를 취소합니다.
+            // ("위로" → "위로 가는 길" 로 이어지면 자동 취소 — 오작동 0%)
+            cancelPartialCommit()
             val consumed = runCatching { activeListener?.onHeard(cands, false) == true }.getOrDefault(false)
             if (!alive()) return
             if (consumed) {
                 finishWith(mySession, "인식 완료", notifyListener = false)
+                return
+            }
+            // 1.2.14 v15: 정확 일치 내장 명령만 0.4초 침묵 확정 실행을 예약합니다.
+            // 일반 화면 버튼(Resolution.Match/Duplicate)은 절대 조기 확정하지 않습니다(v12 가드 유지).
+            if (VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(cands)) {
+                schedulePartialCommit(mySession, cands)
             }
         }
 
         override fun onResults(results: Bundle?) {
             if (!alive()) return
+            // 1.2.14 v15: 최종 결과가 0.4초보다 먼저 오면 침묵 확정 타이머를 취소하고
+            // 기존 isFinal=true 경로로 즉시 실행합니다(중복 실행 0%).
+            cancelPartialCommit()
             // 1.2.14 v11: 인식 결과 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
             scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.RESULTS)
             val cands = allCandidates(results)
@@ -544,6 +561,8 @@ object VoiceTouchController {
 
         override fun onError(error: Int) {
             if (!alive()) return
+            // 1.2.14 v15: 오류로 세션이 끝나므로 침묵 확정 타이머를 취소합니다.
+            cancelPartialCommit()
             // 1.2.14 v11: 오류 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
             scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.ERROR)
             val label = errorLabel(error)
@@ -813,6 +832,9 @@ object VoiceTouchController {
         timeoutRunnable = null
         watchdogRunnable?.let { main.removeCallbacks(it) }
         watchdogRunnable = null
+        // 1.2.14 v15: stopNow() · cancel() · onError · release() 등 모든 세션 정리 경로에서
+        // 침묵 확정 타이머를 무조건 취소합니다.
+        cancelPartialCommit()
         pendingStartRunnable?.let { main.removeCallbacks(it) }
         pendingStartRunnable = null
         pendingStartSession = -1
@@ -832,6 +854,58 @@ object VoiceTouchController {
         val ctx = appCtx
         if (ctx != null && !keepMicService) stopMicService(ctx)
         VoiceOverlay.hide()
+    }
+
+    // ------------------------------------------------------------------ 1.2.14 v15: 내장 명령 0.4초 침묵 확정 실행
+
+    /**
+     * 1.2.14 v15: 정확 일치 내장 명령의 중간 인식 뒤 [VoicePartialCommitPolicy.PARTIAL_BUILTIN_COMMIT_MS]
+     * (400ms) 타이머를 예약합니다. 새 중간 인식·최종 결과·오류·세션 정리 중 하나라도 먼저 오면
+     * [cancelPartialCommit] 으로 취소되어 중복 실행이 없습니다.
+     */
+    private fun schedulePartialCommit(mySession: Int, cands: List<String>) {
+        cancelPartialCommit()
+        val r = Runnable {
+            partialCommitRunnable = null
+            if (!listening || sessionId != mySession) return@Runnable
+            commitPartialBuiltin(mySession, cands)
+        }
+        partialCommitRunnable = r
+        main.postDelayed(r, VoicePartialCommitPolicy.PARTIAL_BUILTIN_COMMIT_MS)
+    }
+
+    /** 1.2.14 v15: 대기 중인 침묵 확정 타이머를 취소합니다. 여러 번 불러도 안전합니다. */
+    private fun cancelPartialCommit() {
+        partialCommitRunnable?.let { main.removeCallbacks(it) }
+        partialCommitRunnable = null
+    }
+
+    /**
+     * 1.2.14 v15: 400ms 동안 새 중간 인식도 최종 결과도 없었으므로 이 중간 인식 후보를
+     * `isFinal = true` 로 간주해 세션을 **1회** 확정 실행합니다.
+     *
+     * - 실행 직후 `stopNow()`(구현에서 이미 호출)로 세션이 소비되며, 그 뒤 뒤늦게 오는 `onResults` 는
+     *   `alive()` 세션 번호 검사에서 무시됩니다.
+     * - 매칭이 없으면 기존 `onResults` 의 일치 없음 종료와 같은 방식으로 세션을 정리합니다.
+     */
+    private fun commitPartialBuiltin(mySession: Int, cands: List<String>) {
+        if (!listening || sessionId != mySession) return
+        val listener = activeListener ?: return
+        lastHeard = cands.first()
+        VoiceTelemetry.setHeard(cands.first(), cands)
+        VoiceTelemetry.setKind(VoiceTelemetry.KIND_PROCESSING, "0.4초 침묵 · 확정 실행")
+        val consumed = runCatching { listener.onHeard(cands, true) == true }.getOrDefault(false)
+        // 실행 중 stopNow() 등으로 이미 세션이 정리됐으면 중복 정리·중복 실행하지 않습니다.
+        if (!listening || sessionId != mySession) return
+        if (consumed) {
+            finishWith(mySession, "인식 완료", notifyListener = false)
+        } else {
+            finishWith(
+                mySession,
+                "인식 종료(일치 없음): ${lastHeard.ifBlank { "-" }}",
+                notifyListener = true
+            )
+        }
     }
 
     // ------------------------------------------------------------------ 진동·마이크 서비스
