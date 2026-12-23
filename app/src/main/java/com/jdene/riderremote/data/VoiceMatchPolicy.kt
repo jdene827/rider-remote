@@ -23,6 +23,35 @@ object VoiceMatchPolicy {
     /** 중복 선택 배지에 쓰는 말 (순서 고정: 하나 → 0, 둘 → 1, 셋 → 2) */
     val CHOICE_LABELS: List<String> = listOf("하나", "둘", "셋")
 
+    // ------------------------------------------------------------------ SystemUI 중복 우선순위
+
+    /**
+     * 1.2.14 수정: 삼성 갤럭시 상태바·알림·퀵패널을 그리는 시스템 UI 패키지인지 봅니다.
+     *
+     * 손전등이 켜져 있으면 `com.android.systemui` 가 상단 상태바에 `손전등` 아이콘/알림을 띄워서,
+     * 플로팅 버튼(`app.baro.test`)과 함께 `손전등` 이 2개(`하나/둘`)로 잡히는 문제가 있었습니다.
+     * 같은 등급(tier) 안에 비-SystemUI 노드가 1개 이상 있으면 SystemUI 노드를 후보에서 제외하고,
+     * 비-SystemUI 노드가 0개일 때(퀵패널을 직접 내린 경우 등)만 SystemUI 노드를 그대로 씁니다.
+     */
+    fun isSystemUiPackage(pkg: String): Boolean =
+        pkg == "com.android.systemui" || pkg.startsWith("com.android.systemui.") || pkg == "android"
+
+    /**
+     * 같은 매칭 등급(tier) 안에 비-SystemUI 노드가 1개 이상 있으면 그 등급의 SystemUI 노드를 제거합니다.
+     * 비-SystemUI 노드가 없는 등급(퀵패널만 열린 화면 등)은 SystemUI 노드를 그대로 둡니다(폴백).
+     */
+    private fun dropSystemUiWhenOtherInSameTier(matches: List<NodeMatch>): List<NodeMatch> {
+        if (matches.isEmpty()) return matches
+        val tiersWithOther = HashSet<Tier>()
+        for (m in matches) {
+            if (!isSystemUiPackage(m.node.packageName)) tiersWithOther.add(m.tier)
+        }
+        if (tiersWithOther.isEmpty()) return matches
+        return matches.filter { m ->
+            !(isSystemUiPackage(m.node.packageName) && m.tier in tiersWithOther)
+        }
+    }
+
     /** 화면 노드 하나의 순수 데이터. */
     data class Node(
         val text: String,
@@ -320,9 +349,12 @@ object VoiceMatchPolicy {
                 .thenBy { if (it.tier == Tier.EXACT) 0 else if (it.tier == Tier.CONTAINS_SHORT) 1 else 2 }
                 .thenByDescending { it.node.bottomRatio }
         )
+        // 1.2.14 수정: 같은 등급에 비-SystemUI 노드가 있으면 삼성 상태바·알림의 SystemUI 노드는 제외합니다.
+        // (퀵패널만 열려 SystemUI 노드뿐일 때는 그대로 유지 → 기존처럼 클릭)
+        val candidates = dropSystemUiWhenOtherInSameTier(raw)
         // 같은 버튼 영역에서 같은 글자가 겹쳐 나온 것(text + contentDescription, 부모 + 자식)은 하나만 남깁니다.
-        val kept = ArrayList<NodeMatch>(raw.size)
-        for (m in raw) {
+        val kept = ArrayList<NodeMatch>(candidates.size)
+        for (m in candidates) {
             val dupIndex = kept.indexOfFirst { current ->
                 if (sameOverlayButton(current.node, m.node)) return@indexOfFirst true
                 normalize(current.node.text) == normalize(m.node.text) &&
@@ -348,10 +380,13 @@ object VoiceMatchPolicy {
      * 서로 다른 영역이 하나뿐이면 빈 목록(중복 없음).
      */
     fun duplicateChoices(matches: List<NodeMatch>, max: Int = MAX_DUPLICATE_CHOICES): List<NodeMatch> {
-        if (matches.isEmpty()) return emptyList()
-        val best = matches.first()
+        // 1.2.14 수정: rankMatches 를 거치지 않은 목록이어도 같은 등급의 비-SystemUI 노드가 있으면
+        // SystemUI 노드를 중복 후보에서 제외합니다(비-SystemUI 노드가 없을 때만 폴백 유지).
+        val candidates = dropSystemUiWhenOtherInSameTier(matches)
+        if (candidates.isEmpty()) return emptyList()
+        val best = candidates.first()
         val distinct = ArrayList<NodeMatch>()
-        for (m in matches) {
+        for (m in candidates) {
             if (m.tier != best.tier) continue
             if (distinct.none {
                     sameOverlayButton(it.node, m.node) || sameButtonArea(it.node.bounds, m.node.bounds)

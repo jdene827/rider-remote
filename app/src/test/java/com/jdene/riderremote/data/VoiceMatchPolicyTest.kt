@@ -623,4 +623,148 @@ class VoiceMatchPolicyTest {
         assertEquals("app.baro · 손전등 · overlay", VoiceMatchPolicy.describeMatchForTelemetry(overlay))
         assertEquals("com.eatsomething · 수락 · app", VoiceMatchPolicy.describeMatchForTelemetry(app))
     }
+
+    // ---- 1.2.14 수정: SystemUI 중복 우선순위 (삼성 상태바 손전등 아이콘 vs 플로팅 버튼) ----
+
+    @Test
+    fun isSystemUiPackage_recognizesSystemUiAndAndroidPackages() {
+        assertTrue(VoiceMatchPolicy.isSystemUiPackage("com.android.systemui"))
+        assertTrue(VoiceMatchPolicy.isSystemUiPackage("com.android.systemui.volume"))
+        assertTrue(VoiceMatchPolicy.isSystemUiPackage("android"))
+        assertFalse(VoiceMatchPolicy.isSystemUiPackage("app.baro.test"))
+        assertFalse(VoiceMatchPolicy.isSystemUiPackage("com.baemin.rider"))
+        assertFalse(VoiceMatchPolicy.isSystemUiPackage("com.android.systemui2"))
+        assertFalse(VoiceMatchPolicy.isSystemUiPackage(""))
+    }
+
+    @Test
+    fun systemUiDuplicates_baroFloatingAndSystemUiFlashlight_returnsOnlyBaroFloating() {
+        // S24 Ultra v4 진단 로그: app.baro.test · 손전등 · overlay | com.android.systemui · 손전등 · app
+        // 삼성 상태바 손전등 아이콘(com.android.systemui)과 바로 플로팅 버튼(app.baro.test)이
+        // 같은 등급(EXACT)으로 2개 잡히면 비-SystemUI 인 플로팅 버튼만 남깁니다.
+        val baroFloating = node(
+            "손전등", rect(60, 900, 320, 1160),
+            clickableLike = true, bottomRatio = 0.42f,
+            packageName = "app.baro.test", isOverlayWindow = true
+        )
+        val systemUiStatusIcon = node(
+            "손전등", rect(900, 20, 1000, 120),
+            clickableLike = true, bottomRatio = 0.02f,
+            packageName = "com.android.systemui", isOverlayWindow = false
+        )
+        val nodes = listOf(baroFloating, systemUiStatusIcon)
+
+        val matches = VoiceMatchPolicy.rankMatches("손전등", nodes)
+        assertEquals(1, matches.size)
+        assertEquals("app.baro.test", matches[0].node.packageName)
+        assertEquals(baroFloating.bounds, matches[0].node.bounds)
+        assertTrue(VoiceMatchPolicy.duplicateChoices(matches).isEmpty())
+
+        // 입력 순서와 무관하게 SystemUI 노드를 제외하고 같은 결과를 돌려줍니다.
+        val reversed = VoiceMatchPolicy.rankMatches("손전등", listOf(systemUiStatusIcon, baroFloating))
+        assertEquals(1, reversed.size)
+        assertEquals("app.baro.test", reversed[0].node.packageName)
+
+        val r = VoiceMatchPolicy.resolve(listOf("손전등"), nodes)
+        assertTrue(r is VoiceMatchPolicy.Resolution.Match)
+        val m = r as VoiceMatchPolicy.Resolution.Match
+        assertEquals("app.baro.test", m.match.node.packageName)
+        assertTrue(m.match.node.isOverlayWindow)
+    }
+
+    @Test
+    fun systemUiDuplicates_baeminAcceptAndSystemUiAccept_returnsOnlyDeliveryApp() {
+        // 일반 배달앱(com.baemin.rider)의 수락 버튼과 com.android.systemui 알림의 수락 버튼이
+        // 같은 등급(EXACT)이면 배달앱만 남깁니다.
+        val baemin = node(
+            "수락", rect(80, 1800, 520, 1920),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.78f,
+            packageName = "com.baemin.rider", isOverlayWindow = false
+        )
+        val systemUiNotification = node(
+            "수락", rect(620, 180, 1000, 280),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.10f,
+            packageName = "com.android.systemui", isOverlayWindow = false
+        )
+        val nodes = listOf(systemUiNotification, baemin)
+
+        val matches = VoiceMatchPolicy.rankMatches("수락", nodes)
+        assertEquals(1, matches.size)
+        assertEquals("com.baemin.rider", matches[0].node.packageName)
+        assertTrue(VoiceMatchPolicy.duplicateChoices(matches).isEmpty())
+
+        val r = VoiceMatchPolicy.resolve(listOf("수락"), nodes)
+        assertTrue(r is VoiceMatchPolicy.Resolution.Match)
+        assertEquals("com.baemin.rider", (r as VoiceMatchPolicy.Resolution.Match).match.node.packageName)
+    }
+
+    @Test
+    fun systemUiOnly_quickPanelFlashlight_keepsFallbackMatch() {
+        // 퀵패널을 직접 내리면 비-SystemUI 노드가 0개이고 com.android.systemui 노드만 있다.
+        // 이때는 폴백으로 기존처럼 정상 1건을 반환해 클릭됩니다.
+        val quickPanelFlashlight = node(
+            "손전등", rect(120, 420, 380, 560),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.20f,
+            packageName = "com.android.systemui", isOverlayWindow = false
+        )
+        val matches = VoiceMatchPolicy.rankMatches("손전등", listOf(quickPanelFlashlight))
+        assertEquals(1, matches.size)
+        assertEquals("com.android.systemui", matches[0].node.packageName)
+        assertTrue(VoiceMatchPolicy.duplicateChoices(matches).isEmpty())
+
+        val r = VoiceMatchPolicy.resolve(listOf("손전등"), listOf(quickPanelFlashlight))
+        assertTrue(r is VoiceMatchPolicy.Resolution.Match)
+        assertEquals("손전등", (r as VoiceMatchPolicy.Resolution.Match).match.node.text)
+
+        // 퀵패널의 "와이파이" 타일처럼 SystemUI 단독 노드도 그대로 잡힙니다.
+        val wifi = node(
+            "와이파이", rect(420, 420, 680, 560),
+            clickableLike = true, isButtonClass = true,
+            packageName = "com.android.systemui", isOverlayWindow = false
+        )
+        assertEquals(1, VoiceMatchPolicy.rankMatches("와이파이", listOf(wifi)).size)
+    }
+
+    @Test
+    fun normalAppDuplicates_deliveryAppTwoSeparatedAccept_keepsTwoChoices() {
+        // 일반 배달앱의 떨어진 수락 2개는 SystemUI 가 없으면 여전히 중복 2건(하나/둘)을 유지합니다.
+        val nodes = listOf(
+            node(
+                "수락", rect(80, 520, 520, 640),
+                clickableLike = true, isButtonClass = true, bottomRatio = 0.24f,
+                packageName = "com.baemin.rider", isOverlayWindow = false
+            ),
+            node(
+                "수락", rect(560, 900, 1000, 1020),
+                clickableLike = true, isButtonClass = true, bottomRatio = 0.40f,
+                packageName = "com.baemin.rider", isOverlayWindow = false
+            )
+        )
+        val matches = VoiceMatchPolicy.rankMatches("수락", nodes)
+        assertEquals(2, matches.size)
+        val dups = VoiceMatchPolicy.duplicateChoices(matches)
+        assertEquals(2, dups.size)
+        assertEquals(listOf("수락", "수락"), dups.map { it.node.text })
+
+        val r = VoiceMatchPolicy.resolve(listOf("수락"), nodes)
+        assertTrue(r is VoiceMatchPolicy.Resolution.Duplicate)
+        assertEquals(2, (r as VoiceMatchPolicy.Resolution.Duplicate).choices.size)
+    }
+
+    @Test
+    fun duplicateChoices_alsoDropsSystemUiWhenSameTierHasOther() {
+        // rankMatches 를 거치지 않고 직접 합친 후보 목록이어도 duplicateChoices 가 같은 규칙을 적용합니다.
+        val baro = node(
+            "손전등", rect(60, 900, 320, 1160),
+            clickableLike = true, packageName = "app.baro.test", isOverlayWindow = true
+        )
+        val systemUi = node(
+            "손전등", rect(900, 20, 1000, 120),
+            clickableLike = true, packageName = "com.android.systemui", isOverlayWindow = false
+        )
+        val baroMatch = VoiceMatchPolicy.rankMatches("손전등", listOf(baro)).single()
+        val systemUiMatch = VoiceMatchPolicy.rankMatches("손전등", listOf(systemUi)).single()
+        // 합친 목록을 그대로 넘겨도 같은 등급의 비-SystemUI 노드가 있으므로 중복이 아닙니다.
+        assertTrue(VoiceMatchPolicy.duplicateChoices(listOf(systemUiMatch, baroMatch)).isEmpty())
+    }
 }
