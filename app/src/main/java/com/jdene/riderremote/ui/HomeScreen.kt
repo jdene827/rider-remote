@@ -5,12 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,73 +24,45 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
-import com.jdene.riderremote.data.ActionType
-import com.jdene.riderremote.data.DeliveryPreset
-import com.jdene.riderremote.data.GroupStateBus
-import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.LastKeyReport
-import com.jdene.riderremote.data.MacroBinding
-import com.jdene.riderremote.data.MacroGroup
-import com.jdene.riderremote.data.ScreenPoint
-import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.ui.theme.RiderPalette
 
 private val PillShape = RoundedCornerShape(999.dp)
 private val CardShape = RoundedCornerShape(16.dp)
 private val ButtonShape = RoundedCornerShape(14.dp)
 
-/** 1.2.14: 바로(Baro) 앱 — 플로팅 앱에서도 보이스 터치 ON/OFF 를 제어할 수 있습니다. */
+/** 1.2.14 v10: 바로(Baro) 앱 — 플로팅 앱에서도 보이스 터치 ON/OFF 를 제어할 수 있습니다. */
 private const val BARO_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=app.baro"
 
 /** 바로 앱의 Play 스토어 설치 화면을 기본 브라우저/스토어 앱으로 엽니다. */
@@ -106,59 +75,43 @@ private fun openBaroPlayStore(context: Context) {
     }
 }
 
+/**
+ * 1.2.14 v10: 하단 3탭 중 **`설정` 탭**.
+ *
+ * `보이스` 탭을 따로 떼어 내고, 설정에는 **필수 것만** 남겼습니다.
+ *  - 권한 (접근성 · 오버레이 · 마이크 · 배터리 최적화)
+ *  - `바로` 연동 안내
+ *  - 백업 / 복원
+ *  - 리모콘 키 입력 진단 (기본 접힘)
+ *  - 앱 정보
+ *
+ * 리모콘 동작 설정(리모콘 켜기·시각화·기기 지정·키 필터)은 `보드` 탭 상단 `리모콘 설정` 으로 옮겼고,
+ * 보이스 터치 설정은 `보이스` 탭으로 옮겼습니다.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     accessibilityEnabled: Boolean,
     overlayAllowed: Boolean,
     batteryOptimizationExempt: Boolean,
-    remoteEnabled: Boolean,
-    showExecutionVisual: Boolean,
-    visualStyle: VisualStyle,
-    remoteDeviceName: String,
-    keyFilterMode: KeyFilterMode,
-    lastKey: LastKeyReport?,
-    macroCount: Int,
-    registeredKeyCount: Int,
-    lastBackupAtMillis: Long,
-    voiceEnabled: Boolean,
     micPermissionGranted: Boolean,
-    voiceListenSeconds: Int,
-    voiceAlwaysListen: Boolean,
-    /** 1.2.14 v7: 상시 듣기 루프가 지금 실제로 돌고 있는지 (일시 정지/대기 구분용) */
-    voiceAlwaysActive: Boolean,
-    voiceFloatingButton: Boolean,
-    voiceCommandCount: Int,
-    onToggleVoice: (Boolean) -> Unit,
-    onToggleAlwaysListen: (Boolean) -> Unit,
-    onToggleVoiceFloating: (Boolean) -> Unit,
-    onRequestMicPermission: () -> Unit,
-    onOpenVoiceTest: () -> Unit,
-    onOpenVoiceCommands: () -> Unit,
+    lastKey: LastKeyReport?,
+    lastBackupAtMillis: Long,
+    macroCount: Int,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
-    onOpenRemoteDevicePicker: () -> Unit,
-    onOpenKeyFilterPicker: () -> Unit,
+    onRequestMicPermission: () -> Unit,
+    onOpenAppInfo: () -> Unit,
     onClearLastKey: () -> Unit,
-    onOpenKeyRegister: () -> Unit,
-    onOpenGroupManager: () -> Unit,
-    onToggleRemote: (Boolean) -> Unit,
-    onToggleExecutionVisual: (Boolean) -> Unit,
-    onOpenVisualStyle: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit
 ) {
-    val groupRevision by GroupStateBus.revision.collectAsState()
     val context = LocalContext.current
-    LaunchedEffect(groupRevision) {
-        // GroupStateBus 갱신 시 recomposition 유도
-    }
+    var showKeyDiag by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        // 1.2.0: 광고 배너는 MainActivity 한 곳에서 그리고, 1.2.10부터 앱 최상단에 붙습니다.
-        // 이 화면(설정 탭)에서는 그리지 않아 배너가 두 번 불리지 않습니다.
         bottomBar = {},
         topBar = {
             TopAppBar(
@@ -194,7 +147,7 @@ fun HomeScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatusPill(label = stringResource(R.string.home_status_accessibility), on = accessibilityEnabled)
                 StatusPill(label = stringResource(R.string.home_status_overlay), on = overlayAllowed)
-                StatusPill(label = stringResource(R.string.home_status_visual), on = showExecutionVisual && overlayAllowed)
+                StatusPill(label = stringResource(R.string.home_status_mic), on = micPermissionGranted)
             }
 
             // 1.1.1: 이 앱은 외부 블루투스 리모콘/스위치가 있어야 동작한다는 필수 안내
@@ -211,290 +164,165 @@ fun HomeScreen(
                 CompactPermissionRow(onOpenSettings = onOpenAccessibility)
             }
 
+            // 1.2.14 v10: 마이크 권한(보이스 터치) — 설정 탭의 권한 항목으로 함께 보여 줍니다.
+            Card(
+                shape = CardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.home_permissions_mic_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (micPermissionGranted) {
+                                stringResource(R.string.home_voice_mic_granted)
+                            } else {
+                                stringResource(R.string.home_voice_mic_needed)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (micPermissionGranted) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.home_permissions_mic_desc),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!micPermissionGranted) {
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(onClick = onRequestMicPermission, shape = ButtonShape) {
+                            Text(stringResource(R.string.home_voice_grant))
+                        }
+                    }
+                }
+            }
+
             // 배터리 최적화 제외('제한 없음') — 절전으로 접근성 서비스가 잠들면 리모콘이 끊깁니다.
             BatteryOptimizationCard(
                 exempt = batteryOptimizationExempt,
                 onOpenSettings = onOpenBatterySettings
             )
 
-            // 빠른 제어 — 스위치·기기 지정을 한 카드에 타일 형태로
+            // 1.2.14 v10: 바로(Baro) 플로팅 앱 연동 안내 — 탭하면 Play 스토어의 바로 설치 화면을 엽니다.
             Card(
                 shape = CardShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Column {
-                    SwitchTile(
-                        title = stringResource(R.string.home_tile_remote_enabled_title),
-                        description = stringResource(R.string.home_tile_remote_enabled_desc),
-                        checked = remoteEnabled,
-                        onCheckedChange = onToggleRemote
-                    )
-                    TileDivider()
-                    SwitchTile(
-                        title = stringResource(R.string.home_tile_visual_enabled_title),
-                        description = stringResource(
-                            if (overlayAllowed) {
-                                R.string.home_tile_visual_enabled_desc_allowed
-                            } else {
-                                R.string.home_tile_visual_enabled_desc_denied
-                            }
-                        ),
-                        checked = showExecutionVisual && overlayAllowed,
-                        enabled = overlayAllowed,
-                        onCheckedChange = onToggleExecutionVisual
-                    )
-                    // 0.2.7: 시각화가 꺼져 있어도 모양을 미리 맞춰 둘 수 있게 항상 눌립니다.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .background(Color(visualStyle.colorArgb).copy(alpha = 0.85f), CircleShape)
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.home_visual_style_label),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = visualSummary(visualStyle),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        OutlinedButton(onClick = onOpenVisualStyle, shape = ButtonShape) {
-                            Text(stringResource(R.string.home_visual_style_customize))
-                        }
-                    }
-                    TileDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.home_tile_device_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = if (remoteDeviceName.isBlank()) {
-                                    stringResource(R.string.home_tile_device_all)
-                                } else {
-                                    remoteDeviceName
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpenRemoteDevicePicker,
-                            shape = ButtonShape
-                        ) {
-                            Text(stringResource(R.string.home_tile_device_select))
-                        }
-                    }
-                    TileDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.home_tile_filter_title),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = keyFilterLabel(keyFilterMode),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onOpenKeyFilterPicker,
-                            shape = ButtonShape
-                        ) {
-                            Text(stringResource(R.string.home_tile_filter_change))
-                        }
-                    }
-                }
-            }
-
-            // 1.2.14: 보이스 터치(VOICE) 전체 ON/OFF + 마이크 권한 + 별도 테스트 화면
-            Card(
-                shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column {
-                    SwitchTile(
-                        title = stringResource(R.string.home_voice_title),
-                        description = when {
-                            !micPermissionGranted -> stringResource(R.string.home_voice_desc_no_permission)
-                            voiceEnabled -> stringResource(R.string.home_voice_desc_on)
-                            else -> stringResource(R.string.home_voice_desc_off)
-                        },
-                        checked = voiceEnabled,
-                        onCheckedChange = onToggleVoice
-                    )
-                    TileDivider()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (micPermissionGranted) {
-                                    stringResource(R.string.home_voice_mic_granted)
-                                } else {
-                                    stringResource(R.string.home_voice_mic_needed)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (micPermissionGranted) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                }
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = stringResource(R.string.home_voice_listen_summary, voiceListenSeconds),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            // 1.2.14 검토 수정: 마이크 권한을 요청하기 전에 앱 안에서 짧게 안내합니다.
-                            Text(
-                                text = stringResource(R.string.home_voice_notice_short, voiceListenSeconds),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (!micPermissionGranted) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.home_voice_notice_more),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        if (!micPermissionGranted) {
-                            OutlinedButton(onClick = onRequestMicPermission, shape = ButtonShape) {
-                                Text(stringResource(R.string.home_voice_grant))
-                            }
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        OutlinedButton(onClick = onOpenVoiceTest, shape = ButtonShape) {
-                            Text(stringResource(R.string.home_voice_test_open))
-                        }
-                    }
-                    TileDivider()
-                    // 1.2.14: 상시 듣기(계속 듣기) — 기본 OFF. 켜기 전 주의 안내를 먼저 보여 줍니다.
-                    SwitchTile(
-                        title = stringResource(R.string.home_voice_always_title),
-                        description = when {
-                            !micPermissionGranted -> stringResource(R.string.home_voice_always_desc_no_permission)
-                            voiceAlwaysListen && voiceAlwaysActive -> stringResource(R.string.home_voice_always_desc_on)
-                            voiceAlwaysListen -> stringResource(R.string.home_voice_always_desc_paused)
-                            else -> stringResource(R.string.home_voice_always_desc_off)
-                        },
-                        checked = voiceAlwaysListen,
-                        onCheckedChange = onToggleAlwaysListen
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openBaroPlayStore(context) }
+                        .padding(16.dp)
+                ) {
                     Text(
-                        text = stringResource(R.string.home_voice_always_caution),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        text = stringResource(R.string.settings_baro_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
                     )
-                    TileDivider()
-                    // 1.2.14: 리모콘 자체의 플로팅 ON/OFF 버튼 (기본 OFF, 기존 오버레이 권한 재사용)
-                    SwitchTile(
-                        title = stringResource(R.string.home_voice_floating_title),
-                        description = if (voiceFloatingButton) {
-                            stringResource(R.string.home_voice_floating_desc_on)
-                        } else {
-                            stringResource(R.string.home_voice_floating_desc_off)
-                        },
-                        checked = voiceFloatingButton,
-                        onCheckedChange = onToggleVoiceFloating
-                    )
-                    Text(
-                        text = stringResource(R.string.home_voice_floating_caution),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                    )
-                    TileDivider()
-                    // 1.2.14: 사용자 커스텀 음성 명령(단어 → 좌표 탭 / 좌표 스와이프)
-                    SettingsRow(
-                        title = stringResource(R.string.home_voice_commands_title, voiceCommandCount),
-                        description = stringResource(R.string.home_voice_commands_desc),
-                        buttonLabel = stringResource(R.string.home_voice_commands_open),
-                        onClick = onOpenVoiceCommands
-                    )
-                    Text(
-                        text = stringResource(R.string.home_voice_direction_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
-                    )
-                    TileDivider()
-                    // 1.2.14: 바로(Baro) 플로팅 앱 연동 안내 — 탭하면 Play 스토어의 바로 설치 화면을 엽니다.
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.home_voice_baro_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { openBaroPlayStore(context) }
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
 
-            // 리모콘 키 진단 — 리모콘을 눌렀을 때 앱이 키를 받았는지, 왜 넘어갔는지 바로 보이게
-            LastKeyCard(lastKey = lastKey, onClear = onClearLastKey)
+            BackupCard(
+                macroCount = macroCount,
+                lastBackupAtMillis = lastBackupAtMillis,
+                onExport = onExportBackup,
+                onImport = onImportBackup
+            )
 
-            // 1.2.1: 매크로 목록은 보드로 옮겼습니다. 설정 탭에는 키 등록과 앱·그룹 관리만 남깁니다.
+            // 리모콘 키 입력 진단 — 기본 접힘 아코디언
             Card(
                 shape = CardShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column {
-                    SettingsRow(
-                        title = stringResource(R.string.home_key_register_title),
-                        description = stringResource(R.string.home_key_register_desc_count, registeredKeyCount),
-                        buttonLabel = stringResource(R.string.home_key_register_open),
-                        onClick = onOpenKeyRegister
-                    )
-                    TileDivider()
-                    SettingsRow(
-                        title = stringResource(R.string.home_settings_group_title),
-                        description = stringResource(R.string.home_settings_group_desc, macroCount),
-                        buttonLabel = stringResource(R.string.home_settings_group_open),
-                        onClick = onOpenGroupManager
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showKeyDiag = !showKeyDiag }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_key_diag_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (showKeyDiag) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (showKeyDiag) {
+                        LastKeyCard(lastKey = lastKey, onClear = onClearLastKey)
+                    }
+                }
+            }
+
+            // 앱 정보
+            Card(
+                shape = CardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_app_info_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.settings_app_info_version,
+                                BuildConfig.VERSION_NAME.removeSuffix("-debug"),
+                                BuildConfig.VERSION_CODE
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = context.packageName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(onClick = onOpenAppInfo, shape = ButtonShape) {
+                        Text(stringResource(R.string.settings_app_info_open))
+                    }
                 }
             }
 
@@ -502,11 +330,11 @@ fun HomeScreen(
                 modifier = Modifier.padding(top = 4.dp),
                 color = MaterialTheme.colorScheme.outlineVariant
             )
-            BackupCard(
-                macroCount = macroCount,
-                lastBackupAtMillis = lastBackupAtMillis,
-                onExport = onExportBackup,
-                onImport = onImportBackup
+            Text(
+                text = stringResource(R.string.settings_footer_note),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
     }
@@ -561,7 +389,10 @@ private fun LastKeyCard(lastKey: LastKeyReport?, onClear: () -> Unit) {
     Surface(
         shape = ButtonShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
     ) {
         Column(
             modifier = Modifier
@@ -624,9 +455,6 @@ private fun timeText(atMillis: Long): String = DateFormat.format("HH:mm:ss", atM
 
 /**
  * 1.1.1: 외부 블루투스 리모콘/스위치가 없으면 이 앱이 아무 것도 하지 않는다는 필수 안내입니다.
- *
- * 홈 화면 맨 위(상태 칩 바로 아래)에 카드 하나로 두어 눈에 띄게 하면서도, 권한 안내·기기 지정
- * 카드처럼 동작을 가로막지 않습니다.
  */
 @Composable
 private fun RequiredRemoteBanner() {
@@ -791,50 +619,6 @@ private fun CompactPermissionRow(onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun SwitchTile(
-    title: String,
-    description: String,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = onCheckedChange
-        )
-    }
-}
-
-@Composable
-private fun TileDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
-    )
-}
-
-@Composable
 private fun BackupCard(
     macroCount: Int,
     lastBackupAtMillis: Long,
@@ -901,38 +685,6 @@ private fun BackupCard(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-        }
-    }
-}
-
-@Composable
-private fun SettingsRow(
-    title: String,
-    description: String,
-    buttonLabel: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        OutlinedButton(onClick = onClick, shape = ButtonShape) {
-            Text(buttonLabel)
         }
     }
 }

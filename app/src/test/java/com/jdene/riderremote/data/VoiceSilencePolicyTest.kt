@@ -23,18 +23,23 @@ class VoiceSilencePolicyTest {
     }
 
     @Test
-    fun v8_beepMute_onlyEverTouchesSystemStream() {
+    fun v8_beepMute_onlyEverTouchesSystemAndNotificationStreams() {
         val system = VoiceBeepMutePolicy.STREAM_SYSTEM
+        val notification = VoiceBeepMutePolicy.STREAM_NOTIFICATION
         assertEquals(1, system) // AudioManager.STREAM_SYSTEM
-        // STREAM_SYSTEM 이고 사용자가 음소거해 두지 않았을 때만 음소거합니다.
+        assertEquals(5, notification) // AudioManager.STREAM_NOTIFICATION
+        // 1.2.14 v10: STREAM_SYSTEM + STREAM_NOTIFICATION 둘 다 허용, 사용자가 음소거해 두지 않았을 때만 음소거합니다.
         assertTrue(VoiceBeepMutePolicy.isAllowedStream(system))
+        assertTrue(VoiceBeepMutePolicy.isAllowedStream(notification))
         assertTrue(VoiceBeepMutePolicy.shouldMute(system, alreadyMuted = false))
+        assertTrue(VoiceBeepMutePolicy.shouldMute(notification, alreadyMuted = false))
         // 사용자가 이미 음소거해 둔 경우는 건드리지 않고 원복 시에도 풀지 않습니다.
         assertFalse(VoiceBeepMutePolicy.shouldMute(system, alreadyMuted = true))
+        assertFalse(VoiceBeepMutePolicy.shouldMute(notification, alreadyMuted = true))
         assertFalse(VoiceBeepMutePolicy.shouldUnmute(mutedByUs = true, wasMutedBefore = true))
 
-        // 배달 콜 알림 보호: STREAM_RING(2)·STREAM_MUSIC(3)·STREAM_ALARM(4)·STREAM_NOTIFICATION(5) 절대 금지
-        for (stream in listOf(2, 3, 4, 5)) {
+        // 절대 금지: STREAM_RING(2)·STREAM_MUSIC(3)·STREAM_ALARM(4)
+        for (stream in listOf(2, 3, 4)) {
             assertTrue("stream=$stream", stream in VoiceBeepMutePolicy.PROTECTED_STREAMS)
             assertFalse("stream=$stream", VoiceBeepMutePolicy.isAllowedStream(stream))
             assertFalse("stream=$stream", VoiceBeepMutePolicy.shouldMute(stream, alreadyMuted = false))

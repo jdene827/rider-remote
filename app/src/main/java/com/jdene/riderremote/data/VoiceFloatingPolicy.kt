@@ -43,4 +43,38 @@ object VoiceFloatingPolicy {
         dragging -> ReleaseAction.SAVE_POSITION
         else -> ReleaseAction.TOGGLE
     }
+
+    // ------------------------------------------------------------------ 1.2.14 v10: 상태 표시·숨쉬기
+
+    /** 1.2.14 v10: 플로팅 아이콘·보이스 탭의 표시 상태 (`듣는 중` / `대기` / `OFF`) */
+    enum class RingState { LISTENING, PAUSED, OFF }
+
+    /** 1.2.14 v10: 실행 완료 초록 번쩍이 유지되는 시간 */
+    const val FLASH_DONE_MS = 300L
+
+    /** 1.2.14 v10: 숨쉬기(Breathing) 펄스 왕복 한 번(커졌다 작아지기)의 기준 시간 */
+    const val BREATH_DURATION_MS = 1300L
+
+    /**
+     * 1.2.14 v10: 지금 표시해야 할 상태를 판정합니다.
+     *
+     * - `OFF`: 보이스 터치 스위치가 꺼져 있음 → 어두운 정지 링
+     * - `LISTENING`: 지금 듣고 있거나(`VoiceTouchController.isListening`) 상시 듣기 루프가 돌고 있음
+     *   → 링/테두리가 부드럽게 커졌다 작아지는 숨쉬기(Breathing) 펄스
+     * - `PAUSED`(대기): 켜져 있지만 지금은 듣지 않음(일시 정지 포함) → 회색 정지 링
+     */
+    fun ringState(
+        voiceEnabled: Boolean,
+        listening: Boolean,
+        alwaysListen: Boolean,
+        alwaysActive: Boolean
+    ): RingState = when {
+        !voiceEnabled -> RingState.OFF
+        listening || (alwaysListen && alwaysActive) -> RingState.LISTENING
+        else -> RingState.PAUSED
+    }
+
+    /** 1.2.14 v10: 지금 숨쉬기 애니메이션을 돌려야 하는지 — 듣는 중이고 화면이 켜져 있을 때만. */
+    fun shouldBreathe(state: RingState, screenInteractive: Boolean): Boolean =
+        state == RingState.LISTENING && screenInteractive
 }

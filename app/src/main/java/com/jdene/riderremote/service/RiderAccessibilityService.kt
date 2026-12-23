@@ -391,6 +391,8 @@ class RiderAccessibilityService : AccessibilityService() {
         // 1.2.14: 듣던 보이스 터치 세션과 플로팅 버튼 창을 정리합니다.
         VoiceTouchController.release()
         VoiceFloatingButton.hide()
+        // 1.2.14 v10: `화면 버튼 이름 보기` 예약·태그 오버레이도 정리합니다.
+        VoiceButtonInspector.cancelAll()
         if (instance == this) {
             instance = null
         }
@@ -406,6 +408,7 @@ class RiderAccessibilityService : AccessibilityService() {
         VoiceTouchController.release()
         VoiceFloatingButton.hide()
         VoiceOverlay.hide()
+        VoiceButtonInspector.cancelAll()
         ExecutionVisual.dismissAll()
         super.onDestroy()
     }

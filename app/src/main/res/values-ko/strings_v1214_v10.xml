@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.14 v10: 3탭 UI(보드 / 보이스 / 설정), 숨쉬기 플로팅 아이콘, 비프음 자동 음소거, 보이는 글씨 우선, 숨은 이름 엿보기 -->
+
+    <!-- 탭 -->
+    <string name="tab_voice">보이스</string>
+
+    <!-- 설정 탭 (v10: 권한 · 바로 연동 안내 · 백업/복원 · 키 입력 진단 · 앱 정보만) -->
+    <string name="home_status_mic">마이크</string>
+    <string name="home_permissions_mic_title">마이크 권한 (보이스 터치)</string>
+    <string name="home_permissions_mic_desc">말해서 화면 글자를 누르는 보이스 터치에 필요합니다. 허용하지 않아도 기존 리모콘 기능은 그대로입니다.</string>
+    <string name="settings_baro_title">바로(Baro) 연동</string>
+    <string name="settings_key_diag_title">리모콘 키 입력 진단</string>
+    <string name="settings_app_info_title">앱 정보</string>
+    <string name="settings_app_info_version">버전 %1$s (%2$d)</string>
+    <string name="settings_app_info_open">앱 정보 열기</string>
+    <string name="settings_footer_note">리모콘 동작 설정(리모콘 켜기·시각화·기기 지정·키 필터)은 보드 탭의 ‘리모콘 설정’으로 옮겼습니다.</string>
+
+    <!-- 보드: 리모콘 설정 다이얼로그 (설정 탭에서 이동) -->
+    <string name="board_remote_settings">리모콘 설정</string>
+    <string name="board_remote_settings_title">리모콘 설정</string>
+
+    <!-- 보이스 탭 -->
+    <string name="voice_tab_title">보이스 터치</string>
+    <string name="voice_tab_status_listening">듣는 중</string>
+    <string name="voice_tab_status_paused">대기</string>
+    <string name="voice_tab_status_off">OFF</string>
+    <string name="voice_tab_master_title">보이스 터치 ON/OFF</string>
+    <string name="voice_tab_desc_no_permission">마이크 권한을 허용하면 말해서 화면 글자를 누르는 보이스 터치를 쓸 수 있습니다.</string>
+    <string name="voice_tab_desc_off">꺼져 있음 · 기본값은 OFF입니다. 켜면 버튼의 VOICE 동작과 상시 듣기가 동작합니다.</string>
+    <string name="voice_tab_desc_listening">듣는 중입니다 — 말하면 화면에서 글자를 찾아 누릅니다. 플로팅 아이콘이 숨쉬듯 움직입니다.</string>
+    <string name="voice_tab_desc_paused">켜져 있지만 지금은 듣고 있지 않아요(대기). VOICE 버튼을 누르거나 상시 듣기를 켜면 듣기 시작합니다.</string>
+    <string name="voice_tab_section_commands">명령 관리</string>
+    <string name="voice_tab_builtin_coords_title">기본 스와이프 4종 좌표 조절</string>
+    <string name="voice_tab_builtin_coords_desc" formatted="false">‘올려’·‘내려’·‘왼쪽’·‘오른쪽’ 스와이프의 시작·끝 좌표를 조준점으로 바꿉니다. 기본값(72%↔28%)으로 되돌릴 수 있어요.</string>
+    <string name="voice_tab_open_adjust">조절</string>
+    <string name="voice_tab_inspector_title">화면 버튼 이름 보기</string>
+    <string name="voice_tab_inspector_desc">누르면 3초 뒤 다른 앱 화면의 글씨 없는 아이콘 버튼의 숨은 이름을 5초간 보여 줍니다. 예: 배민 우측 상단 ≡ 아이콘.</string>
+    <string name="voice_tab_inspector_open">보기</string>
+    <string name="voice_tab_scans_title">앱별 버튼 숨은 이름 목록</string>
+    <string name="voice_tab_scans_empty">아직 스캔 기록이 없어요. ‘화면 버튼 이름 보기’로 다른 앱 화면을 한 번 스캔해 보세요.</string>
+    <string name="voice_tab_scans_no_buttons">찾은 버튼 이름이 없습니다.</string>
+    <string name="voice_tab_details_title">테스트 · 최근 기록 · 세부 옵션</string>
+    <string name="voice_tab_details_test_desc">테스트 화면은 외부 앱을 누르지 않고 내장 샘플 화면으로만 매칭을 확인합니다.</string>
+    <string name="voice_tab_detail_options_title">세부 옵션</string>
+    <string name="voice_tab_recent_logs_title">최근 기록</string>
+
+    <!-- 중복 선택 -->
+    <string name="voice_note_choice_cancelled">중복 선택 취소</string>
+    <string name="voice_builtin_coords_dialog_title">기본 스와이프 4종 좌표 조절</string>
+
+    <!-- 화면 버튼 이름 스캔 -->
+    <string name="toast_voice_inspector_countdown">3초 뒤 다른 앱 화면을 스캔합니다</string>
+    <string name="toast_voice_inspector_needs_service">접근성 서비스를 먼저 켜 주세요</string>
+    <string name="toast_voice_inspector_no_app">다른 앱 화면에서 다시 시도해 주세요</string>
+    <string name="toast_voice_inspector_empty">글씨 없는 아이콘 버튼을 찾지 못했어요</string>
+</resources>

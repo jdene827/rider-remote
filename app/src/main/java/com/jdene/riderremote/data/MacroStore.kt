@@ -136,6 +136,36 @@ class MacroStore(context: Context) {
         saveBuiltinSwipeOverrides(builtinSwipeOverrides().removeOverride(action))
     }
 
+    /**
+     * 1.2.14 v10: `화면 버튼 이름 보기` 로 스캔한 **앱별 버튼 숨은 이름 목록**(최근 스캔 순, 앱당 최신 1건).
+     * 보이스 탭의 접힘 섹션 "앱별 버튼 숨은 이름 목록"에서 읽습니다.
+     */
+    fun inspectorScans(): List<VoiceInspectorScan> {
+        val raw = prefs.getString(KEY_VOICE_INSPECTOR_SCANS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { VoiceInspectorScan.fromJson(it) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** 같은 앱의 이전 스캔은 새 스캔으로 교체하고, 최근 [MAX_VOICE_INSPECTOR_SCANS]개 앱만 남깁니다. */
+    fun saveInspectorScan(scan: VoiceInspectorScan) {
+        val kept = inspectorScans().filterNot { it.packageName == scan.packageName }
+        val next = (listOf(scan) + kept).take(MAX_VOICE_INSPECTOR_SCANS)
+        val array = JSONArray()
+        next.forEach { array.put(it.toJson()) }
+        prefs.edit().putString(KEY_VOICE_INSPECTOR_SCANS, array.toString()).apply()
+    }
+
+    fun removeInspectorScan(packageName: String) {
+        val next = inspectorScans().filterNot { it.packageName == packageName }
+        val array = JSONArray()
+        next.forEach { array.put(it.toJson()) }
+        prefs.edit().putString(KEY_VOICE_INSPECTOR_SCANS, array.toString()).apply()
+    }
+
     /** 사용자가 고른 리모콘 이름 (비어 있으면 외부 기기 전체를 받습니다) */
     var remoteDeviceName: String
         get() = prefs.getString(KEY_REMOTE_NAME, "").orEmpty()
@@ -912,6 +942,8 @@ class MacroStore(context: Context) {
         const val KEY_VOICE_FLOATING_Y = "voice_floating_y"
         const val KEY_VOICE_COMMANDS = "voice_custom_commands"
         const val KEY_VOICE_BUILTIN_SWIPE_OVERRIDES = "voice_builtin_swipe_overrides"
+        const val KEY_VOICE_INSPECTOR_SCANS = "voice_button_inspector_scans"
+        const val MAX_VOICE_INSPECTOR_SCANS = 8
         const val KEY_REMOTE_NAME = "remote_device_name"
         const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"

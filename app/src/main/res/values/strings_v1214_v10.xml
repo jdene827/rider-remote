@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.14 v10: 3-tab UI (Board / Voice / Settings), Breathing floating icon, beep auto-mute, visible-text first, hidden-name peek -->
+
+    <!-- Tabs -->
+    <string name="tab_voice">Voice</string>
+
+    <!-- Settings tab (v10: only permissions, Baro guide, backup, key diagnostics, app info) -->
+    <string name="home_status_mic">Mic</string>
+    <string name="home_permissions_mic_title">Microphone permission (Voice Touch)</string>
+    <string name="home_permissions_mic_desc">Needed for Voice Touch: say a phrase to tap text on screen. The existing remote features keep working without it.</string>
+    <string name="settings_baro_title">Baro integration</string>
+    <string name="settings_key_diag_title">Remote key input diagnostics</string>
+    <string name="settings_app_info_title">App info</string>
+    <string name="settings_app_info_version">Version %1$s (%2$d)</string>
+    <string name="settings_app_info_open">Open app info</string>
+    <string name="settings_footer_note">Remote behavior settings (remote on/off, visual, device, key filter) moved to Board → Remote settings.</string>
+
+    <!-- Board: remote settings dialog (moved from Settings) -->
+    <string name="board_remote_settings">Remote settings</string>
+    <string name="board_remote_settings_title">Remote settings</string>
+
+    <!-- Voice tab -->
+    <string name="voice_tab_title">Voice Touch</string>
+    <string name="voice_tab_status_listening">Listening</string>
+    <string name="voice_tab_status_paused">Idle</string>
+    <string name="voice_tab_status_off">OFF</string>
+    <string name="voice_tab_master_title">Voice Touch ON/OFF</string>
+    <string name="voice_tab_desc_no_permission">Allow the microphone permission to use Voice Touch (speak to tap text on screen).</string>
+    <string name="voice_tab_desc_off">Off · Default OFF. Turning it on enables VOICE button actions and Always listen.</string>
+    <string name="voice_tab_desc_listening">Listening — speak to find and tap text on screen. The floating icon breathes softly.</string>
+    <string name="voice_tab_desc_paused">On but not listening right now (idle). Press a VOICE button or turn on Always listen.</string>
+    <string name="voice_tab_section_commands">Commands</string>
+    <string name="voice_tab_builtin_coords_title">Adjust built-in swipe coordinates (4)</string>
+    <string name="voice_tab_builtin_coords_desc" formatted="false">Change start/end points of up · down · left · right swipes with the aim overlay. Can restore defaults (72%↔28%).</string>
+    <string name="voice_tab_open_adjust">Adjust</string>
+    <string name="voice_tab_inspector_title">Peek at screen button names</string>
+    <string name="voice_tab_inspector_desc">After 3 seconds it scans the other app\'s icon-only buttons and shows their hidden names for 5 seconds (e.g. the ≡ icon at top right of Baemin).</string>
+    <string name="voice_tab_inspector_open">Peek</string>
+    <string name="voice_tab_scans_title">Hidden button names by app</string>
+    <string name="voice_tab_scans_empty">No scan yet. Use “Peek at screen button names” once on another app screen.</string>
+    <string name="voice_tab_scans_no_buttons">No icon-only buttons found.</string>
+    <string name="voice_tab_details_title">Test · Recent history · Details</string>
+    <string name="voice_tab_details_test_desc">The test screen never taps other apps; it checks matching against a built-in sample screen.</string>
+    <string name="voice_tab_detail_options_title">Options</string>
+    <string name="voice_tab_recent_logs_title">Recent history</string>
+
+    <!-- Duplicate choice -->
+    <string name="voice_note_choice_cancelled">Duplicate choice cancelled</string>
+    <string name="voice_builtin_coords_dialog_title">Adjust built-in swipe coordinates (4)</string>
+
+    <!-- Button name inspector -->
+    <string name="toast_voice_inspector_countdown">Scanning another app screen in 3 seconds</string>
+    <string name="toast_voice_inspector_needs_service">Turn on the accessibility service first</string>
+    <string name="toast_voice_inspector_no_app">Try again from another app screen</string>
+    <string name="toast_voice_inspector_empty">No icon-only buttons found</string>
+</resources>

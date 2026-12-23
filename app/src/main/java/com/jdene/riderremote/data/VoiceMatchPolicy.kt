@@ -22,6 +22,12 @@ object VoiceMatchPolicy {
     const val MAX_CANDIDATES = 5
     const val MAX_DUPLICATE_CHOICES = 3
 
+    /**
+     * 1.2.14 v10: 중복 항목(`하나`/`둘`/`셋`) 선택을 기다리는 시간 — `5초` (`#38317` → `#38328` 정정).
+     * `취소`/`닫기`/`그만`/`아니` 라고 하면 기다리지 않고 바로 닫습니다.
+     */
+    const val CHOICE_LISTEN_SECONDS = 5
+
     /** 중복 선택 배지에 쓰는 말 (순서 고정: 하나 → 0, 둘 → 1, 셋 → 2) */
     val CHOICE_LABELS: List<String> = listOf("하나", "둘", "셋")
 
@@ -66,7 +72,15 @@ object VoiceMatchPolicy {
         /** 1.2.14 수정: `TYPE_APPLICATION_OVERLAY` 창(플로팅 버튼 등)의 노드인지 */
         val isOverlayWindow: Boolean = false,
         /** 1.2.14 수정: 화면 기준으로 비정상(좌상단 캐시·화면 밖·크기 0) 영역으로 판정된 노드인지 */
-        val isStaleBounds: Boolean = false
+        val isStaleBounds: Boolean = false,
+        /**
+         * 1.2.14 v10: 이 글자가 화면에 **실제로 보이는** `node.text` 가 아니라
+         * 숨은 이름(`contentDescription`·`hintText`·`paneTitle`·`stateDescription`)에서 온 것인지.
+         *
+         * 매칭은 보이는 글씨(`hiddenName == false`)를 1순위로 선별하고, 보이는 글씨 후보가
+         * 하나도 없을 때만 숨은 이름을 2순위 폴백으로 씁니다.
+         */
+         val hiddenName: Boolean = false
     )
 
     /** 화면 픽셀 영역. */
@@ -306,6 +320,8 @@ object VoiceMatchPolicy {
 
     /** 같은 버튼 영역으로 합칠 때 클릭 가능한 바깥 컨테이너·버튼 노드를 우선합니다. */
     private fun preferForSameButton(candidate: Node, current: Node): Boolean {
+        // 1.2.14 v10: 같은 글자·같은 버튼이면 화면에 보이는 글씨(node.text)를 숨은 이름보다 우선합니다.
+        if (candidate.hiddenName != current.hiddenName) return !candidate.hiddenName
         if (candidate.clickableLike != current.clickableLike) return candidate.clickableLike
         if (candidate.isButtonClass != current.isButtonClass) return candidate.isButtonClass
         return false
@@ -325,6 +341,8 @@ object VoiceMatchPolicy {
      * 클릭 가능 > 화면 안 정상 좌표(비정상 좌상단 캐시 아님) > 높은 점수 > Button 클래스.
      */
     private fun preferOverlayDuplicate(candidate: NodeMatch, current: NodeMatch): Boolean {
+        // 1.2.14 v10: 같은 오버레이 버튼이면 화면에 보이는 글씨(node.text)를 숨은 이름보다 우선합니다.
+        if (candidate.node.hiddenName != current.node.hiddenName) return !candidate.node.hiddenName
         if (candidate.node.clickableLike != current.node.clickableLike) return candidate.node.clickableLike
         val candPlausible = !candidate.node.isStaleBounds && !candidate.node.bounds.isEmpty
         val curPlausible = !current.node.isStaleBounds && !current.node.bounds.isEmpty
@@ -357,14 +375,20 @@ object VoiceMatchPolicy {
             val scored = scoreNode(q, node) ?: return@forEachIndexed
             raw.add(NodeMatch(index, node, scored.first, scored.second, q))
         }
-        raw.sortWith(
+        // 1.2.14 v10: 화면에 실제로 보이는 글씨(node.text)와 일치하는 후보를 1순위로 선별합니다.
+        // 보이는 글씨 후보가 하나도 없을 때만 숨은 이름(contentDescription 만 있는 순수 아이콘 버튼)을
+        // 2순위 폴백으로 씁니다. (글씨 안 보이는 홈 화면 폴더가 엉뚱하게 열리는 것을 막고,
+        //  바로 손전등 같은 아이콘 버튼은 그대로 눌리게 합니다.)
+        val visibleMatches = raw.filter { !it.node.hiddenName }
+        val pool = if (visibleMatches.isNotEmpty()) visibleMatches else raw
+        val sorted = pool.sortedWith(
             compareByDescending<NodeMatch> { it.score }
                 .thenBy { if (it.tier == Tier.EXACT) 0 else if (it.tier == Tier.CONTAINS_SHORT) 1 else 2 }
                 .thenByDescending { it.node.bottomRatio }
         )
         // 1.2.14 수정: 같은 등급에 비-SystemUI 노드가 있으면 삼성 상태바·알림의 SystemUI 노드는 제외합니다.
         // (퀵패널만 열려 SystemUI 노드뿐일 때는 그대로 유지 → 기존처럼 클릭)
-        val candidates = dropSystemUiWhenOtherInSameTier(raw)
+        val candidates = dropSystemUiWhenOtherInSameTier(sorted)
         // 같은 버튼 영역에서 같은 글자가 겹쳐 나온 것(text + contentDescription, 부모 + 자식)은 하나만 남깁니다.
         val kept = ArrayList<NodeMatch>(candidates.size)
         for (m in candidates) {
@@ -439,6 +463,21 @@ object VoiceMatchPolicy {
             if (token in words) return index
         }
         return null
+    }
+
+    /** 1.2.14 v10: 중복 선택(`하나`/`둘`/`셋`) 세션에서 ``취소``·`닫기`·`그만`·`아니` 로 바로 닫습니다. */
+    val CHOICE_CANCEL_WORDS: Set<String> = setOf("취소", "닫기", "그만", "아니")
+
+    /**
+     * 1.2.14 v10: 중복 선택 배지가 떠 있는 동안 `"취소"` · `"닫기"` · `"그만"` · `"아니"` 라고 하면
+     * 즉시 배지를 닫고 선택 세션을 취소합니다. 공백·문장부호로 끊은 **정확한 단어 토큰**만 받습니다.
+     */
+    fun isChoiceCancel(heard: String): Boolean {
+        val tokens = choiceTokens(heard)
+        if (tokens.isEmpty()) return false
+        if (tokens.any { it in CHOICE_CANCEL_WORDS }) return true
+        // "취소해" 처럼 바로 뒤에 붙은 부사형도 같은 뜻으로 봅니다.
+        return tokens.any { t -> CHOICE_CANCEL_WORDS.any { w -> t == w + "요" || t == w + "해" } }
     }
 
     /**

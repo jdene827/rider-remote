@@ -17,11 +17,13 @@ import android.view.WindowManager
 import com.jdene.riderremote.data.VoiceMatchPolicy
 
 /**
- * 1.2.14: 보이스 터치 화면 위 표시(접근성 오버레이).
+ * 1.2.14 v10: 보이스 터치 화면 위 표시(접근성 오버레이).
  *
- * - 듣는 중 표시: 화면 위쪽에 `🎤 듣는 중… (6초)` 알약.
- * - 중복 항목 선택: 같은 이름 항목이 여러 개면 그 자리 위에 `하나 · 둘 · 셋` 배지와
- *   아래쪽 안내(`같은 항목이 여러 개 — 하나 / 둘 / 셋 중 말하세요`)를 잠깐 띄웁니다.
+ * 1.2.14 v10 변경 — "알약이 보기 싫다" (`#38266`) ·
+ *  - `듣는 중…` · `시도 중…` · `보이스 터치 ON/OFF` · `완료` **위쪽 알약 배지를 전부 제거**했습니다.
+ *    상태는 플로팅 아이콘의 숨쉬기(Breathing) 애니메이션·초록 번쩍으로만 보여 줍니다.
+ *  - 위쪽 알약(`showNotice`)은 **실패·오류 때만** 짧게(1.2~1.8초) 표시합니다.
+ *  - 중복 항목 선택(`하나 · 둘 · 셋` 배지와 아래쪽 안내)은 그대로 유지합니다.
  *
  * 안전 규칙
  *  - `TYPE_ACCESSIBILITY_OVERLAY` + `FLAG_NOT_TOUCHABLE` 이라 터치를 가로채지 않습니다.
@@ -32,9 +34,13 @@ object VoiceOverlay {
 
     private const val TAG = "VoiceTouch"
 
+    /** 1.2.14 v10: 오류 알약은 1.2~1.8초만 표시합니다. */
+    const val ERROR_MIN_DURATION_MS = 1200L
+    const val ERROR_MAX_DURATION_MS = 1800L
+
     data class ChoiceBadge(val bounds: VoiceMatchPolicy.IntRect, val label: String)
 
-    /** 1.2.14: 안내 알약의 색 — 오류는 빨강, 켜짐은 청록, 꺼짐은 회색 계열 */
+    /** 안내 알약의 색 — 오류는 빨강, 켜짐은 청록, 꺼짐은 회색 계열 */
     enum class NoticeStyle { ERROR, ON, OFF }
 
     private val main = Handler(Looper.getMainLooper())
@@ -42,22 +48,12 @@ object VoiceOverlay {
     private var windowManager: WindowManager? = null
     private var noticeHideRunnable: Runnable? = null
 
-    fun showListening(service: AccessibilityService?, text: String) {
-        if (service == null) return
-        onMain {
-            val v = ensureAttached(service) ?: return@onMain
-            cancelNoticeHide()
-            v.noticeText = null
-            // 1.2.14: 중복 선택 배지가 떠 있는 동안(선택 듣기 세션)에는 배지·안내를 지우지 않고 알약만 바꿉니다.
-            v.listeningText = text
-            v.invalidate()
-        }
-    }
-
     /**
-     * 1.2.14 검토 수정: 짧은 안내 문구(예: `밀기 실패 — 다시 시도하세요`, `마이크 서비스 시작 실패: …`,
-     * `보이스 터치 ON/OFF`)를 화면 위쪽에 잠깐 띄웁니다. 터치를 가로채지 않는 오버레이고,
+     * 짧은 안내 문구를 화면 위쪽에 잠깐 띄웁니다. 터치를 가로채지 않는 오버레이이고,
      * 시간이 지나면 스스로 사라집니다.
+     *
+     * 1.2.14 v10: 실패·오류 안내 전용으로 씁니다. 오류 알약 표시 시간은 1.2~1.8초로 자릅니다.
+     * `듣는 중`·`완료`·`ON/OFF` 같은 정상 상태 알약은 더 이상 이 함수로 띄우지 않습니다.
      *
      * - 여러 번 불러도 **이전 숨김 예약을 먼저 취소**하고 글자를 새것으로 바꿔 쌓이지 않습니다.
      * - 오버레이를 실제로 붙였으면 true, 서비스가 없거나 창을 못 붙였으면 false 를 돌려줍니다
@@ -66,7 +62,7 @@ object VoiceOverlay {
     fun showNotice(
         service: AccessibilityService?,
         text: String,
-        durationMs: Long = 1100L,
+        durationMs: Long = 1500L,
         style: NoticeStyle = NoticeStyle.ERROR
     ): Boolean {
         if (service == null || text.isBlank()) return false
@@ -80,27 +76,25 @@ object VoiceOverlay {
         v.noticeText = text
         v.noticeStyle = style
         v.invalidate()
+        // 1.2.14 v10: 오류 알약은 1.2~1.8초만 — 그 밖(방어적)은 0.3~1.8초로 자릅니다.
+        val effectiveMs = if (style == NoticeStyle.ERROR) {
+            durationMs.coerceIn(ERROR_MIN_DURATION_MS, ERROR_MAX_DURATION_MS)
+        } else {
+            durationMs.coerceIn(300L, ERROR_MAX_DURATION_MS)
+        }
         val r = Runnable {
             noticeHideRunnable = null
             if (view === v) {
                 v.noticeText = null
                 v.invalidate()
-                if (v.listeningText.isNullOrBlank() && v.badges.isEmpty() && v.hint.isNullOrBlank()) {
+                if (v.badges.isEmpty() && v.hint.isNullOrBlank()) {
                     removeInternal()
                 }
             }
         }
         noticeHideRunnable = r
-        main.postDelayed(r, durationMs.coerceAtLeast(300L))
+        main.postDelayed(r, effectiveMs)
         return true
-    }
-
-    fun updateListening(text: String) {
-        onMain {
-            val v = view ?: return@onMain
-            v.listeningText = text
-            v.invalidate()
-        }
     }
 
     fun showChoices(service: AccessibilityService?, badges: List<ChoiceBadge>, hint: String) {
@@ -109,7 +103,6 @@ object VoiceOverlay {
             val v = ensureAttached(service) ?: return@onMain
             cancelNoticeHide()
             v.noticeText = null
-            v.listeningText = null
             v.badges = badges
             v.hint = hint
             v.invalidate()
@@ -178,10 +171,9 @@ object VoiceOverlay {
     }
 }
 
-/** 듣는 중 알약과 중복 선택 배지를 그리는 투명 뷰. */
+/** 오류 알약과 중복 선택 배지를 그리는 투명 뷰. (1.2.14 v10: 듣는 중 알약 제거) */
 private class VoiceOverlayView(context: Context) : View(context) {
 
-    var listeningText: String? = null
     var noticeText: String? = null
     var noticeStyle: VoiceOverlay.NoticeStyle = VoiceOverlay.NoticeStyle.ERROR
     var badges: List<VoiceOverlay.ChoiceBadge> = emptyList()
@@ -190,27 +182,6 @@ private class VoiceOverlayView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
     private val scaled = resources.displayMetrics.scaledDensity
 
-    private val pillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xE6101418.toInt()
-        style = Paint.Style.FILL
-    }
-    private val pillStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x662AC1BC
-        style = Paint.Style.STROKE
-        strokeWidth = dp(1.2f)
-    }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textAlign = Paint.Align.CENTER
-        textSize = sp(17f)
-        isFakeBoldText = true
-    }
-    private val smallTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFFFFFF.toInt()
-        textAlign = Paint.Align.CENTER
-        textSize = sp(15f)
-        isFakeBoldText = true
-    }
     private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xF22AC1BC.toInt()
         style = Paint.Style.FILL
@@ -226,9 +197,11 @@ private class VoiceOverlayView(context: Context) : View(context) {
         textSize = sp(16f)
         isFakeBoldText = true
     }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFFF5252.toInt()
-        style = Paint.Style.FILL
+    private val smallTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        textAlign = Paint.Align.CENTER
+        textSize = sp(15f)
+        isFakeBoldText = true
     }
     private val hintBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xF2B45309.toInt()
@@ -262,31 +235,14 @@ private class VoiceOverlayView(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val label = listeningText
-        if (!label.isNullOrBlank()) {
-            val tw = textPaint.measureText(label)
-            val pillW = tw + dp(64f)
-            val pillH = dp(42f)
-            val cx = w / 2f
-            val cy = h * 0.16f
-            val rect = RectF(cx - pillW / 2f, cy - pillH / 2f, cx + pillW / 2f, cy + pillH / 2f)
-            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, pillPaint)
-            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, pillStroke)
-            // 빨간 점(녹음 중 표시)
-            canvas.drawCircle(rect.left + dp(20f), cy, dp(5f), dotPaint)
-            val baseline = cy - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(label, cx + dp(8f), baseline, textPaint)
-        }
-
         val notice = noticeText
         if (!notice.isNullOrBlank()) {
-            // 듣는 중 알약이 있으면 그 아래, 없으면 같은 자리에 안내 문구를 띄웁니다.
-            // 1.2.14: 성공(ON/OFF)은 빨간색이 아니라 청록/회색 계열 중립색으로 표시합니다.
+            // 1.2.14 v10: 듣는 중 알약이 없어졌으므로 오류 알약은 화면 위쪽(16%)에 바로 표시합니다.
             val tw = noticeTextPaint.measureText(notice)
             val pillW = (tw + dp(40f)).coerceAtMost(w - dp(24f))
             val pillH = dp(40f)
             val cx = w / 2f
-            val cy = if (!label.isNullOrBlank()) h * 0.16f + dp(52f) else h * 0.16f
+            val cy = h * 0.16f
             val rect = RectF(cx - pillW / 2f, cy - pillH / 2f, cx + pillW / 2f, cy + pillH / 2f)
             if (noticeStyle == VoiceOverlay.NoticeStyle.ERROR) {
                 canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, noticeBg)

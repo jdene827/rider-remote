@@ -30,8 +30,8 @@ import com.jdene.riderremote.data.VoiceTogglePolicy
  */
 object VoiceToggleController {
 
-    /** 토글 안내(오버레이 알약 또는 짧은 토스트)가 머무는 시간 — 1.0~1.2초 */
-    const val NOTICE_DURATION_MS = 1100L
+    /** 1.2.14 v10: 오류 알약(차단·실패 안내)이 머무는 시간 — 1.5초(1.2~1.8초 범위) */
+    const val NOTICE_DURATION_MS = 1500L
 
     /** 마지막으로 띄운 토스트 — 빠른 재토글에 이전 토스트를 즉시 취소하려고 들고 있습니다. */
     private var lastToast: Toast? = null
@@ -126,37 +126,52 @@ object VoiceToggleController {
     }
 
     /**
-     * 토글 결과를 **한 곳에만 짧게** 보여 줍니다(오버레이 알약과 토스트를 동시에 띄우지 않음).
+     * 토글 결과를 **한 곳에만 짧게** 보여 줍니다.
      *
-     * - 접근성 서비스가 살아 있어 화면 위 알약을 붙일 수 있으면 알약 하나만(1.1초, 성공은 청록/회색 중립색).
-     * - 알약을 못 붙이면(서비스 없음 등) 짧은 토스트 하나만(Toast.LENGTH_SHORT).
-     * - 이전 토스트·이전 알약은 즉시 취소하고 새것으로 바꾸므로 빠르게 연달아 토글해도 쌓이지 않습니다.
+     * 1.2.14 v10: `보이스 터치 ON/OFF` 알약 제거 (`#38266`).
+     * - 켜짐/꺼짐(성공)은 **알약을 띄우지 않습니다** — 플로팅 아이콘의 상태(숨쉬기·정지 링)와
+     *   `보이스` 탭 토글이 그대로 반영됩니다. 플로팅 아이콘이 꺼져 있을 때만(바로 브로드캐스트 등)
+     *   짧은 토스트 하나로 알려 줍니다.
+     * - 차단·실패(`changed == false`)는 실패·오류 안내라 위쪽 오류 알약(1.2~1.8초)을 띄우고,
+     *   알약을 못 붙이면 짧은 토스트 하나로 대체합니다.
      */
     fun showFeedback(context: Context, service: AccessibilityService?, outcome: Outcome) {
         runCatching { lastToast?.cancel() }
         lastToast = null
-        val style = when {
-            !outcome.changed -> VoiceOverlay.NoticeStyle.ERROR
-            outcome.enabled -> VoiceOverlay.NoticeStyle.ON
-            else -> VoiceOverlay.NoticeStyle.OFF
+        if (outcome.changed) {
+            // 1.2.14 v10: ON/OFF 알약 없음. 플로팅 아이콘이 보이면 그것으로 충분합니다.
+            if (!VoiceFloatingButton.isShown) {
+                showToast(context, outcome.message)
+            }
+            return
         }
+        // 차단·실패만 위쪽 오류 알약(1.2~1.8초), 못 붙이면 토스트.
         val shownOnOverlay = if (service != null) {
             runCatching {
-                VoiceOverlay.showNotice(service, outcome.message, NOTICE_DURATION_MS, style)
+                VoiceOverlay.showNotice(
+                    service,
+                    outcome.message,
+                    NOTICE_DURATION_MS,
+                    VoiceOverlay.NoticeStyle.ERROR
+                )
             }.getOrDefault(false)
         } else {
             false
         }
         if (!shownOnOverlay) {
-            runCatching {
-                val toast = Toast.makeText(
-                    context.applicationContext,
-                    outcome.message,
-                    Toast.LENGTH_SHORT
-                )
-                lastToast = toast
-                toast.show()
-            }
+            showToast(context, outcome.message)
+        }
+    }
+
+    private fun showToast(context: Context, message: String) {
+        runCatching {
+            val toast = Toast.makeText(
+                context.applicationContext,
+                message,
+                Toast.LENGTH_SHORT
+            )
+            lastToast = toast
+            toast.show()
         }
     }
 }

@@ -1,0 +1,576 @@
+package com.jdene.riderremote.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.jdene.riderremote.R
+import com.jdene.riderremote.data.VoiceFloatingPolicy
+import com.jdene.riderremote.data.VoiceInspectorScan
+import com.jdene.riderremote.data.VoiceLogEntry
+import com.jdene.riderremote.data.VoiceUiState
+import com.jdene.riderremote.ui.theme.RiderPalette
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val VoiceCardShape = RoundedCornerShape(16.dp)
+private val VoiceButtonShape = RoundedCornerShape(14.dp)
+
+/**
+ * 1.2.14 v10: 하단 3탭 중 **`보이스` 전용 탭**.
+ *
+ * - 맨 위: 큰 **ON/OFF 토글 + 현재 상태**(`듣는 중` / `대기` / `OFF`)
+ * - 바로 아래: `상시 듣기` · `플로팅 버튼` 스위치 2개
+ * - **명령 관리**: `기본 스와이프 4종 좌표 조절` · `내 커스텀 명령` · `화면 버튼 이름 보기`
+ * - **테스트·최근 기록·세부 옵션**: 기본 접힘 아코디언
+ * - 스캔 결과 `앱별 버튼 숨은 이름 목록` 도 접힘 섹션으로 보여 줍니다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VoiceScreen(
+    voiceEnabled: Boolean,
+    micPermissionGranted: Boolean,
+    voiceAlwaysListen: Boolean,
+    voiceAlwaysActive: Boolean,
+    voiceFloatingButton: Boolean,
+    voiceListenSeconds: Int,
+    voiceCommandCount: Int,
+    voiceState: VoiceUiState,
+    inspectorScans: List<VoiceInspectorScan>,
+    onToggleVoice: (Boolean) -> Unit,
+    onToggleAlwaysListen: (Boolean) -> Unit,
+    onToggleVoiceFloating: (Boolean) -> Unit,
+    onRequestMicPermission: () -> Unit,
+    onOpenVoiceTest: () -> Unit,
+    onOpenVoiceCommands: () -> Unit,
+    onOpenBuiltinCoords: () -> Unit,
+    onScanButtonNames: () -> Unit,
+    onChangeListenSeconds: (Int) -> Unit,
+    onClearHistory: () -> Unit,
+    onRemoveInspectorScan: (String) -> Unit
+) {
+    val status = VoiceFloatingPolicy.ringState(
+        voiceEnabled = voiceEnabled,
+        listening = voiceState.listening,
+        alwaysListen = voiceAlwaysListen,
+        alwaysActive = voiceAlwaysActive
+    )
+    val statusText = when (status) {
+        VoiceFloatingPolicy.RingState.LISTENING -> stringResource(R.string.voice_tab_status_listening)
+        VoiceFloatingPolicy.RingState.PAUSED -> stringResource(R.string.voice_tab_status_paused)
+        VoiceFloatingPolicy.RingState.OFF -> stringResource(R.string.voice_tab_status_off)
+    }
+    val statusColor = when (status) {
+        VoiceFloatingPolicy.RingState.LISTENING -> RiderPalette.Mint
+        VoiceFloatingPolicy.RingState.PAUSED -> MaterialTheme.colorScheme.onSurfaceVariant
+        VoiceFloatingPolicy.RingState.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    var showScans by rememberSaveable { mutableStateOf(false) }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.voice_tab_title),
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onBackground
+                )
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // ---------------------------------------------------------- 맨 위 큰 ON/OFF + 현재 상태
+            Card(
+                shape = VoiceCardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.voice_tab_master_title),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .background(statusColor, CircleShape)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = statusText,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = statusColor
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = voiceEnabled,
+                            onCheckedChange = onToggleVoice
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = when {
+                            !micPermissionGranted -> stringResource(R.string.voice_tab_desc_no_permission)
+                            !voiceEnabled -> stringResource(R.string.voice_tab_desc_off)
+                            status == VoiceFloatingPolicy.RingState.LISTENING ->
+                                stringResource(R.string.voice_tab_desc_listening)
+                            else -> stringResource(R.string.voice_tab_desc_paused)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!micPermissionGranted) {
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = onRequestMicPermission, shape = VoiceButtonShape) {
+                            Text(stringResource(R.string.home_voice_grant))
+                        }
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------- 상시 듣기 · 플로팅 버튼
+            Card(
+                shape = VoiceCardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column {
+                    VoiceSwitchTile(
+                        title = stringResource(R.string.home_voice_always_title),
+                        description = when {
+                            !micPermissionGranted -> stringResource(R.string.home_voice_always_desc_no_permission)
+                            voiceAlwaysListen && voiceAlwaysActive -> stringResource(R.string.home_voice_always_desc_on)
+                            voiceAlwaysListen -> stringResource(R.string.home_voice_always_desc_paused)
+                            else -> stringResource(R.string.home_voice_always_desc_off)
+                        },
+                        checked = voiceAlwaysListen,
+                        onCheckedChange = onToggleAlwaysListen
+                    )
+                    Text(
+                        text = stringResource(R.string.home_voice_always_caution),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    VoiceTileDivider()
+                    VoiceSwitchTile(
+                        title = stringResource(R.string.home_voice_floating_title),
+                        description = if (voiceFloatingButton) {
+                            stringResource(R.string.home_voice_floating_desc_on)
+                        } else {
+                            stringResource(R.string.home_voice_floating_desc_off)
+                        },
+                        checked = voiceFloatingButton,
+                        onCheckedChange = onToggleVoiceFloating
+                    )
+                    Text(
+                        text = stringResource(R.string.home_voice_floating_caution),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                }
+            }
+
+            // ---------------------------------------------------------- 명령 관리
+            Card(
+                shape = VoiceCardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column {
+                    Text(
+                        text = stringResource(R.string.voice_tab_section_commands),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
+                    )
+                    VoiceSettingsRow(
+                        title = stringResource(R.string.voice_tab_builtin_coords_title),
+                        description = stringResource(R.string.voice_tab_builtin_coords_desc),
+                        buttonLabel = stringResource(R.string.voice_tab_open_adjust),
+                        onClick = onOpenBuiltinCoords
+                    )
+                    VoiceTileDivider()
+                    VoiceSettingsRow(
+                        title = stringResource(R.string.home_voice_commands_title, voiceCommandCount),
+                        description = stringResource(R.string.home_voice_commands_desc),
+                        buttonLabel = stringResource(R.string.home_voice_commands_open),
+                        onClick = onOpenVoiceCommands
+                    )
+                    VoiceTileDivider()
+                    VoiceSettingsRow(
+                        title = stringResource(R.string.voice_tab_inspector_title),
+                        description = stringResource(R.string.voice_tab_inspector_desc),
+                        buttonLabel = stringResource(R.string.voice_tab_inspector_open),
+                        onClick = onScanButtonNames
+                    )
+                }
+            }
+
+            // ---------------------------------------------------------- 앱별 버튼 숨은 이름 목록 (기본 접힘)
+            VoiceAccordionCard(
+                title = stringResource(R.string.voice_tab_scans_title),
+                expanded = showScans,
+                onToggle = { showScans = !showScans }
+            ) {
+                if (inspectorScans.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.voice_tab_scans_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    inspectorScans.forEachIndexed { index, scan ->
+                        if (index > 0) VoiceTileDivider()
+                        VoiceScanRow(scan = scan, onRemove = { onRemoveInspectorScan(scan.packageName) })
+                    }
+                }
+            }
+
+            // ---------------------------------------------------------- 테스트 · 최근 기록 · 세부 옵션 (기본 접힘)
+            VoiceAccordionCard(
+                title = stringResource(R.string.voice_tab_details_title),
+                expanded = showDetails,
+                onToggle = { showDetails = !showDetails }
+            ) {
+                Text(
+                    text = stringResource(R.string.voice_tab_details_test_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onOpenVoiceTest,
+                    shape = VoiceButtonShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.home_voice_test_open))
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(12.dp))
+
+                // 세부 옵션: 인식 시간
+                Text(
+                    text = stringResource(R.string.voice_tab_detail_options_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.home_voice_listen_summary, voiceListenSeconds),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (seconds in 3..10) {
+                        FilterChip(
+                            selected = voiceListenSeconds == seconds,
+                            onClick = { onChangeListenSeconds(seconds) },
+                            label = { Text(stringResource(R.string.voice_test_listen_seconds, seconds)) }
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.home_voice_notice_short, voiceListenSeconds),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.home_voice_direction_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(12.dp))
+
+                // 최근 기록
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.voice_tab_recent_logs_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (voiceState.logs.isNotEmpty()) {
+                        TextButton(onClick = onClearHistory) {
+                            Text(
+                                text = stringResource(R.string.voice_test_clear_history),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
+                if (voiceState.logs.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.voice_test_history_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    voiceState.logs.take(10).forEach { entry ->
+                        VoiceLogRow(entry)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceAccordionCard(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Card(
+        shape = VoiceCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    content()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceSwitchTile(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun VoiceSettingsRow(
+    title: String,
+    description: String,
+    buttonLabel: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        OutlinedButton(onClick = onClick, shape = VoiceButtonShape) {
+            Text(buttonLabel)
+        }
+    }
+}
+
+@Composable
+private fun VoiceTileDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)
+    )
+}
+
+@Composable
+private fun VoiceScanRow(scan: VoiceInspectorScan, onRemove: () -> Unit) {
+    Column(modifier = Modifier.padding(top = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = scan.appLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${scan.packageName} · ${voiceLogTime(scan.scannedAtMillis)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = onRemove) {
+                Text(
+                    text = stringResource(R.string.common_delete),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        if (scan.buttons.isEmpty()) {
+            Text(
+                text = stringResource(R.string.voice_tab_scans_no_buttons),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            Text(
+                text = scan.buttons.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceLogRow(entry: VoiceLogEntry) {
+    val color = if (entry.success) RiderPalette.Mint else MaterialTheme.colorScheme.error
+    Column {
+        Text(
+            text = "${voiceLogTime(entry.atMillis)} · ${entry.heard.ifBlank { "-" }} → ${entry.matched.ifBlank { "-" }}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color
+        )
+        Text(
+            text = buildString {
+                append(entry.action)
+                if (entry.elapsedMs > 0) append(" · ${entry.elapsedMs}ms")
+                if (entry.note.isNotBlank()) append("\n${entry.note}")
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun voiceLogTime(atMillis: Long): String =
+    SimpleDateFormat("MM-dd HH:mm:ss", Locale.KOREA).format(Date(atMillis))

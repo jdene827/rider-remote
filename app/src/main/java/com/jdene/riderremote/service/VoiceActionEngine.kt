@@ -64,6 +64,12 @@ object VoiceActionEngine {
     private const val DEBOUNCE_MS = 1500L
 
     /**
+     * 1.2.14 v10: 중복 항목(`하나`/`둘`/`셋`) 선택을 기다리는 시간 — `5초` (`#38317` → `#38328` 정정).
+     * `취소`/`닫기`/`그만`/`아니` 라고 하면 기다리지 않고 바로 닫습니다.
+     */
+    const val CHOICE_LISTEN_SECONDS = VoiceMatchPolicy.CHOICE_LISTEN_SECONDS
+
+    /**
      * 1.2.14 v9: 음성 세션을 정리한 직후(`stopNow()` → SpeechRecognizer 해제)에 바로 제스처를 쪼내면
      * 마이크 세션 종료와 겹칩니다. 메인 루퍼에서 잠깐 쉰 뒤 `dispatchGesture`를 보내도록 합니다.
      * (매크로 스와이프 `GestureRunner`와 같은 조건으로 제스처를 보내기 위한 것)
@@ -261,6 +267,7 @@ object VoiceActionEngine {
             if (clicked) {
                 VoiceTouchController.stopNow()
                 VoiceTouchController.vibrate(service, 45L)
+                VoiceFloatingButton.flashDone()
                 val actionText = when (status) {
                     TextButtonClicker.ClickStatus.CLICKED_PRIMARY ->
                         service.getString(R.string.voice_action_click_primary)
@@ -310,12 +317,13 @@ object VoiceActionEngine {
                 label = labels.getOrElse(index) { "" }
             )
         }
-        VoiceOverlay.showChoices(service, badges, service.getString(R.string.voice_overlay_choice_hint))
+        // 1.2.14 v10: 하단 안내 문구(토스트처럼 보이던 amber 알약)를 띄우지 않고 배지만 띄워
+        // 배지 글자가 가려지지 않게 합니다. (`#38317`)
+        VoiceOverlay.showChoices(service, badges, "")
         VoiceTouchController.vibrate(service, 40L)
 
-        val seconds = MacroStore(service).voiceListenSeconds
-            .coerceAtMost(4)
-            .coerceAtLeast(VoiceTouchController.MIN_LISTEN_SECONDS)
+        // 1.2.14 v10: 중복 선택 대기 시간은 딱 5초 (`#38328`). `취소`·` 닫기`·`그만`·`아니` 로 바로 닫습니다.
+        val seconds = CHOICE_LISTEN_SECONDS
 
         val result = VoiceTouchController.start(
             context = service,
@@ -325,6 +333,21 @@ object VoiceActionEngine {
             listener = object : VoiceTouchController.SessionListener {
                 override fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean {
                     for (c in cleanCandidates(candidates)) {
+                        // 1.2.14 v10: `취소`/`닫기`/`그만`/`아니` → 배지를 즉시 닫고 선택 세션을 취소합니다. (`#38328`)
+                        if (VoiceMatchPolicy.isChoiceCancel(c)) {
+                            val elapsed = pendingElapsedMs +
+                                (SystemClock.elapsedRealtime() - pendingStartedAt).coerceAtLeast(0L)
+                            VoiceTouchController.stopNow()
+                            VoiceOverlay.hide()
+                            VoiceTelemetry.clearDuplicates()
+                            VoiceTelemetry.publishMiss(
+                                heard = c,
+                                action = service.getString(R.string.voice_action_choose),
+                                elapsedMs = elapsed,
+                                note = service.getString(R.string.voice_note_choice_cancelled)
+                            )
+                            return true
+                        }
                         val index = VoiceMatchPolicy.parseChoiceIndex(c) ?: continue
                         VoiceTouchController.stopNow()
                         val elapsed = pendingElapsedMs +
@@ -505,7 +528,7 @@ object VoiceActionEngine {
         if (nodeClicked) {
             // 접근성 노드 클릭은 performAction 반환값이 곧 실제 성공 결과입니다.
             VoiceTouchController.vibrate(service, 45L)
-            showGestureDone(service, actionText)
+            showGestureDone()
             VoiceTelemetry.publishResult(heard, matchedText, actionText, elapsedMs, true)
             return
         }
@@ -668,7 +691,7 @@ object VoiceActionEngine {
             if (ok) {
                 // performGlobalAction 반환값이 곧 실제 결과이므로 성공했을 때만 성공 피드백을 냅니다.
                 VoiceTouchController.vibrate(service, 45L)
-                showGestureDone(service, actionText)
+                showGestureDone()
                 VoiceTelemetry.publishResult(heard, label, actionText, elapsedMs, true, note)
             } else {
                 VoiceTelemetry.publishMiss(
@@ -772,8 +795,9 @@ object VoiceActionEngine {
                     object : AccessibilityService.GestureResultCallback() {
                         override fun onCompleted(gestureDescription: GestureDescription?) {
                             // 1.2.14 v6: 성공 피드백(진동·알약·로그)은 완료 콜백 안에서만 실행합니다.
+                            // 1.2.14 v10: `완료` 알약 제거 — 플로팅 아이콘 초록 번쩍 1회(300ms)로 대신합니다.
                             VoiceTouchController.vibrate(service, 45L)
-                            showGestureDone(service, action)
+                            showGestureDone()
                             VoiceTelemetry.publishResult(
                                 heard, matched, action, elapsedMs, true, note
                             )
@@ -800,14 +824,12 @@ object VoiceActionEngine {
         }, DISPATCH_SETTLE_DELAY_MS)
     }
 
-    /** 1.2.14 v6: 제스처 성공(완료) 알약. 실제 완료가 확인된 뒤에만 부릅니다. */
-    private fun showGestureDone(service: AccessibilityService, action: String) {
-        VoiceOverlay.showNotice(
-            service,
-            service.getString(R.string.voice_overlay_gesture_done, action),
-            1100L,
-            VoiceOverlay.NoticeStyle.ON
-        )
+    /**
+     * 1.2.14 v10: 제스처 성공 피드백 — `완료` 알약을 없애고, 플로팅 아이콘이 짧고 깔끔하게
+     * 초록 번쩍 1회(300ms 후 복귀) 하도록 합니다. 실제 완료가 확인된 뒤에만 부릅니다.
+     */
+    private fun showGestureDone() {
+        VoiceFloatingButton.flashDone()
     }
 
     /** 1.2.14 v6: 제스처 실패(취소/거부) — 사유를 로그와 오버레이 알약에 즉시 구분해 남깁니다. */
@@ -965,18 +987,19 @@ object VoiceActionEngine {
                             val cls = node.className?.toString() ?: ""
                             val isButton = cls.contains("Button", ignoreCase = true)
                             val bottomRatio = (rect.exactCenterY() / screenH.toFloat()).coerceIn(0f, 1f)
-                            for (text in nodeTexts(node)) {
-                                val key = "$pkg|$text|${rect.toShortString()}"
+                            for (t in nodeTexts(node)) {
+                                val key = "$pkg|${t.text}|${rect.toShortString()}|${t.hidden}"
                                 if (!seen.add(key)) continue
                                 val policyNode = VoiceMatchPolicy.Node(
-                                    text = text,
+                                    text = t.text,
                                     bounds = bounds,
                                     clickableLike = target != null,
                                     isButtonClass = isButton,
                                     bottomRatio = bottomRatio,
                                     packageName = pkg,
                                     isOverlayWindow = isOverlayWindow,
-                                    isStaleBounds = stale
+                                    isStaleBounds = stale,
+                                    hiddenName = t.hidden
                                 )
                                 out.add(Scanned(node, target, policyNode))
                                 if (out.size >= MAX_SCAN_NODES) return
@@ -998,18 +1021,25 @@ object VoiceActionEngine {
         }
     }
 
+    /** 화면 노드 글자 1개 + 숨은 이름 여부. 1.2.14 v10: `node.text`(보이는 글씨)와 숨은 이름을 구분합니다. */
+    private data class NodeText(val text: String, val hidden: Boolean)
+
     @Suppress("DEPRECATION")
-    private fun nodeTexts(node: AccessibilityNodeInfo): List<String> = buildList {
-        runCatching { node.text?.toString() }.getOrNull()?.let { add(it) }
-        runCatching { node.contentDescription?.toString() }.getOrNull()?.let { add(it) }
-        runCatching { node.hintText?.toString() }.getOrNull()?.let { add(it) }
+    private fun nodeTexts(node: AccessibilityNodeInfo): List<NodeText> = buildList {
+        // `node.text` = 화면에 실제로 보이는 글씨 → 1순위 매칭 대상
+        runCatching { node.text?.toString() }.getOrNull()?.let { add(NodeText(it, false)) }
+        // 아래는 화면에 글씨로 보이지 않는 숨은 이름 → 보이는 글씨 후보가 없을 때만 2순위 폴백
+        runCatching { node.contentDescription?.toString() }.getOrNull()?.let { add(NodeText(it, true)) }
+        runCatching { node.hintText?.toString() }.getOrNull()?.let { add(NodeText(it, true)) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            runCatching { node.paneTitle?.toString() }.getOrNull()?.let { add(it) }
+            runCatching { node.paneTitle?.toString() }.getOrNull()?.let { add(NodeText(it, true)) }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { node.stateDescription?.toString() }.getOrNull()?.let { add(it) }
+            runCatching { node.stateDescription?.toString() }.getOrNull()?.let { add(NodeText(it, true)) }
         }
-    }.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }.map { NodeText(it.text.trim(), it.hidden) }
+        .filter { it.text.isNotEmpty() }
+        .distinctBy { it.text to it.hidden }
 
     private fun findClickableTarget(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         var current = node
@@ -1379,18 +1409,34 @@ object VoiceTestEngine {
                     label = labels.getOrElse(index) { "" }
                 )
             }
-            VoiceOverlay.showChoices(service, badges, context.getString(R.string.voice_overlay_choice_hint))
+            // 1.2.14 v10: 하단 안내(토스트처럼 보이던 알약) 없이 배지만 띄웁니다. (`#38317`)
+            VoiceOverlay.showChoices(service, badges, "")
         }
         VoiceTouchController.vibrate(context, 40L)
 
         val result = VoiceTouchController.start(
             context = context,
             service = service,
-            listenSeconds = 4,
+            listenSeconds = VoiceActionEngine.CHOICE_LISTEN_SECONDS,
             testMode = true,
             listener = object : VoiceTouchController.SessionListener {
                 override fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean {
                     for (c in cleanCandidates(candidates)) {
+                        // 1.2.14 v10: 테스트 모드에서도 `취소`/`닫기`/`그만`/`아니` → 배지를 즉시 닫습니다. (`#38328`)
+                        if (VoiceMatchPolicy.isChoiceCancel(c)) {
+                            val total = baseElapsedMs +
+                                (SystemClock.elapsedRealtime() - choiceStartedAt).coerceAtLeast(0L)
+                            VoiceTouchController.stopNow()
+                            VoiceOverlay.hide()
+                            VoiceTelemetry.clearDuplicates()
+                            VoiceTelemetry.publishMiss(
+                                heard = c,
+                                action = context.getString(R.string.voice_action_choose),
+                                elapsedMs = total,
+                                note = context.getString(R.string.voice_note_choice_cancelled)
+                            )
+                            return true
+                        }
                         val index = VoiceMatchPolicy.parseChoiceIndex(c) ?: continue
                         VoiceTouchController.stopNow()
                         val total = baseElapsedMs +

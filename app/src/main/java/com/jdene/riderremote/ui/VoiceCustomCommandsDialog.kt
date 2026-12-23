@@ -83,7 +83,12 @@ fun VoiceCustomCommandsDialog(
     onDismiss: () -> Unit,
     builtinOverrides: List<VoiceBuiltinSwipeOverride> = emptyList(),
     onSaveBuiltinOverride: (VoiceBuiltinSwipeOverride) -> Unit = {},
-    onResetBuiltinOverride: (VoiceMatchPolicy.VoiceBuiltin) -> Unit = {}
+    onResetBuiltinOverride: (VoiceMatchPolicy.VoiceBuiltin) -> Unit = {},
+    /**
+     * 1.2.14 v10: `기본 스와이프 4종 좌표 조절` 진입용 — true 면 커스텀 명령 목록 없이
+     * 기본 스와이프 좌표 섹션만 보여 줍니다.
+     */
+    builtinOnly: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -270,6 +275,7 @@ fun VoiceCustomCommandsDialog(
             R.string.voice_builtin_coords_editor_title,
             builtinActionLabel(editingOverride)
         )
+        builtinOnly -> stringResource(R.string.voice_builtin_coords_dialog_title)
         !inEditor -> stringResource(R.string.voice_commands_dialog_title)
         isNew -> stringResource(R.string.voice_commands_add)
         else -> stringResource(R.string.voice_commands_edit)
@@ -347,39 +353,41 @@ fun VoiceCustomCommandsDialog(
                         )
                     }
                 } else if (!inEditor) {
-                    Text(
-                        text = stringResource(R.string.voice_commands_dialog_intro),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    if (commands.isEmpty()) {
+                    if (!builtinOnly) {
                         Text(
-                            text = stringResource(R.string.voice_commands_empty),
+                            text = stringResource(R.string.voice_commands_dialog_intro),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
-                        commands.forEachIndexed { index, command ->
-                            if (index > 0) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                            CommandRow(
-                                command = command,
-                                onEdit = { openEditor(command) },
-                                onDelete = { onDelete(command.id) }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        if (commands.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.voice_commands_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        } else {
+                            commands.forEachIndexed { index, command ->
+                                if (index > 0) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                                CommandRow(
+                                    command = command,
+                                    onEdit = { openEditor(command) },
+                                    onDelete = { onDelete(command.id) }
+                                )
+                            }
                         }
-                    }
-                    OutlinedButton(
-                        onClick = { openEditor(VoiceCustomCommand.newTemplate(VoiceCommandKind.TAP)) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.voice_commands_add))
-                    }
+                        OutlinedButton(
+                            onClick = { openEditor(VoiceCustomCommand.newTemplate(VoiceCommandKind.TAP)) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.voice_commands_add))
+                        }
 
-                    // 1.2.14 v9: 기본 스와이프 명령 좌표(위로·아래로·왼쪽·오른쪽)
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        // 1.2.14 v9: 기본 스와이프 명령 좌표(위로·아래로·왼쪽·오른쪽)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                     Text(
                         text = stringResource(R.string.voice_builtin_coords_section_title),
                         style = MaterialTheme.typography.titleSmall,

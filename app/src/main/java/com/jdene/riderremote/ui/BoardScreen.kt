@@ -43,8 +43,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -81,6 +83,7 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.BoardLayout
 import com.jdene.riderremote.data.BoardSlot
 import com.jdene.riderremote.data.DeliveryPreset
+import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.PressType
@@ -89,6 +92,7 @@ import com.jdene.riderremote.data.RewardStore
 import com.jdene.riderremote.data.SlotKeyChoice
 import com.jdene.riderremote.data.SlotShape
 import com.jdene.riderremote.data.TriggerButton
+import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.ui.theme.RiderPalette
 import kotlin.math.roundToInt
 import java.util.UUID
@@ -148,7 +152,18 @@ fun BoardScreen(
     unlockedPressTypes: Set<PressType> = emptySet(),
     // 1.2.10: 잠긴 버튼/동작을 쓰려 할 때 광고 안내를 띄우고, 시청을 마치면 onGranted 를 부릅니다.
     onRequestSlotUnlock: (() -> Unit) -> Unit = { it() },
-    onRequestPressUnlock: (PressType, () -> Unit) -> Unit = { _, onGranted -> onGranted() }
+    onRequestPressUnlock: (PressType, () -> Unit) -> Unit = { _, onGranted -> onGranted() },
+    // 1.2.14 v10: 설정 탭에서 보드 탭 `리모콘 설정` 다이얼로그로 옮긴 리모콘 동작 옵션
+    remoteEnabled: Boolean = true,
+    showExecutionVisual: Boolean = false,
+    visualStyle: VisualStyle = VisualStyle(),
+    remoteDeviceName: String = "",
+    keyFilterMode: KeyFilterMode = KeyFilterMode.INCLUDE_VIRTUAL,
+    onToggleRemote: (Boolean) -> Unit = {},
+    onToggleExecutionVisual: (Boolean) -> Unit = {},
+    onOpenVisualStyle: () -> Unit = {},
+    onOpenRemoteDevicePicker: () -> Unit = {},
+    onOpenKeyFilterPicker: () -> Unit = {}
 ) {
     val decorating = draft != null
     val activeLayout = draft ?: layout
@@ -166,6 +181,8 @@ fun BoardScreen(
     var keySlotId by remember { mutableStateOf<String?>(null) }
     var confirmDeleteAll by remember { mutableStateOf(false) }
     var appPickerOpen by remember { mutableStateOf(false) }
+    // 1.2.14 v10: 리모콘 설정 다이얼로그(리모콘 켜기·시각화·기기 지정·키 필터)
+    var remoteSettingsOpen by remember { mutableStateOf(false) }
     val effectiveGroupId = if (selectedGroupId in knownGroupIds) selectedGroupId else MacroGroup.DEFAULT_ID
     /** 1.2.4: 지금 고른 앱 칩 — 그룹 색과 이름을 슬롯·다이얼로그에 씁니다. */
     val activeGroup = remember(orderedGroups, effectiveGroupId) {
@@ -267,6 +284,12 @@ fun BoardScreen(
                             )
                         }
                     } else {
+                        TextButton(onClick = { remoteSettingsOpen = true }) {
+                            Text(
+                                text = stringResource(R.string.board_remote_settings),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                         TextButton(onClick = onOpenKeyRegister) {
                             Text(
                                 text = stringResource(R.string.board_key_register),
@@ -623,6 +646,120 @@ fun BoardScreen(
                 }
             )
         }
+    }
+
+    // 1.2.14 v10: 설정 탭에서 보드 탭으로 옮긴 `리모콘 설정` 다이얼로그
+    if (remoteSettingsOpen) {
+        AlertDialog(
+            onDismissRequest = { remoteSettingsOpen = false },
+            title = {
+                Text(
+                    text = stringResource(R.string.board_remote_settings_title),
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.home_tile_remote_enabled_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stringResource(R.string.home_tile_remote_enabled_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = remoteEnabled, onCheckedChange = onToggleRemote)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.home_tile_visual_enabled_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (overlayAllowed) {
+                                        R.string.home_tile_visual_enabled_desc_allowed
+                                    } else {
+                                        R.string.home_tile_visual_enabled_desc_denied
+                                    }
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = visualSummary(visualStyle),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Switch(
+                            checked = showExecutionVisual && overlayAllowed,
+                            enabled = overlayAllowed,
+                            onCheckedChange = onToggleExecutionVisual
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenVisualStyle,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.home_visual_style_customize))
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.home_tile_device_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (remoteDeviceName.isBlank()) {
+                                    stringResource(R.string.home_tile_device_all)
+                                } else {
+                                    remoteDeviceName
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(onClick = onOpenRemoteDevicePicker) {
+                            Text(stringResource(R.string.home_tile_device_select))
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.home_tile_filter_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = keyFilterLabel(keyFilterMode),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(onClick = onOpenKeyFilterPicker) {
+                            Text(stringResource(R.string.home_tile_filter_change))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { remoteSettingsOpen = false }) {
+                    Text(stringResource(R.string.common_close))
+                }
+            }
+        )
     }
 }
 

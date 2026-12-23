@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +68,7 @@ import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.data.VoiceBuiltinSwipeOverride
 import com.jdene.riderremote.data.VoiceCommandKind
 import com.jdene.riderremote.data.VoiceCustomCommand
+import com.jdene.riderremote.data.VoiceInspectorScan
 import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
 import com.jdene.riderremote.data.perMilleToPx
@@ -74,6 +76,7 @@ import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.ExecutionVisual
 import com.jdene.riderremote.service.RiderAccessibilityService
 import com.jdene.riderremote.service.TestVoiceSession
+import com.jdene.riderremote.service.VoiceButtonInspector
 import com.jdene.riderremote.service.VoiceFloatingButton
 import com.jdene.riderremote.service.VoiceTouchController
 import com.jdene.riderremote.ui.*
@@ -201,6 +204,10 @@ class MainActivity : ComponentActivity() {
     /** 1.2.14 v9: 기본 스와이프 4종(위로·아래로·왼쪽·오른쪽)의 사용자 좌표 오버라이드 */
     private val builtinSwipeOverrides = mutableStateOf<List<VoiceBuiltinSwipeOverride>>(emptyList())
     private val showVoiceCommands = mutableStateOf(false)
+    /** 1.2.14 v10: `기본 스와이프 4종 좌표 조절` 전용 모드로 다이얼로그를 엽니다. */
+    private val voiceCommandsBuiltinOnly = mutableStateOf(false)
+    /** 1.2.14 v10: `화면 버튼 이름 보기` 최근 스캔 목록(앱별 최신 1건) */
+    private val inspectorScans = mutableStateOf<List<VoiceInspectorScan>>(emptyList())
 
     /** 1.2.14 검토 수정: 마이크 권한 요청 전 앱 안 안내 창과, 동의 시 스위치를 켤지 여부 */
     private val showVoiceConsent = mutableStateOf(false)
@@ -417,7 +424,24 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onRequestPressUnlock = { press, onGranted ->
                                         pendingRewardUnlock.value = RewardUnlockTarget.Press(press, onGranted)
-                                    }
+                                    },
+                                    // 1.2.14 v10: 설정 탭에서 보드 탭 `리모콘 설정` 다이얼로그로 옮긴 리모콘 동작 옵션
+                                    remoteEnabled = remoteEnabled.value,
+                                    showExecutionVisual = showExecutionVisual.value,
+                                    visualStyle = visualStyle.value,
+                                    remoteDeviceName = remoteDeviceName.value,
+                                    keyFilterMode = keyFilterMode.value,
+                                    onToggleRemote = { enabled ->
+                                        remoteEnabled.value = enabled
+                                        store.enabled = enabled
+                                    },
+                                    onToggleExecutionVisual = { enabled ->
+                                        showExecutionVisual.value = enabled
+                                        store.showExecutionVisual = enabled
+                                    },
+                                    onOpenVisualStyle = { showVisualStyleDialog.value = true },
+                                    onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
+                                    onOpenKeyFilterPicker = { showKeyFilterDialog.value = true }
                                 )
                             } else if (showVoiceTest.value) {
                                 // 1.2.14: 고립된 보이스 터치 테스트 화면 (외부 배달 앱을 누르지 않음)
@@ -442,49 +466,20 @@ class MainActivity : ComponentActivity() {
                                         resumeAlwaysListenIfWanted()
                                     }
                                 )
-                            } else {
-                                HomeScreen(
-                                    accessibilityEnabled = accessibilityEnabled.value,
-                                    overlayAllowed = overlayAllowed.value,
-                                    batteryOptimizationExempt = batteryOptimizationExempt.value,
-                                    remoteEnabled = remoteEnabled.value,
-                                    showExecutionVisual = showExecutionVisual.value,
-                                    visualStyle = visualStyle.value,
-                                    remoteDeviceName = remoteDeviceName.value,
-                                    keyFilterMode = keyFilterMode.value,
-                                    lastKey = lastKey,
-                                    macroCount = bindings.value.size,
-                                    registeredKeyCount = registeredKeys.value.size,
-                                    lastBackupAtMillis = lastBackupAtMillis.value,
+                            } else if (currentTab == "voice") {
+                                // 1.2.14 v10: 신규 `보이스` 전용 탭 — ON/OFF·상태·스위치·명령 관리·접힘 세부
+                                val voiceUi by VoiceTelemetry.state.collectAsState()
+                                VoiceScreen(
                                     voiceEnabled = voiceEnabled.value,
                                     micPermissionGranted = micPermissionGranted.value,
-                                    voiceListenSeconds = voiceListenSeconds.value,
                                     voiceAlwaysListen = voiceAlwaysListen.value,
                                     voiceAlwaysActive = VoiceStateBus.alwaysActive,
                                     voiceFloatingButton = voiceFloatingButton.value,
+                                    voiceListenSeconds = voiceListenSeconds.value,
                                     voiceCommandCount = voiceCommands.value.size,
-                                    onToggleVoice = { enabled ->
-                                        if (enabled && !micPermissionGranted.value) {
-                                            // 1.2.14 검토 수정: 시스템 권한 창 전에 앱 안 안내를 먼저 보여 줍니다.
-                                            pendingVoiceEnable.value = true
-                                            showVoiceConsent.value = true
-                                        } else {
-                                            voiceEnabled.value = enabled
-                                            store.voiceEnabled = enabled
-                                            // 1.2.14 v7: 사용자가 앱 안 스위치로 직접 켜면 상시 듣기 자동 재개를 허용합니다.
-                                            store.voiceAlwaysAutoResumeAllowed = enabled
-                                            if (!enabled) {
-                                                // 1.2.14 수정: 보이스 터치를 끄면 상시 듣기 루프만 멈추고
-                                                // 저장값(voiceAlwaysListen)은 유지합니다(다시 켜면 함께 재개).
-                                                VoiceTouchController.stopAlways()
-                                            } else if (store.voiceAlwaysListen) {
-                                                // 저장된 상시 듣기 설정이 있으면 함께 재개합니다.
-                                                resumeAlwaysListenIfWanted()
-                                            }
-                                            VoiceStateBus.notifyChanged()
-                                            VoiceFloatingButton.refresh()
-                                        }
-                                    },
+                                    voiceState = voiceUi,
+                                    inspectorScans = inspectorScans.value,
+                                    onToggleVoice = ::handleToggleVoiceMaster,
                                     onToggleAlwaysListen = ::handleToggleAlwaysListen,
                                     onToggleVoiceFloating = ::handleToggleVoiceFloating,
                                     onRequestMicPermission = ::requestVoiceMicWithConsent,
@@ -494,23 +489,35 @@ class MainActivity : ComponentActivity() {
                                         showVoiceTest.value = true
                                     },
                                     onOpenVoiceCommands = ::openVoiceCommandsDialog,
+                                    onOpenBuiltinCoords = ::openBuiltinCoordsDialog,
+                                    onScanButtonNames = ::startButtonNameScan,
+                                    onChangeListenSeconds = { seconds ->
+                                        voiceListenSeconds.value = seconds
+                                        store.voiceListenSeconds = seconds
+                                        VoiceStateBus.notifyChanged()
+                                    },
+                                    onClearHistory = { VoiceTelemetry.clearLogs() },
+                                    onRemoveInspectorScan = { pkg ->
+                                        store.removeInspectorScan(pkg)
+                                        inspectorScans.value = store.inspectorScans()
+                                    }
+                                )
+                            } else {
+                                // 1.2.14 v10: 설정 탭 — 권한·바로 연동 안내·백업/복원·키 입력 진단(접힘)·앱 정보
+                                HomeScreen(
+                                    accessibilityEnabled = accessibilityEnabled.value,
+                                    overlayAllowed = overlayAllowed.value,
+                                    batteryOptimizationExempt = batteryOptimizationExempt.value,
+                                    micPermissionGranted = micPermissionGranted.value,
+                                    lastKey = lastKey,
+                                    lastBackupAtMillis = lastBackupAtMillis.value,
+                                    macroCount = bindings.value.size,
                                     onOpenAccessibility = ::openAccessibilitySettings,
                                     onOpenOverlayPermission = ::openOverlaySettings,
                                     onOpenBatterySettings = ::openBatterySettings,
-                                    onOpenRemoteDevicePicker = { showRemoteDeviceDialog.value = true },
-                                    onOpenKeyFilterPicker = { showKeyFilterDialog.value = true },
+                                    onRequestMicPermission = ::requestVoiceMicWithConsent,
+                                    onOpenAppInfo = ::openAppInfoSettings,
                                     onClearLastKey = { KeyDiagnostics.clear() },
-                                    onOpenKeyRegister = { openKeyRegisterDialog() },
-                                    onOpenGroupManager = { showGroupManagerDialog.value = true },
-                                    onToggleRemote = { enabled ->
-                                        remoteEnabled.value = enabled
-                                        store.enabled = enabled
-                                    },
-                                    onToggleExecutionVisual = { enabled ->
-                                        showExecutionVisual.value = enabled
-                                        store.showExecutionVisual = enabled
-                                    },
-                                    onOpenVisualStyle = { showVisualStyleDialog.value = true },
                                     onExportBackup = ::startExportBackup,
                                     onImportBackup = ::startImportBackup
                                 )
@@ -523,6 +530,12 @@ class MainActivity : ComponentActivity() {
                                 onClick = { currentTab = "board" },
                                 icon = { Icon(Icons.Filled.Home, contentDescription = null) },
                                 label = { Text(stringResource(R.string.tab_board)) }
+                            )
+                            NavigationBarItem(
+                                selected = (currentTab == "voice"),
+                                onClick = { currentTab = "voice" },
+                                icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
+                                label = { Text(stringResource(R.string.tab_voice)) }
                             )
                             NavigationBarItem(
                                 selected = (currentTab == "settings"),
@@ -701,9 +714,11 @@ class MainActivity : ComponentActivity() {
                                     Toast.LENGTH_SHORT
                                 ).show()
                             },
+                            builtinOnly = voiceCommandsBuiltinOnly.value,
                             onDismiss = {
                                 AimBus.consume()
                                 showVoiceCommands.value = false
+                                voiceCommandsBuiltinOnly.value = false
                                 refreshState()
                             }
                         )
@@ -947,6 +962,7 @@ class MainActivity : ComponentActivity() {
         voiceAlwaysListen.value = store.voiceAlwaysListen
         voiceFloatingButton.value = store.voiceFloatingButton
         voiceCommands.value = store.voiceCommands()
+        inspectorScans.value = store.inspectorScans()
         // 1.2.14 v9: 기본 스와이프 명령 좌표 오버라이드
         builtinSwipeOverrides.value = store.builtinSwipeOverrides()
         // 1.2.10: 보상형 광고로 여는 잠금 해제 상태
@@ -1423,7 +1439,78 @@ class MainActivity : ComponentActivity() {
         store.appliedAimSeq = store.aimSeq
         voiceCommands.value = store.voiceCommands()
         builtinSwipeOverrides.value = store.builtinSwipeOverrides()
+        voiceCommandsBuiltinOnly.value = false
         showVoiceCommands.value = true
+    }
+
+    /** 1.2.14 v10: 보이스 탭 `기본 스와이프 4종 좌표 조절` — 기본 스와이프 좌표 섹션만 열어 줍니다. */
+    private fun openBuiltinCoordsDialog() {
+        AimBus.consume()
+        consumedAimSeq = store.aimSeq
+        store.appliedAimSeq = store.aimSeq
+        voiceCommands.value = store.voiceCommands()
+        builtinSwipeOverrides.value = store.builtinSwipeOverrides()
+        voiceCommandsBuiltinOnly.value = true
+        showVoiceCommands.value = true
+    }
+
+    /** 1.2.14 v10: 보이스 탭·설정 탭의 큰 ON/OFF 토글 공통 처리 */
+    private fun handleToggleVoiceMaster(enabled: Boolean) {
+        if (enabled && !micPermissionGranted.value) {
+            // 1.2.14 검토 수정: 시스템 권한 창 전에 앱 안 안내를 먼저 보여 줍니다.
+            pendingVoiceEnable.value = true
+            showVoiceConsent.value = true
+        } else {
+            voiceEnabled.value = enabled
+            store.voiceEnabled = enabled
+            // 1.2.14 v7: 사용자가 앱 안 스위치로 직접 켜면 상시 듣기 자동 재개를 허용합니다.
+            store.voiceAlwaysAutoResumeAllowed = enabled
+            if (!enabled) {
+                // 1.2.14 수정: 보이스 터치를 끄면 상시 듣기 루프만 멈추고
+                // 저장값(voiceAlwaysListen)은 유지합니다(다시 켜면 함께 재개).
+                VoiceTouchController.stopAlways()
+                VoiceTouchController.cancel()
+            } else if (store.voiceAlwaysListen) {
+                // 저장된 상시 듣기 설정이 있으면 함께 재개합니다.
+                resumeAlwaysListenIfWanted()
+            }
+            VoiceStateBus.notifyChanged()
+            VoiceFloatingButton.refresh()
+        }
+    }
+
+    /**
+     * 1.2.14 v10: `화면 버튼 이름 보기` — 3초 뒤 다른 앱 화면을 스캔합니다.
+     * 토스트로 안내한 뒤 [VoiceButtonInspector] 에 예약합니다.
+     */
+    private fun startButtonNameScan() {
+        val service = RiderAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(
+                this,
+                getString(R.string.toast_voice_inspector_needs_service),
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        Toast.makeText(
+            this,
+            getString(R.string.toast_voice_inspector_countdown),
+            Toast.LENGTH_SHORT
+        ).show()
+        VoiceButtonInspector.scheduleScan(service)
+    }
+
+    /** 1.2.14 v10: 설정 탭 `앱 정보` — 시스템 앱 정보 화면을 엽니다. */
+    private fun openAppInfoSettings() {
+        runCatching {
+            startActivity(
+                Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        }
     }
 
     /** 다이얼로그의 `화면에서 미리보기` — 저장 전 좌표로 실행 시각화(가이드 선·화살표)를 띄웁니다. */
