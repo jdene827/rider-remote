@@ -25,7 +25,7 @@
     <string name="home_voice_mic_granted">Microphone granted</string>
     <string name="home_voice_mic_needed">Microphone permission needed</string>
     <string name="home_voice_grant">Allow</string>
-    <string name="home_voice_listen_summary">Listen %1$ds · stops on silence · ducks music</string>
+    <string name="home_voice_listen_summary">Listen %1$ds · stops on silence · music may pause per device speech recognition policy</string>
     <string name="home_voice_notice_short">Listens only for the set time (default %1$ds) after a button press and does not save what you say. If Always listen is turned on, it keeps listening until you turn it off yourself. While listening, a green microphone indicator appears at the top, and your speech may be processed by the device\'s default speech recognition (SpeechRecognizer) engine.</string>
     <string name="home_voice_notice_more">Existing remote features keep working even if you do not allow the microphone permission.</string>
     <string name="voice_disclosure_title">Microphone use notice</string>

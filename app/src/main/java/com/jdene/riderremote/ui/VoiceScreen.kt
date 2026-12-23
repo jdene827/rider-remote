@@ -3,6 +3,7 @@ package com.jdene.riderremote.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -331,12 +332,22 @@ fun VoiceScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // 1.2.14 v12(`#38489`): 칩이 줄바꿈(`8\n초`)되지 않도록 가로 스크롤 한 줄로 정렬합니다.
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     for (seconds in 3..10) {
                         FilterChip(
                             selected = voiceListenSeconds == seconds,
                             onClick = { onChangeListenSeconds(seconds) },
-                            label = { Text(stringResource(R.string.voice_test_listen_seconds, seconds)) }
+                            label = {
+                                Text(
+                                    text = stringResource(R.string.voice_test_listen_seconds, seconds),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         )
                     }
                 }

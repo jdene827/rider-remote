@@ -145,6 +145,23 @@ class VoiceV12PolicyTest {
         )
     }
 
+    // ---- ⑤ v11 스샷 UI 2건 (`#38489`) ----
+
+    @Test
+    fun v12_ui_chipRowSingleLine_andMusicWordingFixed() {
+        val voiceScreen = locateSource("src/main/java/com/jdene/riderremote/ui/VoiceScreen.kt")!!.readText()
+        assertTrue(voiceScreen.contains("horizontalScroll(rememberScrollState())"))
+        assertTrue(voiceScreen.contains("softWrap = false"))
+        assertTrue(voiceScreen.contains("maxLines = 1"))
+        // 잘못된 `음악은 덕킹` / `ducks music` 문구는 사라지고 실제 동작에 맞는 문구로 바뀌었습니다.
+        val ko = locateSource("src/main/res/values-ko/strings_v1214.xml")!!.readText()
+        val en = locateSource("src/main/res/values/strings_v1214.xml")!!.readText()
+        assertFalse(ko.contains("음악은 덕킹"))
+        assertFalse(en.contains("ducks music"))
+        assertTrue(ko.contains("기기 음성인식 정책에 따라 일시정지될 수 있어요"))
+        assertTrue(en.contains("device speech recognition policy"))
+    }
+
     /** Gradle 단위 테스트 작업 디렉터리(모듈 `app/` 또는 저장소 루트)에서 소스 파일을 찾습니다. */
     private fun locateSource(relative: String): File? {
         var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile

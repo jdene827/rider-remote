@@ -25,7 +25,7 @@
     <string name="home_voice_mic_granted">마이크 권한 허용됨</string>
     <string name="home_voice_mic_needed">마이크 권한 필요</string>
     <string name="home_voice_grant">권한 허용</string>
-    <string name="home_voice_listen_summary">인식 시간 %1$d초 · 무음이면 조기 종료 · 음악은 덕킹</string>
+    <string name="home_voice_listen_summary">인식 시간 %1$d초 · 무음이면 조기 종료 · 음악은 기기 음성인식 정책에 따라 일시정지될 수 있어요</string>
     <string name="home_voice_notice_short">버튼을 누른 뒤 정해진 시간(기본 %1$d초)만 듣고 말한 내용은 저장하지 않습니다. 상시 듣기를 켜면 직접 끌 때까지 계속 들을 수 있습니다. 듣는 동안 상단에 초록 마이크 표시가 뜨며, 음성은 기기 기본 음성 인식(SpeechRecognizer) 엔진이 처리할 수 있습니다.</string>
     <string name="home_voice_notice_more">마이크 권한을 허용하지 않아도 기존 리모콘 기능은 그대로 동작합니다.</string>
     <string name="voice_disclosure_title">마이크 사용 안내</string>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -260,13 +261,21 @@ fun VoiceTestScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 1.2.14 v12(`#38489`): 칩이 줄바꿈(`8\n초`)되지 않도록 가로 스크롤 한 줄로 정렬합니다.
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf(3, 4, 6, 8, 10).forEach { seconds ->
                             FilterChip(
                                 selected = listenSeconds == seconds,
                                 onClick = { onChangeListenSeconds(seconds) },
                                 label = {
-                                    Text(stringResource(R.string.voice_test_listen_seconds, seconds))
+                                    Text(
+                                        text = stringResource(R.string.voice_test_listen_seconds, seconds),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             )
                         }
