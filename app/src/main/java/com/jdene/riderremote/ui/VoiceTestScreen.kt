@@ -156,6 +156,12 @@ fun VoiceTestScreen(
                             Text(stringResource(R.string.voice_test_permission_button))
                         }
                     }
+                    // 1.2.14 검토 수정: 마이크 권한을 요청하기 전에 앱 안에서 짧게 안내합니다.
+                    Text(
+                        text = stringResource(R.string.home_voice_notice_short, listenSeconds),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text(
                         text = if (voiceEnabled) {

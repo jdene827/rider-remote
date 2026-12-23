@@ -37,14 +37,43 @@ object VoiceOverlay {
     private val main = Handler(Looper.getMainLooper())
     private var view: VoiceOverlayView? = null
     private var windowManager: WindowManager? = null
+    private var noticeHideRunnable: Runnable? = null
 
     fun showListening(service: AccessibilityService?, text: String) {
         if (service == null) return
         onMain {
             val v = ensureAttached(service) ?: return@onMain
+            cancelNoticeHide()
+            v.noticeText = null
             // 1.2.14: 중복 선택 배지가 떠 있는 동안(선택 듣기 세션)에는 배지·안내를 지우지 않고 알약만 바꿉니다.
             v.listeningText = text
             v.invalidate()
+        }
+    }
+
+    /**
+     * 1.2.14 검토 수정: 짧은 안내 문구(예: `밀기 실패 — 다시 시도하세요`, `마이크 서비스 시작 실패: …`)를
+     * 화면 위쪽에 잠깐 띄웁니다. 터치를 가로채지 않는 오버레이고, 시간이 지나면 스스로 사라집니다.
+     */
+    fun showNotice(service: AccessibilityService?, text: String, durationMs: Long = 2200L) {
+        if (service == null || text.isBlank()) return
+        onMain {
+            val v = ensureAttached(service) ?: return@onMain
+            v.noticeText = text
+            v.invalidate()
+            cancelNoticeHide()
+            val r = Runnable {
+                noticeHideRunnable = null
+                if (view === v) {
+                    v.noticeText = null
+                    v.invalidate()
+                    if (v.listeningText.isNullOrBlank() && v.badges.isEmpty() && v.hint.isNullOrBlank()) {
+                        removeInternal()
+                    }
+                }
+            }
+            noticeHideRunnable = r
+            main.postDelayed(r, durationMs.coerceAtLeast(300L))
         }
     }
 
@@ -60,6 +89,8 @@ object VoiceOverlay {
         if (service == null) return
         onMain {
             val v = ensureAttached(service) ?: return@onMain
+            cancelNoticeHide()
+            v.noticeText = null
             v.listeningText = null
             v.badges = badges
             v.hint = hint
@@ -69,6 +100,11 @@ object VoiceOverlay {
 
     fun hide() {
         onMain { removeInternal() }
+    }
+
+    private fun cancelNoticeHide() {
+        noticeHideRunnable?.let { main.removeCallbacks(it) }
+        noticeHideRunnable = null
     }
 
     private fun onMain(block: () -> Unit) {
@@ -113,6 +149,7 @@ object VoiceOverlay {
     }
 
     private fun removeInternal() {
+        cancelNoticeHide()
         val v = view
         val wm = windowManager
         view = null
@@ -127,6 +164,7 @@ object VoiceOverlay {
 private class VoiceOverlayView(context: Context) : View(context) {
 
     var listeningText: String? = null
+    var noticeText: String? = null
     var badges: List<VoiceOverlay.ChoiceBadge> = emptyList()
     var hint: String? = null
 
@@ -177,6 +215,16 @@ private class VoiceOverlayView(context: Context) : View(context) {
         color = 0xF2B45309.toInt()
         style = Paint.Style.FILL
     }
+    private val noticeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xF2B91C1C.toInt()
+        style = Paint.Style.FILL
+    }
+    private val noticeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        textSize = sp(15f)
+        isFakeBoldText = true
+    }
 
     private fun dp(value: Float): Float = value * density
     private fun sp(value: Float): Float = value * scaled
@@ -201,6 +249,20 @@ private class VoiceOverlayView(context: Context) : View(context) {
             canvas.drawCircle(rect.left + dp(20f), cy, dp(5f), dotPaint)
             val baseline = cy - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(label, cx + dp(8f), baseline, textPaint)
+        }
+
+        val notice = noticeText
+        if (!notice.isNullOrBlank()) {
+            // 듣는 중 알약이 있으면 그 아래, 없으면 같은 자리에 실패·안내 문구를 띄웁니다.
+            val tw = noticeTextPaint.measureText(notice)
+            val pillW = (tw + dp(40f)).coerceAtMost(w - dp(24f))
+            val pillH = dp(40f)
+            val cx = w / 2f
+            val cy = if (!label.isNullOrBlank()) h * 0.16f + dp(52f) else h * 0.16f
+            val rect = RectF(cx - pillW / 2f, cy - pillH / 2f, cx + pillW / 2f, cy + pillH / 2f)
+            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, noticeBg)
+            val baseline = cy - (noticeTextPaint.descent() + noticeTextPaint.ascent()) / 2f
+            canvas.drawText(notice, cx, baseline, noticeTextPaint)
         }
 
         if (badges.isNotEmpty()) {

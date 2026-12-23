@@ -22,6 +22,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoiceTelemetry
@@ -62,6 +63,11 @@ object VoiceTouchController {
     /** 조기 종료를 요청한 뒤 결과가 이만큼 오지 않으면 세션을 끝냄 */
     private const val STOP_RESULT_GRACE_MS = 1800L
     private const val WATCHDOG_MS = 150L
+    /** 마이크 포그라운드 서비스가 시작(포그라운드 전환)을 알려 줄 때까지 기다리는 최대 시간 */
+    private const val MIC_SERVICE_START_TIMEOUT_MS = 1800L
+
+    /** 1.2.14: 마이크 포그라운드 서비스 시작 실패 오류 코드 */
+    const val ERROR_MIC_SERVICE = -102
 
     enum class StartResult { STARTED, CANCELLED, NO_PERMISSION, UNAVAILABLE, FAILED }
 
@@ -97,9 +103,18 @@ object VoiceTouchController {
 
     private var timeoutRunnable: Runnable? = null
     private var watchdogRunnable: Runnable? = null
+    private var pendingStartRunnable: Runnable? = null
+    private var pendingStartSession = -1
+    private var micServiceReady = false
     private var micServiceRequested = false
+    private var sessionService: AccessibilityService? = null
+    private var sessionListenSeconds = DEFAULT_LISTEN_SECONDS
 
     val isListening: Boolean get() = listening
+
+    /** 1.2.14: 마지막 시작 실패 사유(`StartResult.FAILED` 일 때). 성공하면 null 로 지워집니다. */
+    var lastFailureReason: String? = null
+        private set
 
     fun elapsedMs(): Long {
         if (!listening || sessionStartElapsed == 0L) return 0L
@@ -129,6 +144,7 @@ object VoiceTouchController {
             cancelInternal("취소")
             return StartResult.CANCELLED
         }
+        lastFailureReason = null
 
         val seconds = listenSeconds.coerceIn(MIN_LISTEN_SECONDS, MAX_LISTEN_SECONDS)
         val micGranted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) ==
@@ -151,6 +167,8 @@ object VoiceTouchController {
         listening = true
         this.testMode = testMode
         activeListener = listener
+        sessionService = service
+        sessionListenSeconds = seconds
         speechStarted = false
         stopRequested = false
         stopRequestedAt = 0L
@@ -158,35 +176,112 @@ object VoiceTouchController {
         lastPartialAt = 0L
         lastHeard = ""
         sessionStartElapsed = SystemClock.elapsedRealtime()
+        micServiceReady = false
+        pendingStartSession = mySession
 
         VoiceTelemetry.clearError()
         VoiceTelemetry.setSession(true, testMode)
         VoiceTelemetry.setKind(VoiceTelemetry.KIND_STARTING, "시작 중…")
         VoiceTelemetry.setHeard("")
 
-        ensureMicService(ctx)
+        // 1.2.14 검토 수정: 마이크 포그라운드 서비스 시작이 성공한 것으로 확인된 뒤에만
+        // '듣는 중' 오버레이와 음성 인식을 시작합니다. 시작이 실패하면(호출 예외 또는
+        // 서비스 onStartCommand 의 startForeground 실패) 즉시 실패 사유를 알리고 세션을 끝냅니다.
+        val immediateFailure = startMicService(ctx, mySession)
+        if (immediateFailure != null) {
+            failStart(mySession, immediateFailure)
+            return StartResult.FAILED
+        }
+        val pendingTimeout = Runnable {
+            if (sessionId == mySession && !micServiceReady) {
+                failStart(mySession, "마이크 서비스 응답 시간 초과")
+            }
+        }
+        pendingStartRunnable = pendingTimeout
+        main.postDelayed(pendingTimeout, MIC_SERVICE_START_TIMEOUT_MS)
+        return StartResult.STARTED
+    }
+
+    /** 서비스가 준비를 알려 오면(성공) 실제 듣기 — 오버레이·타이머·인식기 — 를 시작합니다. */
+    private fun beginListening(mySession: Int) {
+        if (!listening || sessionId != mySession) return
+        val ctx = appCtx ?: return
+        val seconds = sessionListenSeconds
         requestDuckFocus(ctx)
         vibrate(ctx, 28L)
         VoiceOverlay.showListening(
-            service,
+            sessionService,
             ctx.getString(com.jdene.riderremote.R.string.voice_overlay_listening, seconds)
         )
 
         scheduleWatchdog(mySession)
+        val remaining = (sessionStartElapsed + seconds * 1000L - SystemClock.elapsedRealtime())
+            .coerceAtLeast(300L)
         val timeout = Runnable {
             if (listening && sessionId == mySession) {
                 finishWith(mySession, "⏱ ${seconds}초 동안 듣고 종료(일치 없음)", notifyListener = true)
             }
         }
         timeoutRunnable = timeout
-        main.postDelayed(timeout, seconds * 1000L)
+        main.postDelayed(timeout, remaining)
 
-        // 1.2.14: SpeechRecognizer 는 반드시 메인 루퍼에서 생성·호출 (살짝 늦춰 알림 서비스가 먼저 뜨게)
+        // 1.2.14: SpeechRecognizer 는 반드시 메인 루퍼에서 생성·호출
+        // (살짝 늦춰 알림 서비스가 먼저 뜨게)
         val begin = Runnable {
             if (listening && sessionId == mySession) beginRecognition(ctx, mySession)
         }
         main.postDelayed(begin, 80L)
-        return StartResult.STARTED
+    }
+
+    private fun handleMicServiceStart(session: Int, started: Boolean, reason: String) {
+        runOnMain {
+            if (session != pendingStartSession || !listening) return@runOnMain
+            if (started) {
+                pendingStartRunnable?.let { main.removeCallbacks(it) }
+                pendingStartRunnable = null
+                pendingStartSession = -1
+                micServiceReady = true
+                VoiceTelemetry.setKind(VoiceTelemetry.KIND_STARTING, "마이크 준비 완료 · 듣는 중…")
+                beginListening(session)
+            } else {
+                failStart(session, reason)
+            }
+        }
+    }
+
+    /**
+     * 1.2.14 검토 수정: 서비스 시작 실패를 정직하게 처리합니다.
+     * '듣는 중' 오버레이를 띄우거나 인식을 시작하지 않고, 실패 이유를 로그·오버레이·진단 상태에 남깁니다.
+     */
+    private fun failStart(mySession: Int, reason: String) {
+        if (sessionId != mySession) return
+        val wasListening = listening
+        val cb = activeListener
+        val svc = sessionService
+        val ctx = appCtx
+        listening = false
+        sessionId++
+        activeListener = null
+        lastFailureReason = reason
+        cleanupResources()
+        VoiceTelemetry.setSession(false, testMode)
+        VoiceTelemetry.setRms(0f)
+        val label = ctx?.getString(com.jdene.riderremote.R.string.voice_mic_service_failed, reason)
+            ?: "마이크 서비스 시작 실패: $reason"
+        val short = if (reason.length > 48) reason.take(45) + "…" else reason
+        val overlay = ctx?.getString(com.jdene.riderremote.R.string.voice_overlay_mic_failed, short)
+            ?: "마이크 서비스 시작 실패: $short"
+        Log.w(TAG, label)
+        if (wasListening) runCatching { cb?.onFinished(label, lastHeard) }
+        // 실제 모드에서는 리모콘 진단 카드(마지막 키 기록)에도 실패 이유를 남깁니다.
+        if (!testMode) runCatching { KeyDiagnostics.updateVerdict(label) }
+        // 리스너의 onFinished(publishMiss) 가 지운 오류 상태를 다시 남깁니다.
+        VoiceTelemetry.setFgsNote(label)
+        VoiceTelemetry.setError(ERROR_MIC_SERVICE, label)
+        if (ctx != null) {
+            vibrate(ctx, 90L)
+            VoiceOverlay.showNotice(svc, overlay, 2600L)
+        }
     }
 
     private fun beginRecognition(ctx: Context, mySession: Int) {
@@ -405,6 +500,11 @@ object VoiceTouchController {
         timeoutRunnable = null
         watchdogRunnable?.let { main.removeCallbacks(it) }
         watchdogRunnable = null
+        pendingStartRunnable?.let { main.removeCallbacks(it) }
+        pendingStartRunnable = null
+        pendingStartSession = -1
+        micServiceReady = false
+        sessionService = null
         val rec = recognizer
         recognizer = null
         if (rec != null) {
@@ -464,20 +564,32 @@ object VoiceTouchController {
         }
     }
 
-    private fun ensureMicService(ctx: Context) {
-        if (micServiceRequested) return
-        try {
-            ContextCompat.startForegroundService(ctx, Intent(ctx, VoiceMicForegroundService::class.java))
+    /**
+     * 마이크 포그라운드 서비스를 시작합니다.
+     * @return 즉시 예외가 나면 실패 사유 문자열, 호출이 받아들여지면 null (이후 서비스가 콜백으로 결과를 알림)
+     */
+    private fun startMicService(ctx: Context, mySession: Int): String? {
+        VoiceMicForegroundService.setStartListener { session, started, reason ->
+            handleMicServiceStart(session, started, reason)
+        }
+        return try {
+            val intent = Intent(ctx, VoiceMicForegroundService::class.java)
+                .putExtra(VoiceMicForegroundService.EXTRA_SESSION, mySession)
+            ContextCompat.startForegroundService(ctx, intent)
             micServiceRequested = true
             VoiceTelemetry.setFgsNote("마이크 알림 서비스 시작 요청")
+            null
         } catch (t: Throwable) {
             micServiceRequested = false
-            Log.w(TAG, "Could not start VoiceMicForegroundService: ${t.javaClass.simpleName}: ${t.message}")
-            VoiceTelemetry.setFgsNote("알림 서비스 시작 실패: ${t.javaClass.simpleName}")
+            VoiceMicForegroundService.setStartListener(null)
+            val reason = VoiceMicForegroundService.describeFailure(t)
+            Log.w(TAG, "Could not start VoiceMicForegroundService: $reason")
+            reason
         }
     }
 
     private fun stopMicService(ctx: Context) {
+        VoiceMicForegroundService.setStartListener(null)
         if (!micServiceRequested) return
         runCatching { ctx.stopService(Intent(ctx, VoiceMicForegroundService::class.java)) }
         micServiceRequested = false

@@ -299,4 +299,116 @@ class VoiceMatchPolicyTest {
         assertTrue(r is VoiceMatchPolicy.Resolution.Match)
         assertNotNull((r as VoiceMatchPolicy.Resolution.Match).match)
     }
+
+    // ---- 1.2.14 검토 회귀: 전체폭 Button/clickableLike + 슬라이드 문구 없음 → 탭 ----
+
+    @Test
+    fun sliderArea_fullWidthButtonWithoutSlideText_isTreatedAsTap() {
+        // 화면 1080x2400 하단 전체폭 '수락' 버튼 (넓고 낮지만 일반 Button 클래스 + 클릭 가능)
+        val fullWidthButton = node(
+            "수락",
+            rect(0, 2000, 1080, 2120),
+            clickableLike = true,
+            isButtonClass = true,
+            bottomRatio = 0.86f
+        )
+        // 영역만 보면 가로 슬라이더 영역이 맞다.
+        assertTrue(VoiceMatchPolicy.isHorizontalSliderArea(fullWidthButton.bounds, 1080f, 2400f))
+        // 하지만 Button 클래스·클릭 가능 + 슬라이드 문구 없음 → 스와이프 대상에서 제외(탭).
+        assertFalse(
+            VoiceMatchPolicy.shouldTreatAsSliderArea(fullWidthButton, 1080f, 2400f, hasSlideText = false)
+        )
+    }
+
+    @Test
+    fun sliderArea_clickableLikeWithoutSlideText_isTreatedAsTap() {
+        val fullWidthClickable = node(
+            "수락",
+            rect(0, 2000, 1080, 2120),
+            clickableLike = true,
+            isButtonClass = false,
+            bottomRatio = 0.86f
+        )
+        assertTrue(VoiceMatchPolicy.isHorizontalSliderArea(fullWidthClickable.bounds, 1080f, 2400f))
+        assertFalse(
+            VoiceMatchPolicy.shouldTreatAsSliderArea(fullWidthClickable, 1080f, 2400f, hasSlideText = false)
+        )
+    }
+
+    @Test
+    fun sliderArea_fullWidthWithSlideText_isStillSwipe() {
+        val slideText = "밀어서 수락"
+        val slideNode = node(
+            slideText,
+            rect(0, 2000, 1080, 2120),
+            clickableLike = true,
+            isButtonClass = true,
+            bottomRatio = 0.86f
+        )
+        assertTrue(
+            VoiceMatchPolicy.shouldTreatAsSliderArea(
+                slideNode, 1080f, 2400f,
+                hasSlideText = VoiceMatchPolicy.hasSlideKeyword(slideNode.text)
+            )
+        )
+    }
+
+    @Test
+    fun sliderArea_wideShortContainerWithoutButtonOrClickable_isStillSwipe() {
+        // 클래스도 클릭도 없는 넓고 낮은 컨테이너(예: 커스텀 슬라이드 바)는 슬라이드 문구가 없어도 스와이프 영역
+        val plainBar = node(
+            "",
+            rect(60, 2000, 1020, 2120),
+            clickableLike = false,
+            isButtonClass = false,
+            bottomRatio = 0.86f
+        )
+        assertTrue(
+            VoiceMatchPolicy.shouldTreatAsSliderArea(plainBar, 1080f, 2400f, hasSlideText = false)
+        )
+    }
+
+    @Test
+    fun sliderArea_smallButtonIsNeverSliderArea() {
+        val smallButton = node(
+            "수락",
+            rect(80, 900, 320, 1020),
+            clickableLike = true,
+            isButtonClass = true,
+            bottomRatio = 0.40f
+        )
+        assertFalse(
+            VoiceMatchPolicy.shouldTreatAsSliderArea(smallButton, 1080f, 2400f, hasSlideText = false)
+        )
+    }
+
+    // ---- 1.2.14 검토 회귀: 중복 선택 단어 경계 (하나요? 오인식 거부) ----
+
+    @Test
+    fun parseChoiceIndex_rejectsSyllableContainingWordsLikeHanaYo() {
+        // "하나요?" 는 "하나" 로 시작하지만 정확한 단어가 아니므로 1번으로 잡히면 안 됩니다.
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("하나요?"))
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("하나요"))
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("하나인가요?"))
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("두번째요"))
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("둘러볼게요"))
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("셋팅해줘"))
+    }
+
+    @Test
+    fun parseChoiceIndex_exactWordsStillMatch() {
+        assertEquals(0, VoiceMatchPolicy.parseChoiceIndex("하나"))
+        assertEquals(1, VoiceMatchPolicy.parseChoiceIndex("둘"))
+        assertEquals(2, VoiceMatchPolicy.parseChoiceIndex("셋"))
+        assertEquals(0, VoiceMatchPolicy.parseChoiceIndex("하나 할게"))
+        assertEquals(1, VoiceMatchPolicy.parseChoiceIndex("둘, 부탁해"))
+        assertEquals(2, VoiceMatchPolicy.parseChoiceIndex("셋!"))
+        // 띄어 쓴 순서 말("첫 번째")도 인접 토큰을 합쳐 정상 매칭합니다.
+        assertEquals(0, VoiceMatchPolicy.parseChoiceIndex("첫 번째"))
+        assertEquals(1, VoiceMatchPolicy.parseChoiceIndex("두 번째 걸로"))
+        assertEquals(2, VoiceMatchPolicy.parseChoiceIndex("세 번째"))
+        // "일번 / 이번" 거부는 그대로 유지
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("일번"))
+        assertNull(VoiceMatchPolicy.parseChoiceIndex("이번"))
+    }
 }

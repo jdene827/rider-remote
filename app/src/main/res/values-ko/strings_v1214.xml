@@ -13,6 +13,7 @@
     <string name="diag_voice_no_permission">보이스 터치 — 마이크 권한(RECORD_AUDIO)이 없습니다</string>
     <string name="diag_voice_unavailable">보이스 터치 — 이 기기에 음성 인식 서비스가 없습니다</string>
     <string name="diag_voice_failed">보이스 터치를 시작하지 못했습니다</string>
+    <string name="diag_voice_failed_reason">보이스 터치 실패 — %1$s</string>
     <string name="diag_voice_verdict_started">실행 중 — %1$s · %2$s · %3$s</string>
     <string name="diag_voice_choosing">중복 항목 %1$d개 — %2$s 중 말하세요</string>
 
@@ -25,6 +26,11 @@
     <string name="home_voice_mic_needed">마이크 권한 필요</string>
     <string name="home_voice_grant">권한 허용</string>
     <string name="home_voice_listen_summary">인식 시간 %1$d초 · 무음이면 조기 종료 · 음악은 덕킹</string>
+    <string name="home_voice_notice_short">버튼을 누른 뒤 정해진 시간(기본 %1$d초)만 듣고 말한 내용은 저장하지 않습니다. 듣는 동안 상단에 초록 마이크 표시가 뜨며, 음성은 기기 기본 음성 인식(SpeechRecognizer) 엔진이 처리할 수 있습니다.</string>
+    <string name="home_voice_notice_more">마이크 권한을 허용하지 않아도 기존 리모콘 기능은 그대로 동작합니다.</string>
+    <string name="voice_disclosure_title">마이크 사용 안내</string>
+    <string name="voice_disclosure_accept">동의하고 마이크 권한 허용</string>
+    <string name="voice_disclosure_decline">취소</string>
     <string name="home_voice_test_open">테스트 화면</string>
 
     <!-- 테스트 화면 -->
@@ -69,6 +75,8 @@
 
     <!-- 화면 위 표시·알림 -->
     <string name="voice_overlay_listening">듣는 중… %1$d초</string>
+    <string name="voice_overlay_mic_failed">마이크 서비스 시작 실패: %1$s</string>
+    <string name="voice_overlay_slide_failed">밀기 실패 — 다시 시도하세요</string>
     <string name="voice_overlay_choice_hint">같은 항목이 여러 개 — 하나 / 둘 / 셋 중 말하세요</string>
     <string name="voice_state_choosing">같은 항목 %1$d개 · 하나 / 둘 / 셋 중 말하세요</string>
     <string name="voice_visual_tap">🎤 %1$s → 누르기</string>
@@ -91,4 +99,5 @@
     <string name="voice_mic_channel_desc">보이스 터치가 말소리를 듣는 동안 표시되는 알림</string>
     <string name="voice_mic_notif_title">보이스 터치 · 듣는 중</string>
     <string name="voice_mic_notif_text">말한 글자를 화면에서 찾아 누릅니다 (마이크 사용 중)</string>
+    <string name="voice_mic_service_failed">마이크 서비스 시작 실패: %1$s</string>
 </resources>

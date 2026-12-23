@@ -161,6 +161,12 @@ class MainActivity : ComponentActivity() {
     ) { granted ->
         micPermissionGranted.value = granted
         VoiceTelemetry.setMicGranted(granted)
+        // 1.2.14 검토 수정: 스위치를 켜면서 권한을 거부했다면 스위치를 다시 OFF 로 되돌립니다.
+        if (!granted && revertVoiceEnableOnDeny) {
+            voiceEnabled.value = false
+            store.voiceEnabled = false
+        }
+        revertVoiceEnableOnDeny = false
     }
 
     /** 1.2.14: 보이스 터치(VOICE) 상태 */
@@ -168,6 +174,11 @@ class MainActivity : ComponentActivity() {
     private val micPermissionGranted = mutableStateOf(false)
     private val voiceEnabled = mutableStateOf(false)
     private val voiceListenSeconds = mutableStateOf(MacroStore.DEFAULT_VOICE_LISTEN_SECONDS)
+
+    /** 1.2.14 검토 수정: 마이크 권한 요청 전 앱 안 안내 창과, 동의 시 스위치를 켤지 여부 */
+    private val showVoiceConsent = mutableStateOf(false)
+    private val pendingVoiceEnable = mutableStateOf(false)
+    private var revertVoiceEnableOnDeny = false
 
     private val editingMacro = mutableStateOf<MacroBinding?>(null)
     private val showAddEditDialog = mutableStateOf(false)
@@ -389,7 +400,7 @@ class MainActivity : ComponentActivity() {
                                         voiceListenSeconds.value = seconds
                                         store.voiceListenSeconds = seconds
                                     },
-                                    onRequestMicPermission = ::requestMicPermission,
+                                    onRequestMicPermission = ::requestVoiceMicWithConsent,
                                     onStartTest = ::startVoiceTest,
                                     onStopTest = { VoiceTouchController.cancel() },
                                     onClearHistory = { VoiceTelemetry.clearLogs() },
@@ -416,13 +427,16 @@ class MainActivity : ComponentActivity() {
                                     micPermissionGranted = micPermissionGranted.value,
                                     voiceListenSeconds = voiceListenSeconds.value,
                                     onToggleVoice = { enabled ->
-                                        voiceEnabled.value = enabled
-                                        store.voiceEnabled = enabled
                                         if (enabled && !micPermissionGranted.value) {
-                                            requestMicPermission()
+                                            // 1.2.14 검토 수정: 시스템 권한 창 전에 앱 안 안내를 먼저 보여 줍니다.
+                                            pendingVoiceEnable.value = true
+                                            showVoiceConsent.value = true
+                                        } else {
+                                            voiceEnabled.value = enabled
+                                            store.voiceEnabled = enabled
                                         }
                                     },
-                                    onRequestMicPermission = ::requestMicPermission,
+                                    onRequestMicPermission = ::requestVoiceMicWithConsent,
                                     onOpenVoiceTest = { showVoiceTest.value = true },
                                     onOpenAccessibility = ::openAccessibilitySettings,
                                     onOpenOverlayPermission = ::openOverlaySettings,
@@ -538,6 +552,18 @@ class MainActivity : ComponentActivity() {
                                 refreshState()
                             },
                             onDismiss = { showGroupManagerDialog.value = false }
+                        )
+                    }
+
+                    // 1.2.14 검토 수정: 마이크 권한(RECORD_AUDIO)을 요청하기 전에 앱 안에서 짧게 안내합니다.
+                    if (showVoiceConsent.value) {
+                        VoiceMicDisclosureDialog(
+                            listenSeconds = voiceListenSeconds.value,
+                            onAccept = ::acceptVoiceConsent,
+                            onDismiss = {
+                                showVoiceConsent.value = false
+                                pendingVoiceEnable.value = false
+                            }
                         )
                     }
 
@@ -1098,6 +1124,25 @@ class MainActivity : ComponentActivity() {
         runCatching { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
     }
 
+    /** 1.2.14 검토 수정: 권한 요청 전에 앱 안 안내 창을 먼저 띄웁니다(스위치 켜기 아님). */
+    private fun requestVoiceMicWithConsent() {
+        pendingVoiceEnable.value = false
+        showVoiceConsent.value = true
+    }
+
+    /** 1.2.14 검토 수정: 안내에 동의하면 (필요 시 스위치를 켜고) 시스템 마이크 권한을 요청합니다. */
+    private fun acceptVoiceConsent() {
+        val enableVoice = pendingVoiceEnable.value
+        showVoiceConsent.value = false
+        pendingVoiceEnable.value = false
+        if (enableVoice) {
+            voiceEnabled.value = true
+            store.voiceEnabled = true
+        }
+        revertVoiceEnableOnDeny = enableVoice
+        requestMicPermission()
+    }
+
     /**
      * 1.2.14: 고립된 테스트 화면에서 듣기 시작.
      * 내장 샘플 화면에만 매칭하고 외부 앱은 절대 누르지 않습니다.
@@ -1112,7 +1157,7 @@ class MainActivity : ComponentActivity() {
             listener = TestVoiceSession(applicationContext)
         )
         if (result == VoiceTouchController.StartResult.NO_PERMISSION && !micPermissionGranted.value) {
-            requestMicPermission()
+            requestVoiceMicWithConsent()
         }
     }
 

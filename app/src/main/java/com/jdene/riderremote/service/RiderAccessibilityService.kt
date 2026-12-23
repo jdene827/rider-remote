@@ -12,6 +12,7 @@ import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.KeyLearn
+import com.jdene.riderremote.data.KeyPressPolicy
 import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
@@ -47,6 +48,9 @@ class RiderAccessibilityService : AccessibilityService() {
 
         /** 1.2.9: 길게 누르기 매크로가 있는 키인지 — 없으면 420ms 타이머를 걸지 않아 길게 눌러도 입력이 사라지지 않습니다. */
         var hasLongBinding = false
+
+        /** 1.2.14: 이 키의 한 번 누르기(SINGLE) 동작이 VOICE 인지 — 길게 누르기 타이머를 아예 걸지 않습니다. */
+        var singleIsVoice = false
         var longPressRunnable: Runnable? = null
         var resolveRunnable: Runnable? = null
 
@@ -165,6 +169,7 @@ class RiderAccessibilityService : AccessibilityService() {
                     val hasDouble = store.hasPressBinding(keyCode, PressType.DOUBLE, fg)
                     state.hasTripleBinding = store.hasPressBinding(keyCode, PressType.TRIPLE, fg)
                     state.hasLongBinding = store.hasPressBinding(keyCode, PressType.LONG, fg)
+                    state.singleIsVoice = store.find(keyCode, PressType.SINGLE, fg)?.actionType == ActionType.VOICE
                     state.waitForMultiTap = hasDouble || state.hasTripleBinding
                     // 길게 누르기 매크로가 없는 키는 420ms 타이머를 걸지 않습니다.
                     // (예전에는 420ms가 지나면 fire(LONG) 실패와 함께 longPressFired 가 서서
@@ -172,7 +177,9 @@ class RiderAccessibilityService : AccessibilityService() {
                 }
 
                 downKeys.add(keyCode)
-                if (state.hasLongBinding) {
+                // 1.2.14 검토 수정: SINGLE 이 VOICE 인 키는 LONG 매크로가 함께 있어도 타이머 자체를 걸지 않습니다.
+                // 첫 누름이 420ms 를 넘으면 LONG 이 먼저 실행되고 UP 에서 VOICE 가 지워지던 문제를 막습니다.
+                if (KeyPressPolicy.shouldScheduleLongPress(state.hasLongBinding, state.singleIsVoice)) {
                     scheduleLongPress(state)
                 } else {
                     cancelLongPress(state)
@@ -188,31 +195,40 @@ class RiderAccessibilityService : AccessibilityService() {
                 val state = keyStates[keyCode] ?: return false
                 cancelLongPress(state)
                 cancelStale(state)
-                if (state.longPressFired) {
-                    clearState(keyCode)
-                    return true
-                }
-
-                if (state.tapCount >= 2 && !state.hasTripleBinding) {
-                    if (!fire(keyCode, PressType.DOUBLE)) {
-                        reportMissing(button, PressType.DOUBLE)
+                when (KeyPressPolicy.upAction(
+                    tapCount = state.tapCount,
+                    hasTripleBinding = state.hasTripleBinding,
+                    waitForMultiTap = state.waitForMultiTap,
+                    longPressFired = state.longPressFired
+                )) {
+                    KeyPressPolicy.UpAction.CONSUMED_BY_LONG -> {
+                        clearState(keyCode)
+                        return true
                     }
-                    clearState(keyCode)
-                    return true
-                }
 
-                // 1.2.9: 두 번·세 번 누르기 매크로가 없는 키는 280ms 기다리지 않고
-                // UP 에서 한 번 누르기를 바로 실행합니다.
-                if (!state.waitForMultiTap) {
-                    if (!fire(keyCode, PressType.SINGLE)) {
-                        reportMissing(button, PressType.SINGLE)
+                    KeyPressPolicy.UpAction.DOUBLE -> {
+                        if (!fire(keyCode, PressType.DOUBLE)) {
+                            reportMissing(button, PressType.DOUBLE)
+                        }
+                        clearState(keyCode)
+                        return true
                     }
-                    clearState(keyCode)
-                    return true
-                }
 
-                scheduleResolve(state)
-                return true
+                    // 1.2.9: 두 번·세 번 누르기 매크로가 없는 키는 280ms 기다리지 않고
+                    // UP 에서 한 번 누르기를 바로 실행합니다.
+                    KeyPressPolicy.UpAction.SINGLE -> {
+                        if (!fire(keyCode, PressType.SINGLE)) {
+                            reportMissing(button, PressType.SINGLE)
+                        }
+                        clearState(keyCode)
+                        return true
+                    }
+
+                    KeyPressPolicy.UpAction.WAIT_RESOLVE -> {
+                        scheduleResolve(state)
+                        return true
+                    }
+                }
             }
         }
         return false
@@ -228,11 +244,13 @@ class RiderAccessibilityService : AccessibilityService() {
             if (current.keyCode !in downKeys) return@Runnable
             // 1.2.14: 이 키의 바로 누르기 동작이 VOICE(보이스 터치)이고 이미 듣고 있다면
             // 길게 누르기 타이머(longPressTask)를 건너뜁니다 — 같은 버튼에서 VOICE 가 두 번 실행되는 것을 막습니다.
-            val voiceAlreadyListening = VoiceTouchController.isListening &&
-                this@RiderAccessibilityService.store.find(
-                    current.keyCode, PressType.SINGLE, foregroundPackage()
-                )?.actionType == ActionType.VOICE
-            if (voiceAlreadyListening) return@Runnable
+            // (보통은 DOWN 에서 KeyPressPolicy 로 타이머 자체를 걸지 않지만, 방어적으로 한 번 더 확인합니다.)
+            val singleIsVoice = this@RiderAccessibilityService.store.find(
+                current.keyCode, PressType.SINGLE, foregroundPackage()
+            )?.actionType == ActionType.VOICE
+            if (KeyPressPolicy.shouldSkipLongPressAtFire(singleIsVoice, VoiceTouchController.isListening)) {
+                return@Runnable
+            }
             // 1.2.9: 길게 누르기 매크로가 실제로 실행됐을 때만 길게 누르기로 소비합니다.
             // 실행되지 않았으면(매크로가 없어졌거나 실행할 수 없으면) UP 에서 한 번 누르기로 처리됩니다.
             if (fire(current.keyCode, PressType.LONG)) {
@@ -519,7 +537,14 @@ class RiderAccessibilityService : AccessibilityService() {
             VoiceTouchController.StartResult.CANCELLED -> getString(R.string.diag_voice_cancelled)
             VoiceTouchController.StartResult.NO_PERMISSION -> getString(R.string.diag_voice_no_permission)
             VoiceTouchController.StartResult.UNAVAILABLE -> getString(R.string.diag_voice_unavailable)
-            VoiceTouchController.StartResult.FAILED -> getString(R.string.diag_voice_failed)
+            VoiceTouchController.StartResult.FAILED -> {
+                val reason = VoiceTouchController.lastFailureReason
+                if (reason.isNullOrBlank()) {
+                    getString(R.string.diag_voice_failed)
+                } else {
+                    getString(R.string.diag_voice_failed_reason, reason)
+                }
+            }
         }
         if (reportAtMillis != null) {
             KeyDiagnostics.updateVerdictIf(reportAtMillis, verdict)

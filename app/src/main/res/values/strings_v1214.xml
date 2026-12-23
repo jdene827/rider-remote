@@ -13,6 +13,7 @@
     <string name="diag_voice_no_permission">Voice Touch — microphone permission (RECORD_AUDIO) is missing</string>
     <string name="diag_voice_unavailable">Voice Touch — no speech recognition service on this device</string>
     <string name="diag_voice_failed">Voice Touch could not start</string>
+    <string name="diag_voice_failed_reason">Voice Touch failed — %1$s</string>
     <string name="diag_voice_verdict_started">Running — %1$s · %2$s · %3$s</string>
     <string name="diag_voice_choosing">%1$d duplicate items — say %2$s</string>
 
@@ -25,6 +26,11 @@
     <string name="home_voice_mic_needed">Microphone permission needed</string>
     <string name="home_voice_grant">Allow</string>
     <string name="home_voice_listen_summary">Listen %1$ds · stops on silence · ducks music</string>
+    <string name="home_voice_notice_short">Listens only for the set time (default %1$ds) after a button press and does not save what you say. While listening, a green microphone indicator appears at the top, and your speech may be processed by the device\'s default speech recognition (SpeechRecognizer) engine.</string>
+    <string name="home_voice_notice_more">Existing remote features keep working even if you do not allow the microphone permission.</string>
+    <string name="voice_disclosure_title">Microphone use notice</string>
+    <string name="voice_disclosure_accept">Agree and allow microphone</string>
+    <string name="voice_disclosure_decline">Cancel</string>
     <string name="home_voice_test_open">Test screen</string>
 
     <!-- Test screen -->
@@ -69,6 +75,8 @@
 
     <!-- On-screen overlay / notification -->
     <string name="voice_overlay_listening">Listening… %1$ds</string>
+    <string name="voice_overlay_mic_failed">Mic service start failed: %1$s</string>
+    <string name="voice_overlay_slide_failed">Slide failed — try again</string>
     <string name="voice_overlay_choice_hint">Several items match — say one / two / three</string>
     <string name="voice_state_choosing">%1$d matching items · say one / two / three</string>
     <string name="voice_visual_tap">🎤 %1$s → tap</string>
@@ -91,4 +99,5 @@
     <string name="voice_mic_channel_desc">Shown while Voice Touch is listening to speech</string>
     <string name="voice_mic_notif_title">Voice Touch · listening</string>
     <string name="voice_mic_notif_text">Finds and taps the spoken text on screen (microphone in use)</string>
+    <string name="voice_mic_service_failed">Mic service start failed: %1$s</string>
 </resources>

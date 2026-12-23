@@ -32,6 +32,32 @@ class VoiceMicForegroundService : Service() {
         const val CHANNEL_ID = "voice_touch_mic"
         const val NOTIF_ID = 7101
         const val ACTION_STOP = "com.jdene.riderremote.VOICE_FGS_STOP"
+        const val EXTRA_SESSION = "voice_session"
+
+        /**
+         * 1.2.14 검토 수정: 서비스 시작(포그라운드 전환)의 성공/실패를 VoiceTouchController 에 알립니다.
+         * 호출: (sessionId, started, reason). 같은 프로세스·메인 스레드에서만 씁니다.
+         */
+        private var startListener: ((Int, Boolean, String) -> Unit)? = null
+
+        fun setStartListener(listener: ((Int, Boolean, String) -> Unit)?) {
+            startListener = listener
+        }
+
+        /** 예외 이름과 메시지를 한 줄 실패 사유로 만듭니다. */
+        fun describeFailure(t: Throwable): String {
+            val name = t.javaClass.simpleName.ifBlank { t.javaClass.name }
+            val msg = t.message?.trim().orEmpty()
+            return if (msg.isEmpty()) name else "$name: $msg"
+        }
+
+        private fun notifyStarted(session: Int) {
+            startListener?.invoke(session, true, "")
+        }
+
+        private fun notifyFailed(session: Int, reason: String) {
+            startListener?.invoke(session, false, reason)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -46,6 +72,7 @@ class VoiceMicForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        val session = intent?.getIntExtra(EXTRA_SESSION, -1) ?: -1
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_voice_mic)
             .setContentTitle(getString(R.string.voice_mic_notif_title))
@@ -71,13 +98,18 @@ class VoiceMicForegroundService : Service() {
                 startForeground(NOTIF_ID, notification)
             }
         } catch (t: Throwable) {
-            // RECORD_AUDIO 권한 없음 / 백그라운드 시작 제한 등 — 크래시 없이 진단만 남깁니다.
-            Log.w(TAG, "startForeground(microphone) failed: ${t.javaClass.simpleName}: ${t.message}")
-            VoiceTelemetry.setFgsNote("알림 서비스 시작 실패: ${t.javaClass.simpleName}")
+            // RECORD_AUDIO 권한 없음 / 백그라운드 시작 제한(SecurityException·
+            // ForegroundServiceStartNotAllowedException·IllegalStateException 등) — 크래시 없이
+            // 실패 사유를 컨트롤러와 진단에 그대로 알리고 끝냅니다.
+            val reason = describeFailure(t)
+            Log.w(TAG, "startForeground(microphone) failed: $reason")
+            VoiceTelemetry.setFgsNote(getString(R.string.voice_mic_service_failed, reason))
+            notifyFailed(session, reason)
             stopSelf()
             return START_NOT_STICKY
         }
         VoiceTelemetry.setFgsNote("마이크 알림 서비스 ON")
+        notifyStarted(session)
         return START_NOT_STICKY
     }
 

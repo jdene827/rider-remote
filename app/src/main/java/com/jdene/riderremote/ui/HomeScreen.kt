@@ -354,6 +354,21 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(Modifier.height(4.dp))
+                            // 1.2.14 검토 수정: 마이크 권한을 요청하기 전에 앱 안에서 짧게 안내합니다.
+                            Text(
+                                text = stringResource(R.string.home_voice_notice_short, voiceListenSeconds),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!micPermissionGranted) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = stringResource(R.string.home_voice_notice_more),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         Spacer(Modifier.width(8.dp))
                         if (!micPermissionGranted) {

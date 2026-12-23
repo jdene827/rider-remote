@@ -235,23 +235,53 @@ object VoiceMatchPolicy {
         return if (distinct.size >= 2) distinct else emptyList()
     }
 
-    /** `하나 / 둘 / 셋`, `첫번째 / 두번째 / 세번째`(첫째·둘째·셋째 포함) → 0-based 위치. 아니면 null */
-    fun parseChoiceIndex(heard: String): Int? {
-        val n = normalize(heard)
-        if (n.isEmpty()) return null
-        val words = listOf(
-            0 to listOf("하나", "첫번째", "첫째", "한번째"),
-            1 to listOf("둘", "두번째", "둘째"),
-            2 to listOf("셋", "세번째", "셋째")
-        )
-        for ((index, tokens) in words) {
-            if (n in tokens) return index
+    private val CHOICE_WORDS: List<Pair<Int, Set<String>>> = listOf(
+        0 to setOf("하나", "첫번째", "첫째", "한번째"),
+        1 to setOf("둘", "두번째", "둘째"),
+        2 to setOf("셋", "세번째", "셋째")
+    )
+
+    /** 공백·문장부호를 기준으로 끊은 단어 토큰(한글·영문·숫자만 남김). */
+    private fun choiceTokens(heard: String): List<String> {
+        val tokens = ArrayList<String>()
+        val sb = StringBuilder()
+        for (ch in heard.lowercase()) {
+            if (ch.isLetterOrDigit()) {
+                sb.append(ch)
+            } else if (sb.isNotEmpty()) {
+                tokens.add(sb.toString())
+                sb.setLength(0)
+            }
         }
-        for ((index, tokens) in words) {
-            if (tokens.any { token ->
-                    if (token.length >= 2) n.contains(token) else n.startsWith(token)
-                }
-            ) return index
+        if (sb.isNotEmpty()) tokens.add(sb.toString())
+        return tokens
+    }
+
+    private fun choiceIndexWord(token: String): Int? {
+        for ((index, words) in CHOICE_WORDS) {
+            if (token in words) return index
+        }
+        return null
+    }
+
+    /**
+     * `하나 / 둘 / 셋`, `첫번째 / 두번째 / 세번째`(첫째·둘째·셋째 포함) → 0-based 위치. 아니면 null.
+     *
+     * 1.2.14 검토 수정: 공백·문장부호로 끊은 **정확한 단어 토큰**만 받습니다.
+     * 예전처럼 `normalize` 결과에서 부분 문자열을 찾으면 "하나요?" 같은 문장이 "하나" 로 잡혀
+     * 중복 선택을 잘못 고르는 문제가 있었습니다. `일번 / 이번` 거부는 그대로 유지합니다.
+     * "첫 번째" 처럼 띄어 쓴 순서 말은 인접한 두 토큰을 합쳐(`첫` + `번째`) 하나의 단어로 봅니다.
+     */
+    fun parseChoiceIndex(heard: String): Int? {
+        val tokens = choiceTokens(heard)
+        if (tokens.isEmpty()) return null
+        var i = 0
+        while (i < tokens.size) {
+            choiceIndexWord(tokens[i])?.let { return it }
+            if (i + 1 < tokens.size) {
+                choiceIndexWord(tokens[i] + tokens[i + 1])?.let { return it }
+            }
+            i++
         }
         return null
     }
@@ -261,6 +291,25 @@ object VoiceMatchPolicy {
         if (screenWidth <= 0f || screenHeight <= 0f || bounds.isEmpty) return false
         return bounds.width >= screenWidth * 0.45f &&
             bounds.height in 1..(screenHeight * 0.30f).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * 화면 폭 45% 이상·높이 30% 이하인 넓고 낮은 영역을 실제로 **스와이프 대상**으로 볼지 판단합니다.
+     *
+     * 1.2.14 검토 수정: 하단 전체폭 `수락` 버튼처럼 영역만 넓고 낮은 일반 버튼(`Button` 클래스 또는
+     * 클릭 가능한 노드)인데 슬라이드 문구("밀어서/슬라이드/밀기" 등)가 없으면 스와이프로 오판하지 않고
+     * 일반 탭으로 처리하도록 제외합니다.
+     */
+    fun shouldTreatAsSliderArea(
+        node: Node,
+        screenWidth: Float,
+        screenHeight: Float,
+        hasSlideText: Boolean
+    ): Boolean {
+        if (!isHorizontalSliderArea(node.bounds, screenWidth, screenHeight)) return false
+        val looksLikeButton = node.isButtonClass || node.clickableLike
+        if (looksLikeButton && !hasSlideText) return false
+        return true
     }
 
     // ------------------------------------------------------------------ 후보 해석

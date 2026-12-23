@@ -251,7 +251,14 @@ object VoiceActionEngine {
                 heard = pendingHeard,
                 action = service.getString(R.string.voice_action_choose),
                 elapsedMs = elapsedMs,
-                note = service.getString(R.string.voice_note_choice_start_failed, result.name)
+                note = service.getString(
+                    R.string.voice_note_choice_start_failed,
+                    if (result == VoiceTouchController.StartResult.FAILED) {
+                        VoiceTouchController.lastFailureReason ?: result.name
+                    } else {
+                        result.name
+                    }
+                )
             )
         }
     }
@@ -276,8 +283,10 @@ object VoiceActionEngine {
             return
         }
         val (screenW, screenH) = DisplayGeometry.sizeOf(service)
-        val slideByText = rowHasSlideText(item.info)
-        val sliderArea = VoiceMatchPolicy.isHorizontalSliderArea(item.node.bounds, screenW, screenH)
+        val slideByText = rowHasSlideText(item.info) || VoiceMatchPolicy.hasSlideKeyword(item.node.text)
+        // 1.2.14 검토 수정: 넓고 낮은 영역이라도 Button 클래스·클릭 가능한 노드에 슬라이드 문구가 없으면
+        // 하단 전체폭 '수락' 같은 일반 버튼으로 보고 스와이프 대신 탭으로 처리합니다.
+        val sliderArea = VoiceMatchPolicy.shouldTreatAsSliderArea(item.node, screenW, screenH, slideByText)
         val needSlide = forceSwipe || slideByText || sliderArea
 
         if (needSlide) {
@@ -302,6 +311,7 @@ object VoiceActionEngine {
                 heard, service.getString(R.string.voice_action_slide), elapsedMs,
                 service.getString(R.string.diag_reason_unknown)
             )
+            notifySlideFailed(service)
             return
         }
         val startX = (bar.left + bar.width() * 0.12f).coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
@@ -312,6 +322,7 @@ object VoiceActionEngine {
                 heard, service.getString(R.string.voice_action_slide), elapsedMs,
                 service.getString(R.string.diag_reason_unknown)
             )
+            notifySlideFailed(service)
             return
         }
         ExecutionVisual.swipe(
@@ -336,6 +347,8 @@ object VoiceActionEngine {
                             heard, service.getString(R.string.voice_action_slide), elapsedMs,
                             service.getString(R.string.diag_reason_gesture_cancelled)
                         )
+                        // 1.2.14 검토 수정: 스와이프가 취소·실패하면 진동과 짧은 오버레이 안내를 띄웁니다.
+                        notifySlideFailed(service)
                     }
                 },
                 null
@@ -346,7 +359,18 @@ object VoiceActionEngine {
                 heard, service.getString(R.string.voice_action_slide), elapsedMs,
                 service.getString(R.string.diag_reason_gesture_rejected)
             )
+            notifySlideFailed(service)
         }
+    }
+
+    /** 1.2.14: 스와이프 실패(취소·거부·경계 없음) 안내 — 진동 + 짧은 오버레이 문구 */
+    private fun notifySlideFailed(service: AccessibilityService) {
+        VoiceTouchController.vibrate(service, 90L)
+        VoiceOverlay.showNotice(
+            service,
+            service.getString(R.string.voice_overlay_slide_failed),
+            2200L
+        )
     }
 
     private fun executeClick(
@@ -359,12 +383,6 @@ object VoiceActionEngine {
         screenH: Float
     ) {
         val target = item.target
-        val rect = Rect()
-        (target ?: item.info).getBoundsInScreen(rect)
-        if (rect.width() <= 0 || rect.height() <= 0) item.info.getBoundsInScreen(rect)
-        val cx = rect.exactCenterX().coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
-        val cy = rect.exactCenterY().coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
-
         val tryNodes = ArrayList<AccessibilityNodeInfo>()
         target?.let { tryNodes.add(it) }
         tryNodes.add(item.info)
@@ -379,6 +397,12 @@ object VoiceActionEngine {
                 break
             }
         }
+        // 1.2.14 검토 수정: 제스처 탭 폴백 좌표는 큰 조상 컨테이너(target)가 아니라
+        // 말한 노드(item.info)의 중심으로 둡니다. (item.node.bounds 가 item.info 의 화면 영역입니다.)
+        val textBounds = item.node.bounds
+        val cx = textBounds.centerX.coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
+        val cy = textBounds.centerY.coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
+
         ExecutionVisual.tap(service, cx, cy, service.getString(R.string.voice_visual_tap, matchedText))
         VoiceTouchController.vibrate(service, 45L)
         if (nodeClicked) {
@@ -811,14 +835,22 @@ object VoiceTestEngine {
                 heard = pendingHeard,
                 action = context.getString(R.string.voice_action_choose),
                 elapsedMs = elapsedMs,
-                note = context.getString(R.string.voice_note_choice_start_failed, result.name)
+                note = context.getString(
+                    R.string.voice_note_choice_start_failed,
+                    if (result == VoiceTouchController.StartResult.FAILED) {
+                        VoiceTouchController.lastFailureReason ?: result.name
+                    } else {
+                        result.name
+                    }
+                )
             )
         }
     }
 
     private fun describeTestAction(node: VoiceMatchPolicy.Node, forceSwipe: Boolean): String {
-        val slide = forceSwipe || VoiceMatchPolicy.hasSlideKeyword(node.text) ||
-            VoiceMatchPolicy.isHorizontalSliderArea(node.bounds, MOCK_SCREEN_W, MOCK_SCREEN_H)
+        val hasSlideText = VoiceMatchPolicy.hasSlideKeyword(node.text)
+        val slide = forceSwipe || hasSlideText ||
+            VoiceMatchPolicy.shouldTreatAsSliderArea(node, MOCK_SCREEN_W, MOCK_SCREEN_H, hasSlideText)
         return if (slide) {
             "오른쪽 슬라이드 (테스트)"
         } else {
