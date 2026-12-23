@@ -646,7 +646,10 @@ object VoiceMatchPolicy {
             VoiceBuiltin.INSPECT_BUTTONS,
             "버튼 이름", "버튼이름", "이름 보기", "이름보기",
             "버튼 보기", "버튼보기", "숨은 이름", "숨은이름",
-            "아이콘 이름", "아이콘이름"
+            "아이콘 이름", "아이콘이름",
+            // 1.2.14 v12: Google 음성인식이 `버튼 이름`을 영어 `button name` / `button` 등으로 받았을 때 대비.
+            // 정확 토큰 일치 + 최종 결과(isFinal)에서만 실행하므로 오클릭 위험은 없습니다. (`#38456`)
+            "button name", "button names", "buttons", "button", "show buttons", "show names"
         )
     }
 
@@ -776,6 +779,22 @@ object VoiceMatchPolicy {
     /** 1.2.14 v6: 이 고정 명령을 지금(isFinal) 실행해도 되는지 봅니다. */
     fun canExecuteFixedCommand(fixed: FixedCommand, isFinal: Boolean): Boolean =
         isFinal || !requiresFinalResult(fixed)
+
+    /**
+     * 1.2.14 v12 수정 (`#38456`): 일반 화면 글자 매칭([resolve]) 결과도 최종 인식 결과(`isFinal == true`)일 때만 실행합니다.
+     *
+     * `버튼 이름` / `버튼 보기` 를 말하는 도중 중간 인식(`"버튼"`, `"신규…"` 등)이 일반 매칭([resolve])으로 떨어져
+     * 화면의 `신규배차` 같은 엉뚱한 버튼을 즉시 탭하던 오클릭을 막습니다. `NoMatch` 는 실행 대상이 아니므로 막을 필요가 없습니다.
+     */
+    fun requiresFinalResult(resolution: Resolution): Boolean = when (resolution) {
+        is Resolution.Match -> true
+        is Resolution.Duplicate -> true
+        is Resolution.NoMatch -> false
+    }
+
+    /** 1.2.14 v12: 이 일반 화면 매칭 결과를 지금(isFinal) 실행해도 되는지 봅니다. */
+    fun canExecuteResolution(resolution: Resolution, isFinal: Boolean): Boolean =
+        isFinal || !requiresFinalResult(resolution)
 
     /** 커스텀 좌표 명령의 저장 화면 크기와 지금 화면이 맞는지 판정 결과. */
     enum class CustomScreenCheck {

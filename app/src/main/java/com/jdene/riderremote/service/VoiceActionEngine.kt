@@ -216,6 +216,9 @@ object VoiceActionEngine {
             }
 
             is VoiceMatchPolicy.Resolution.Match -> {
+                // 1.2.14 v12 수정(`#38456`): 일반 화면 글자 매칭도 최종 인식 결과(isFinal)일 때만 실행합니다.
+                // 중간 인식("버튼", "신규…")이 `신규배차` 같은 엉뚱한 버튼을 즉시 탭하던 오클릭을 막습니다.
+                if (!VoiceMatchPolicy.canExecuteResolution(resolution, isFinal)) return false
                 VoiceTouchController.stopNow()
                 lastExecuteAt = now
                 lastExecutedNorm = firstNorm
@@ -228,6 +231,8 @@ object VoiceActionEngine {
             }
 
             is VoiceMatchPolicy.Resolution.Duplicate -> {
+                // 1.2.14 v12 수정(`#38456`): 중복 선택 배지도 최종 인식 결과(isFinal)에서만 띄웁니다.
+                if (!VoiceMatchPolicy.canExecuteResolution(resolution, isFinal)) return false
                 VoiceTouchController.stopNow()
                 lastExecuteAt = now
                 lastExecutedNorm = firstNorm
@@ -1323,6 +1328,8 @@ object VoiceTestEngine {
             is VoiceMatchPolicy.Resolution.NoMatch -> return false
 
             is VoiceMatchPolicy.Resolution.Match -> {
+                // 1.2.14 v12 수정(`#38456`): 테스트 모드도 일반 화면 글자 매칭은 최종 결과일 때만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteResolution(resolution, isFinal)) return false
                 VoiceTouchController.stopNow()
                 val node = resolution.match.node
                 val action = describeTestAction(node, resolution.forceSwipe)
@@ -1339,6 +1346,7 @@ object VoiceTestEngine {
             }
 
             is VoiceMatchPolicy.Resolution.Duplicate -> {
+                if (!VoiceMatchPolicy.canExecuteResolution(resolution, isFinal)) return false
                 VoiceTouchController.stopNow()
                 startChoice(context, resolution, elapsedMs)
                 return true
