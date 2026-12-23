@@ -183,15 +183,54 @@ object VoiceMatchPolicy {
         return null
     }
 
-    private fun sameRegion(a: IntRect, b: IntRect): Boolean {
+    /**
+     * 1.2.14 수정: 두 노드 영역이 실질적으로 **같은 버튼 하나**(바깥 컨테이너 + 안쪽 글자 등)를 가리키는지 봅니다.
+     *
+     * - 한쪽이 다른 쪽을 포함하거나 겹친 면적이 작은 쪽 면적의 절반 이상이면 같은 버튼 영역입니다.
+     * - 겹치지 않아도 중심 거리가 큰 쪽 폭·높이의 절반 이내(최소 24px)면 같은 영역으로 봅니다.
+     *   기기 해상도(밀도)마다 픽셀 값이 달라지므로 고정 24px 대신 영역 크기 비율로 판단합니다.
+     *
+     * 서로 떨어져 있는 같은 이름 버튼(배달 요청 1/2/3의 `수락` 등)은 겹치지도, 중심이 가깝지도 않아
+     * 여전히 서로 다른 버튼으로 구분됩니다.
+     */
+    fun sameButtonArea(a: IntRect, b: IntRect): Boolean {
+        if (a.isEmpty || b.isEmpty) {
+            val dx = kotlin.math.abs(a.centerX - b.centerX)
+            val dy = kotlin.math.abs(a.centerY - b.centerY)
+            return dx < 24f && dy < 24f
+        }
+        // 1) 겹침·포함: 겹친 면적이 작은 쪽 면적의 절반 이상 (한쪽이 다른 쪽을 포함하면 자동으로 참)
+        val overlapL = maxOf(a.left, b.left)
+        val overlapT = maxOf(a.top, b.top)
+        val overlapR = minOf(a.right, b.right)
+        val overlapB = minOf(a.bottom, b.bottom)
+        if (overlapR > overlapL && overlapB > overlapT) {
+            val overlap = (overlapR - overlapL).toLong() * (overlapB - overlapT).toLong()
+            val smaller = minOf(
+                a.width.toLong() * a.height.toLong(),
+                b.width.toLong() * b.height.toLong()
+            )
+            if (smaller > 0L && overlap * 2L >= smaller) return true
+        }
+        // 2) 중심 거리가 큰 쪽 폭·높이의 절반 이내
         val dx = kotlin.math.abs(a.centerX - b.centerX)
         val dy = kotlin.math.abs(a.centerY - b.centerY)
-        return dx < 24f && dy < 24f
+        val halfW = maxOf(a.width, b.width) * 0.5f
+        val halfH = maxOf(a.height, b.height) * 0.5f
+        return dx <= maxOf(halfW, 24f) && dy <= maxOf(halfH, 24f)
+    }
+
+    /** 같은 버튼 영역으로 합칠 때 클릭 가능한 바깥 컨테이너·버튼 노드를 우선합니다. */
+    private fun preferForSameButton(candidate: Node, current: Node): Boolean {
+        if (candidate.clickableLike != current.clickableLike) return candidate.clickableLike
+        if (candidate.isButtonClass != current.isButtonClass) return candidate.isButtonClass
+        return false
     }
 
     /**
      * 말한 글자(query)와 맞는 노드를 점수 높은 순서로 돌려줍니다.
-     * 같은 글자·같은 자리에서 나온 중복 항목(text 와 contentDescription 등)은 하나로 합칩니다.
+     * 같은 버튼 영역에서 같은 글자가 겹쳐 나온 것(바깥 컨테이너 contentDescription + 안쪽 TextView text,
+     * 또는 text + contentDescription)은 하나로 합칩니다.
      */
     fun rankMatches(query: String, nodes: List<Node>): List<NodeMatch> {
         val q = normalize(query)
@@ -206,10 +245,16 @@ object VoiceMatchPolicy {
                 .thenBy { if (it.tier == Tier.EXACT) 0 else if (it.tier == Tier.CONTAINS_SHORT) 1 else 2 }
                 .thenByDescending { it.node.bottomRatio }
         )
-        // 같은 자리에서 같은 글자가 겹쳐 나온 것(text + contentDescription)은 하나만 남깁니다.
+        // 같은 버튼 영역에서 같은 글자가 겹쳐 나온 것(text + contentDescription, 부모 + 자식)은 하나만 남깁니다.
         val kept = ArrayList<NodeMatch>(raw.size)
         for (m in raw) {
-            if (kept.any { sameRegion(it.node.bounds, m.node.bounds) && normalize(it.node.text) == normalize(m.node.text) }) {
+            val dupIndex = kept.indexOfFirst {
+                normalize(it.node.text) == normalize(m.node.text) &&
+                    sameButtonArea(it.node.bounds, m.node.bounds)
+            }
+            if (dupIndex >= 0) {
+                val current = kept[dupIndex]
+                if (preferForSameButton(m.node, current.node)) kept[dupIndex] = m
                 continue
             }
             kept.add(m)
@@ -227,7 +272,7 @@ object VoiceMatchPolicy {
         val distinct = ArrayList<NodeMatch>()
         for (m in matches) {
             if (m.tier != best.tier) continue
-            if (distinct.none { sameRegion(it.node.bounds, m.node.bounds) }) {
+            if (distinct.none { sameButtonArea(it.node.bounds, m.node.bounds) }) {
                 distinct.add(m)
                 if (distinct.size >= max) break
             }

@@ -1,5 +1,8 @@
 package com.jdene.riderremote.ui
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -65,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -88,6 +92,19 @@ import com.jdene.riderremote.ui.theme.RiderPalette
 private val PillShape = RoundedCornerShape(999.dp)
 private val CardShape = RoundedCornerShape(16.dp)
 private val ButtonShape = RoundedCornerShape(14.dp)
+
+/** 1.2.14: 바로(Baro) 앱 — 플로팅 앱에서도 보이스 터치 ON/OFF 를 제어할 수 있습니다. */
+private const val BARO_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=app.baro"
+
+/** 바로 앱의 Play 스토어 설치 화면을 기본 브라우저/스토어 앱으로 엽니다. */
+private fun openBaroPlayStore(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(BARO_PLAY_STORE_URL))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,6 +148,7 @@ fun HomeScreen(
     onImportBackup: () -> Unit
 ) {
     val groupRevision by GroupStateBus.revision.collectAsState()
+    val context = LocalContext.current
     LaunchedEffect(groupRevision) {
         // GroupStateBus 갱신 시 recomposition 유도
     }
@@ -436,6 +454,17 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    TileDivider()
+                    // 1.2.14: 바로(Baro) 플로팅 앱 연동 안내 — 탭하면 Play 스토어의 바로 설치 화면을 엽니다.
+                    Text(
+                        text = stringResource(R.string.home_voice_baro_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { openBaroPlayStore(context) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
             }

@@ -185,8 +185,8 @@
     <!-- Voice Touch toggle from another app (Baro floating button) -->
     <string name="voice_toggle_on">Voice Touch ON</string>
     <string name="voice_toggle_off">Voice Touch OFF</string>
-    <string name="voice_toggle_blocked_no_mic">Cannot turn on Voice Touch — microphone permission (RECORD_AUDIO) is required</string>
-    <string name="voice_toggle_blocked_no_service">Cannot turn on Voice Touch — turn on the accessibility service first</string>
+    <string name="voice_toggle_blocked_no_mic">Microphone permission (RECORD_AUDIO) required</string>
+    <string name="voice_toggle_blocked_no_service">Turn on the accessibility service first</string>
 
     <!-- Floating ON/OFF button of Remote Switch itself -->
     <string name="home_voice_floating_title">Show floating ON/OFF button</string>
@@ -198,4 +198,5 @@
     <string name="toast_voice_floating_needs_service">Turn on the accessibility service and the floating button appears automatically.</string>
     <string name="voice_floating_content_desc">Voice Touch ON/OFF floating button</string>
     <string name="home_voice_direction_hint">Built-in directions: "up" = finger 72%→28% (bottom→top) · "down" = 28%→72% · "left/right" = 72%↔28% horizontally · "back" = Back</string>
+    <string name="home_voice_baro_hint">You can also add a Voice Touch ON/OFF button in the Baro floating app to control it.</string>
 </resources>

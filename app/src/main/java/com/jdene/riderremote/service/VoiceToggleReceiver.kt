@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
-import android.widget.Toast
 
 /**
  * 1.2.14: `바로` 플로팅 버튼 등 다른 앱/위젯에서 보내는 보이스 터치 마스터 스위치 토글.
@@ -17,7 +16,7 @@ import android.widget.Toast
  *  - 바꾸는 것은 `MacroStore.voiceEnabled` 뿐입니다(다른 설정·매크로는 건드리지 않음).
  *  - 마이크 권한(RECORD_AUDIO)이 없거나 접근성 서비스가 꺼져 있으면 **켜지 않고** 안내만 합니다.
  *  - 켤 때 `상시 듣기`가 켜져 있었으면 함께 시작하고, 끌 때는 진행 중인 듣기·상시 듣기를 즉시 멈춥니다.
- *  - 결과는 토스트 + (가능하면) 화면 위 짧은 오버레이로 `보이스 터치 ON/OFF` 를 알립니다.
+ *  - 결과는 오버레이 알약 **하나만**(안 되면 짧은 토스트 하나만) 1.1초 동안 `보이스 터치 ON/OFF` 를 알립니다.
  *  - 실제 토글 규칙은 리모콘 자체의 플로팅 버튼과 같은 [VoiceToggleController] 를 씁니다.
  */
 class VoiceToggleReceiver : BroadcastReceiver() {
@@ -26,10 +25,7 @@ class VoiceToggleReceiver : BroadcastReceiver() {
         if (intent?.action != ACTION_TOGGLE_VOICE) return
         val app = context.applicationContext
         val outcome = VoiceToggleController.toggle(app)
-        runCatching { Toast.makeText(app, outcome.message, Toast.LENGTH_SHORT).show() }
-        RiderAccessibilityService.instance?.let { svc ->
-            runCatching { VoiceOverlay.showNotice(svc, outcome.message, 2000L) }
-        }
+        VoiceToggleController.showFeedback(app, RiderAccessibilityService.instance, outcome)
     }
 
     companion object {

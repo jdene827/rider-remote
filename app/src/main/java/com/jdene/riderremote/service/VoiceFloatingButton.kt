@@ -16,7 +16,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
-import android.widget.Toast
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
 import kotlin.math.abs
@@ -71,7 +70,8 @@ object VoiceFloatingButton {
         try {
             val manager = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val density = service.resources.displayMetrics.density
-            val size = (58 * density).toInt()
+            // 1.2.14 수정: ON/OFF 글자가 테두리 안에 여유 있게 들어가도록 원형 버튼을 66dp 로 넓혔습니다.
+            val size = (66 * density).toInt()
             val (screenW, screenH) = DisplayGeometry.sizeOf(service)
             val store = MacroStore(service)
             val maxX = (screenW.toInt() - size).coerceAtLeast(0)
@@ -176,11 +176,10 @@ object VoiceFloatingButton {
         }
     }
 
-    /** 톡 탭: 보이스 터치 ON/OFF 토글 + 안내(토스트·화면 위 알약) */
+    /** 톡 탭: 보이스 터치 ON/OFF 토글 + 짧은 안내(오버레이 알약 우선, 안 되면 짧은 토스트) */
     private fun handleTap(service: AccessibilityService) {
         val outcome = runCatching { VoiceToggleController.toggle(service) }.getOrNull() ?: return
-        runCatching { Toast.makeText(service, outcome.message, Toast.LENGTH_SHORT).show() }
-        runCatching { VoiceOverlay.showNotice(service, outcome.message, 2000L) }
+        VoiceToggleController.showFeedback(service, service, outcome)
         view?.invalidate()
     }
 
@@ -220,6 +219,7 @@ object VoiceFloatingButton {
 
             val cx = w / 2f
             val cy = h / 2f
+            // 66dp 버튼 기준: 배경 반지름 30dp, 테두리 안쪽 경계 27dp
             val radius = minOf(w, h) / 2f - dp(3f)
 
             // 배경 원 — ON: 청록 / OFF: 어두운 회색
@@ -235,27 +235,29 @@ object VoiceFloatingButton {
             }
             canvas.drawCircle(cx, cy, radius - dp(1.5f), ringPaint)
 
-            // 마이크 아이콘
+            // 마이크 아이콘 — 글자 자리를 비워 두고 위쪽에 그립니다 (cy-22dp ~ cy+2dp)
             val iconColor = if (on) Color.WHITE else 0xFFD0D4DA.toInt()
             iconFill.color = iconColor
             iconStroke.color = iconColor
-            iconStroke.strokeWidth = dp(2.4f)
+            iconStroke.strokeWidth = dp(2.2f)
 
-            val capW = dp(9f)
-            val capH = dp(15f)
-            val capTop = cy - dp(19f)
+            val capW = dp(8.5f)
+            val capH = dp(13f)
+            val capTop = cy - dp(22f)
             val capRect = RectF(cx - capW / 2f, capTop, cx + capW / 2f, capTop + capH)
             canvas.drawRoundRect(capRect, capW / 2f, capW / 2f, iconFill)
 
-            val arcRect = RectF(cx - dp(10f), capTop + dp(2f), cx + dp(10f), capTop + dp(22f))
+            val arcRect = RectF(cx - dp(9.5f), capTop + dp(1.5f), cx + dp(9.5f), capTop + dp(19.5f))
             canvas.drawArc(arcRect, 0f, 180f, false, iconStroke)
-            canvas.drawLine(cx, capTop + dp(22f), cx, capTop + dp(27f), iconStroke)
-            canvas.drawLine(cx - dp(6f), capTop + dp(27f), cx + dp(6f), capTop + dp(27f), iconStroke)
+            val iconBottom = capTop + dp(24f)
+            canvas.drawLine(cx, capTop + dp(19.5f), cx, iconBottom, iconStroke)
+            canvas.drawLine(cx - dp(5.5f), iconBottom, cx + dp(5.5f), iconBottom, iconStroke)
 
-            // ON / OFF 글자
+            // ON / OFF 글자 — 기준선을 위로 올리고 글자 크기를 테두리 안에 맞춥니다.
+            // (시스템 글자 크기 설정이 커도 11.5dp 를 넘지 않게 해 다시 잘리지 않도록 합니다.)
             labelPaint.color = if (on) Color.WHITE else 0xFFD0D4DA.toInt()
-            labelPaint.textSize = 9f * scaled
-            canvas.drawText(if (on) "ON" else "OFF", cx, cy + dp(24f), labelPaint)
+            labelPaint.textSize = minOf(10f * scaled, dp(11.5f))
+            canvas.drawText(if (on) "ON" else "OFF", cx, cy + dp(19f), labelPaint)
         }
     }
 }

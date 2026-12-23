@@ -199,6 +199,65 @@ class VoiceMatchPolicyTest {
         assertEquals(listOf("하나", "둘", "셋"), VoiceMatchPolicy.CHOICE_LABELS)
     }
 
+    // ---- 1.2.14 수정: 같은 버튼(부모 컨테이너 + 자식 글자) 중복 매칭 병합 ----
+
+    @Test
+    fun sameButtonArea_parentContainerAndChildText_collapsedToSingleMatch() {
+        // 바로 플로팅 버튼처럼 바깥 container(contentDescription="손전등")와 안쪽 TextView(text="손전등")가
+        // 같은 위치에 겹쳐 잡혀도 하나의 버튼으로 합쳐야 합니다(하나/둘 중복 배지 방지).
+        val outer = node(
+            "손전등", rect(40, 2100, 240, 2300),
+            clickableLike = true, isButtonClass = false, bottomRatio = 0.70f
+        )
+        val inner = node(
+            "손전등", rect(95, 2175, 185, 2225),
+            clickableLike = false, isButtonClass = false, bottomRatio = 0.70f
+        )
+        val matches = VoiceMatchPolicy.rankMatches("손전등", listOf(inner, outer))
+        assertEquals(1, matches.size)
+        // 클릭 가능한 바깥 컨테이너 노드가 남습니다.
+        assertEquals(outer.bounds, matches[0].node.bounds)
+        assertTrue(VoiceMatchPolicy.duplicateChoices(matches).isEmpty())
+
+        val r = VoiceMatchPolicy.resolve(listOf("손전등"), listOf(inner, outer))
+        assertTrue(r is VoiceMatchPolicy.Resolution.Match)
+        assertEquals("손전등", (r as VoiceMatchPolicy.Resolution.Match).match.node.text)
+    }
+
+    @Test
+    fun sameButtonArea_overlappingNotContainedNodes_collapsedToSingleMatch() {
+        // 완전히 포함하지 않아도 겹친 면적이 작은 쪽의 절반 이상이면 같은 버튼입니다.
+        val a = node("확인", rect(100, 900, 400, 1000), clickableLike = true, isButtonClass = true)
+        val b = node("확인", rect(120, 920, 380, 1010), clickableLike = true, isButtonClass = true)
+        assertEquals(1, VoiceMatchPolicy.rankMatches("확인", listOf(a, b)).size)
+    }
+
+    @Test
+    fun separatedSameNameButtons_stillProduceDuplicateTwoChoices() {
+        // 서로 떨어진 같은 이름 버튼(배달 요청 1/2/3의 수락)은 기존처럼 하나/둘로 구분되어야 합니다.
+        val nodes = listOf(
+            node("수락", rect(80, 520, 520, 640), clickableLike = true, isButtonClass = true, bottomRatio = 0.24f),
+            node("수락", rect(560, 900, 1000, 1020), clickableLike = true, isButtonClass = true, bottomRatio = 0.40f)
+        )
+        val matches = VoiceMatchPolicy.rankMatches("수락", nodes)
+        assertEquals(2, matches.size)
+        val dups = VoiceMatchPolicy.duplicateChoices(matches)
+        assertEquals(2, dups.size)
+        assertEquals(listOf("수락", "수락"), dups.map { it.node.text })
+        val r = VoiceMatchPolicy.resolve(listOf("수락"), nodes)
+        assertTrue(r is VoiceMatchPolicy.Resolution.Duplicate)
+        assertEquals(2, (r as VoiceMatchPolicy.Resolution.Duplicate).choices.size)
+    }
+
+    @Test
+    fun adjacentStackedSameNameButtons_areNotMerged() {
+        val nodes = listOf(
+            node("수락", rect(80, 900, 440, 1020), clickableLike = true, isButtonClass = true),
+            node("수락", rect(80, 1020, 440, 1140), clickableLike = true, isButtonClass = true)
+        )
+        assertEquals(2, VoiceMatchPolicy.rankMatches("수락", nodes).size)
+    }
+
     @Test
     fun parseChoiceIndex_koreanOrdinals() {
         assertEquals(0, VoiceMatchPolicy.parseChoiceIndex("하나"))

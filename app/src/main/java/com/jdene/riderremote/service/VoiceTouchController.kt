@@ -681,10 +681,9 @@ object VoiceTouchController {
         if (!alwaysOn || restartScheduled) return
         val ctx = appCtx ?: run { alwaysOn = false; return }
         if (!MacroStore(ctx).voiceEnabled) {
-            // voiceEnabled=false 면 즉시 중지
+            // voiceEnabled=false 면 즉시 중지 — 저장된 상시 듣기 설정값(voiceAlwaysListen)은 그대로 둡니다.
             alwaysOn = false
             alwaysListener = null
-            clearAlwaysPreference(ctx)
             cleanupResources(keepMicService = false)
             VoiceOverlay.hide()
             stopMicService(ctx)
@@ -699,11 +698,9 @@ object VoiceTouchController {
             val ctxNow = appCtx ?: return@Runnable
             val store = MacroStore(ctxNow)
             if (!store.voiceEnabled) {
+                // 1.2.14 수정: 멈추되 저장된 상시 듣기 설정값은 유지합니다(다시 켜면 함께 재개).
                 alwaysOn = false
                 alwaysListener = null
-                runCatching { store.voiceAlwaysListen = false }
-                VoiceStateBus.notifyChanged()
-                VoiceFloatingButton.refresh()
                 cleanupResources(keepMicService = false)
                 VoiceOverlay.hide()
                 stopMicService(ctxNow)

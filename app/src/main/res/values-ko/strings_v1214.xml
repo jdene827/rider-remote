@@ -185,8 +185,8 @@
     <!-- 다른 앱(바로 플로팅 버튼)에서 보내는 보이스 터치 토글 -->
     <string name="voice_toggle_on">보이스 터치 ON</string>
     <string name="voice_toggle_off">보이스 터치 OFF</string>
-    <string name="voice_toggle_blocked_no_mic">보이스 터치를 켤 수 없습니다 — 마이크 권한(RECORD_AUDIO)이 필요합니다</string>
-    <string name="voice_toggle_blocked_no_service">보이스 터치를 켤 수 없습니다 — 접근성 서비스를 먼저 켜세요</string>
+    <string name="voice_toggle_blocked_no_mic">마이크 권한(RECORD_AUDIO)이 필요합니다</string>
+    <string name="voice_toggle_blocked_no_service">접근성 서비스를 먼저 켜세요</string>
 
     <!-- 리모콘 자체의 플로팅 ON/OFF 버튼 -->
     <string name="home_voice_floating_title">플로팅 ON/OFF 버튼 표시</string>
@@ -198,4 +198,5 @@
     <string name="toast_voice_floating_needs_service">접근성 서비스를 켜면 플로팅 버튼이 자동으로 나타납니다.</string>
     <string name="voice_floating_content_desc">보이스 터치 ON/OFF 플로팅 버튼</string>
     <string name="home_voice_direction_hint">내장 방향: ‘올려’ = 손가락 아래(72%)→위(28%) · ‘내려’ = 위(28%)→아래(72%) · ‘왼쪽/오른쪽’ = 가로 72%↔28% · ‘뒤로’ = 뒤로가기</string>
+    <string name="home_voice_baro_hint">바로(Baro) 플로팅 앱에서도 보이스 터치 ON/OFF 버튼을 추가해 제어할 수 있어요.</string>
 </resources>

@@ -34,6 +34,9 @@ object VoiceOverlay {
 
     data class ChoiceBadge(val bounds: VoiceMatchPolicy.IntRect, val label: String)
 
+    /** 1.2.14: 안내 알약의 색 — 오류는 빨강, 켜짐은 청록, 꺼짐은 회색 계열 */
+    enum class NoticeStyle { ERROR, ON, OFF }
+
     private val main = Handler(Looper.getMainLooper())
     private var view: VoiceOverlayView? = null
     private var windowManager: WindowManager? = null
@@ -52,29 +55,44 @@ object VoiceOverlay {
     }
 
     /**
-     * 1.2.14 검토 수정: 짧은 안내 문구(예: `밀기 실패 — 다시 시도하세요`, `마이크 서비스 시작 실패: …`)를
-     * 화면 위쪽에 잠깐 띄웁니다. 터치를 가로채지 않는 오버레이고, 시간이 지나면 스스로 사라집니다.
+     * 1.2.14 검토 수정: 짧은 안내 문구(예: `밀기 실패 — 다시 시도하세요`, `마이크 서비스 시작 실패: …`,
+     * `보이스 터치 ON/OFF`)를 화면 위쪽에 잠깐 띄웁니다. 터치를 가로채지 않는 오버레이고,
+     * 시간이 지나면 스스로 사라집니다.
+     *
+     * - 여러 번 불러도 **이전 숨김 예약을 먼저 취소**하고 글자를 새것으로 바꿔 쌓이지 않습니다.
+     * - 오버레이를 실제로 붙였으면 true, 서비스가 없거나 창을 못 붙였으면 false 를 돌려줍니다
+     *   (호출자가 토스트로 대체할지 판단할 수 있게).
      */
-    fun showNotice(service: AccessibilityService?, text: String, durationMs: Long = 2200L) {
-        if (service == null || text.isBlank()) return
-        onMain {
-            val v = ensureAttached(service) ?: return@onMain
-            v.noticeText = text
-            v.invalidate()
-            cancelNoticeHide()
-            val r = Runnable {
-                noticeHideRunnable = null
-                if (view === v) {
-                    v.noticeText = null
-                    v.invalidate()
-                    if (v.listeningText.isNullOrBlank() && v.badges.isEmpty() && v.hint.isNullOrBlank()) {
-                        removeInternal()
-                    }
+    fun showNotice(
+        service: AccessibilityService?,
+        text: String,
+        durationMs: Long = 1100L,
+        style: NoticeStyle = NoticeStyle.ERROR
+    ): Boolean {
+        if (service == null || text.isBlank()) return false
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { showNotice(service, text, durationMs, style) }
+            return true
+        }
+        // 이전 안내의 숨김 예약을 즉시 취소한 뒤 새 안내로 바꿉니다.
+        cancelNoticeHide()
+        val v = ensureAttached(service) ?: return false
+        v.noticeText = text
+        v.noticeStyle = style
+        v.invalidate()
+        val r = Runnable {
+            noticeHideRunnable = null
+            if (view === v) {
+                v.noticeText = null
+                v.invalidate()
+                if (v.listeningText.isNullOrBlank() && v.badges.isEmpty() && v.hint.isNullOrBlank()) {
+                    removeInternal()
                 }
             }
-            noticeHideRunnable = r
-            main.postDelayed(r, durationMs.coerceAtLeast(300L))
         }
+        noticeHideRunnable = r
+        main.postDelayed(r, durationMs.coerceAtLeast(300L))
+        return true
     }
 
     fun updateListening(text: String) {
@@ -165,6 +183,7 @@ private class VoiceOverlayView(context: Context) : View(context) {
 
     var listeningText: String? = null
     var noticeText: String? = null
+    var noticeStyle: VoiceOverlay.NoticeStyle = VoiceOverlay.NoticeStyle.ERROR
     var badges: List<VoiceOverlay.ChoiceBadge> = emptyList()
     var hint: String? = null
 
@@ -219,6 +238,14 @@ private class VoiceOverlayView(context: Context) : View(context) {
         color = 0xF2B91C1C.toInt()
         style = Paint.Style.FILL
     }
+    private val noticeNeutralBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xF2101418.toInt()
+        style = Paint.Style.FILL
+    }
+    private val noticeStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1.6f)
+    }
     private val noticeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textAlign = Paint.Align.CENTER
@@ -253,14 +280,25 @@ private class VoiceOverlayView(context: Context) : View(context) {
 
         val notice = noticeText
         if (!notice.isNullOrBlank()) {
-            // 듣는 중 알약이 있으면 그 아래, 없으면 같은 자리에 실패·안내 문구를 띄웁니다.
+            // 듣는 중 알약이 있으면 그 아래, 없으면 같은 자리에 안내 문구를 띄웁니다.
+            // 1.2.14: 성공(ON/OFF)은 빨간색이 아니라 청록/회색 계열 중립색으로 표시합니다.
             val tw = noticeTextPaint.measureText(notice)
             val pillW = (tw + dp(40f)).coerceAtMost(w - dp(24f))
             val pillH = dp(40f)
             val cx = w / 2f
             val cy = if (!label.isNullOrBlank()) h * 0.16f + dp(52f) else h * 0.16f
             val rect = RectF(cx - pillW / 2f, cy - pillH / 2f, cx + pillW / 2f, cy + pillH / 2f)
-            canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, noticeBg)
+            if (noticeStyle == VoiceOverlay.NoticeStyle.ERROR) {
+                canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, noticeBg)
+            } else {
+                canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, noticeNeutralBg)
+                noticeStroke.color = if (noticeStyle == VoiceOverlay.NoticeStyle.ON) {
+                    0xCC2AC1BC.toInt()
+                } else {
+                    0xCC9AA0A6.toInt()
+                }
+                canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, noticeStroke)
+            }
             val baseline = cy - (noticeTextPaint.descent() + noticeTextPaint.ascent()) / 2f
             canvas.drawText(notice, cx, baseline, noticeTextPaint)
         }

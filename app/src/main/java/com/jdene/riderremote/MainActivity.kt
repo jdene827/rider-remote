@@ -178,6 +178,9 @@ class MainActivity : ComponentActivity() {
         pendingAlwaysListen = false
         if (granted && wantedAlways) {
             applyAlwaysListen(true)
+        } else if (granted) {
+            // 저장된 상시 듣기 설정이 있으면(보이스 터치를 켜면서 권한을 허용한 경우 등) 함께 재개합니다.
+            resumeAlwaysListenIfWanted()
         }
     }
 
@@ -463,12 +466,12 @@ class MainActivity : ComponentActivity() {
                                             voiceEnabled.value = enabled
                                             store.voiceEnabled = enabled
                                             if (!enabled) {
-                                                // 1.2.14: 보이스 터치를 끄면 상시 듣기도 함께 끕니다.
-                                                if (store.voiceAlwaysListen) {
-                                                    store.voiceAlwaysListen = false
-                                                    voiceAlwaysListen.value = false
-                                                }
+                                                // 1.2.14 수정: 보이스 터치를 끄면 상시 듣기 루프만 멈추고
+                                                // 저장값(voiceAlwaysListen)은 유지합니다(다시 켜면 함께 재개).
                                                 VoiceTouchController.stopAlways(clearPreference = false)
+                                            } else if (store.voiceAlwaysListen) {
+                                                // 저장된 상시 듣기 설정이 있으면 함께 재개합니다.
+                                                resumeAlwaysListenIfWanted()
                                             }
                                             VoiceStateBus.notifyChanged()
                                             VoiceFloatingButton.refresh()

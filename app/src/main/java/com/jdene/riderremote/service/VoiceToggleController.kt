@@ -1,8 +1,10 @@
 package com.jdene.riderremote.service
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.MacroStore
@@ -18,10 +20,18 @@ import com.jdene.riderremote.data.VoiceTelemetry
  *  - 켜기: 마이크 권한(RECORD_AUDIO)과 접근성 서비스가 모두 준비된 때에만 켭니다.
  *    준비되지 않았으면 상태를 바꾸지 않고 안내 문구만 돌려줍니다.
  *  - 켤 때 상시 듣기(`voiceAlwaysListen`)가 켜져 있었으면 함께 시작합니다.
- *  - 끄기: 상시 듣기(스위치 저장값 포함)와 진행 중인 듣기 세션을 즉시 멈춥니다.
+ *  - 끄기: 상시 듣기 루프와 진행 중인 듣기 세션을 즉시 멈춥니다.
+ *    단, 사용자가 저장해 둔 상시 듣기 설정값(`voiceAlwaysListen`)은 **그대로 유지**해서
+ *    다시 켤 때 상시 듣기가 자동으로 같이 재개되게 합니다(2026-12-23 수정).
  *  - 결과는 설정 화면([VoiceStateBus])과 플로팅 버튼 표시([VoiceFloatingButton])에 바로 반영합니다.
  */
 object VoiceToggleController {
+
+    /** 토글 안내(오버레이 알약 또는 짧은 토스트)가 머무는 시간 — 1.0~1.2초 */
+    const val NOTICE_DURATION_MS = 1100L
+
+    /** 마지막으로 띄운 토스트 — 빠른 재토글에 이전 토스트를 즉시 취소하려고 들고 있습니다. */
+    private var lastToast: Toast? = null
 
     data class Outcome(
         /** 실제로 상태가 바뀌었는지 */
@@ -71,7 +81,9 @@ object VoiceToggleController {
         }
 
         store.voiceEnabled = false
-        VoiceTouchController.stopAlways(clearPreference = true)
+        // 1.2.14 수정: 끌 때 상시 듣기 루프만 멈추고 저장값(voiceAlwaysListen)은 유지합니다.
+        // 그래야 다시 켰을 때 상시 듣기가 같이 재개됩니다.
+        VoiceTouchController.stopAlways(clearPreference = false)
         VoiceTouchController.cancel()
         VoiceStateBus.notifyChanged()
         VoiceFloatingButton.refresh()
@@ -80,5 +92,40 @@ object VoiceToggleController {
             enabled = false,
             message = app.getString(R.string.voice_toggle_off)
         )
+    }
+
+    /**
+     * 토글 결과를 **한 곳에만 짧게** 보여 줍니다(오버레이 알약과 토스트를 동시에 띄우지 않음).
+     *
+     * - 접근성 서비스가 살아 있어 화면 위 알약을 붙일 수 있으면 알약 하나만(1.1초, 성공은 청록/회색 중립색).
+     * - 알약을 못 붙이면(서비스 없음 등) 짧은 토스트 하나만(Toast.LENGTH_SHORT).
+     * - 이전 토스트·이전 알약은 즉시 취소하고 새것으로 바꾸므로 빠르게 연달아 토글해도 쌓이지 않습니다.
+     */
+    fun showFeedback(context: Context, service: AccessibilityService?, outcome: Outcome) {
+        runCatching { lastToast?.cancel() }
+        lastToast = null
+        val style = when {
+            !outcome.changed -> VoiceOverlay.NoticeStyle.ERROR
+            outcome.enabled -> VoiceOverlay.NoticeStyle.ON
+            else -> VoiceOverlay.NoticeStyle.OFF
+        }
+        val shownOnOverlay = if (service != null) {
+            runCatching {
+                VoiceOverlay.showNotice(service, outcome.message, NOTICE_DURATION_MS, style)
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        if (!shownOnOverlay) {
+            runCatching {
+                val toast = Toast.makeText(
+                    context.applicationContext,
+                    outcome.message,
+                    Toast.LENGTH_SHORT
+                )
+                lastToast = toast
+                toast.show()
+            }
+        }
     }
 }
