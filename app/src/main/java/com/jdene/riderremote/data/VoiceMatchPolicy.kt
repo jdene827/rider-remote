@@ -533,7 +533,26 @@ object VoiceMatchPolicy {
         /** 손가락 왼쪽(28%)→오른쪽(72%) 스와이프 */
         SWIPE_RIGHT,
         /** GLOBAL_ACTION_BACK (뒤로가기) */
-        BACK
+        BACK,
+        /** 1.2.14 v8: GLOBAL_ACTION_HOME (홈으로) */
+        HOME,
+        /** 1.2.14 v8: GLOBAL_ACTION_RECENTS (최근 앱) */
+        RECENTS,
+        /** 1.2.14 v8: GLOBAL_ACTION_NOTIFICATIONS (알림창) */
+        NOTIFICATIONS
+    }
+
+    /** 1.2.14 v8: 내장 시스템 동작(전역 동작) 종류 — Android 상수는 호출자(VoiceActionEngine)가 매핑합니다. */
+    enum class GlobalAction { BACK, HOME, RECENTS, NOTIFICATIONS }
+
+    /** 말한 내장 명령이 전역 동작(뒤로·홈·최근 앱·알림창)이면 그 종류를, 스와이프 명령이면 null 을 돌려줍니다. */
+    fun globalActionFor(action: VoiceBuiltin): GlobalAction? = when (action) {
+        VoiceBuiltin.BACK -> GlobalAction.BACK
+        VoiceBuiltin.HOME -> GlobalAction.HOME
+        VoiceBuiltin.RECENTS -> GlobalAction.RECENTS
+        VoiceBuiltin.NOTIFICATIONS -> GlobalAction.NOTIFICATIONS
+        VoiceBuiltin.SCROLL_UP, VoiceBuiltin.SCROLL_DOWN,
+        VoiceBuiltin.SWIPE_LEFT, VoiceBuiltin.SWIPE_RIGHT -> null
     }
 
     /** 내장 스와이프 좌표 비율 — 세로 스크롤은 화면 가로 중앙, 세로 72%↔28%. */
@@ -565,6 +584,19 @@ object VoiceMatchPolicy {
         add(VoiceBuiltin.SWIPE_LEFT, "왼쪽", "왼쪽으로")
         add(VoiceBuiltin.SWIPE_RIGHT, "오른쪽", "오른쪽으로")
         add(VoiceBuiltin.BACK, "뒤로", "뒤로가기")
+        // 1.2.14 v8: 홈·최근 앱·알림창 (GLOBAL_ACTION_HOME · RECENTS · NOTIFICATIONS)
+        add(
+            VoiceBuiltin.HOME,
+            "홈", "홈으로", "홈화면", "홈 화면", "바탕화면", "home"
+        )
+        add(
+            VoiceBuiltin.RECENTS,
+            "최근 앱", "최근앱", "멀티태스킹", "앱 전환", "recents"
+        )
+        add(
+            VoiceBuiltin.NOTIFICATIONS,
+            "알림창", "알림 내려", "알림창 내려", "notifications"
+        )
     }
 
     /** 말한 문장이 내장 방향·시스템 명령과 정확히 일치하면 그 동작을 돌려줍니다. */
@@ -574,7 +606,7 @@ object VoiceMatchPolicy {
         return BUILTIN_ALIASES[n]
     }
 
-    /** 내장 스와이프의 화면 픽셀 시작·끝 좌표. BACK 이면 null. */
+    /** 내장 스와이프의 화면 픽셀 시작·끝 좌표. 전역 동작(BACK·HOME·RECENTS·NOTIFICATIONS)이면 null. */
     fun builtinSwipePoints(
         action: VoiceBuiltin,
         screenWidth: Float,
@@ -592,7 +624,8 @@ object VoiceMatchPolicy {
                 ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_END_X, cy)
             VoiceBuiltin.SWIPE_RIGHT -> ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_END_X, cy) to
                 ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_START_X, cy)
-            VoiceBuiltin.BACK -> null
+            VoiceBuiltin.BACK, VoiceBuiltin.HOME,
+            VoiceBuiltin.RECENTS, VoiceBuiltin.NOTIFICATIONS -> null
         }
     }
 

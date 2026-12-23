@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.VoiceAlwaysPolicy
+import com.jdene.riderremote.data.VoiceBeepMutePolicy
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
@@ -67,6 +68,12 @@ object VoiceTouchController {
     private const val WATCHDOG_MS = 150L
     /** 마이크 포그라운드 서비스가 시작(포그라운드 전환)을 알려 줄 때까지 기다리는 최대 시간 */
     private const val MIC_SERVICE_START_TIMEOUT_MS = 1800L
+
+    /**
+     * 1.2.14 v8: 인식 시작 비프음("띠링")을 덮기 위해 `onReadyForSpeech` 뒤로 조금 더
+     * `STREAM_SYSTEM` 음소거를 유지하는 시간. 아주 짧고, 이후에는 반드시 원복합니다.
+     */
+    private const val BEEP_MUTE_HOLD_AFTER_READY_MS = 350L
 
     /** 1.2.14: 마이크 포그라운드 서비스 시작 실패 오류 코드 */
     const val ERROR_MIC_SERVICE = -102
@@ -123,6 +130,17 @@ object VoiceTouchController {
     private var restartRunnable: Runnable? = null
     private var consecutiveErrors = 0
     private var sessionSpeechSeen = false
+
+    /** 1.2.14 v8: 이번 세션이 상시 듣기 자동 재시작으로 시작된 세션인지 */
+    private var sessionIsRestart = false
+
+    /** 1.2.14 v8: 상시 듣기 중 반복되는 무음 종료 횟수 — 로그 도배 방지용 */
+    private var silentAlwaysCycles = 0
+
+    // 1.2.14 v8: "띠링" 비프음 완화 상태 — 우리가 STREAM_SYSTEM 을 음소거했는지 / 원래 음소거였는지
+    private var beepMutedByUs = false
+    private var beepWasMutedBefore = false
+    private var beepRestoreRunnable: Runnable? = null
 
     val isListening: Boolean get() = listening
 
@@ -197,6 +215,7 @@ object VoiceTouchController {
         alwaysService = service
         alwaysListenSeconds = listenSeconds.coerceIn(MIN_LISTEN_SECONDS, MAX_LISTEN_SECONDS)
         consecutiveErrors = 0
+        silentAlwaysCycles = 0
         alwaysOn = true
         cancelRestartSchedule()
         if (listening) {
@@ -248,13 +267,17 @@ object VoiceTouchController {
         }
     }
 
-    /** 실제 듣기 세션 하나를 시작합니다. (이미 듣고 있을 때의 토글 취소는 [start] 가 처리합니다.) */
+    /**
+     * 실제 듣기 세션 하나를 시작합니다. (이미 듣고 있을 때의 토글 취소는 [start] 가 처리합니다.)
+     * @param isRestart 1.2.14 v8: 상시 듣기의 자동 재시작 세션이면 true — 시작 알약·진동을 띄우지 않습니다.
+     */
     private fun startSession(
         context: Context,
         service: AccessibilityService?,
         listenSeconds: Int,
         testMode: Boolean,
-        listener: SessionListener
+        listener: SessionListener,
+        isRestart: Boolean = false
     ): StartResult {
         val ctx = context.applicationContext
         appCtx = ctx
@@ -283,6 +306,7 @@ object VoiceTouchController {
         activeListener = listener
         sessionService = service
         sessionListenSeconds = seconds
+        sessionIsRestart = isRestart
         speechStarted = false
         stopRequested = false
         stopRequestedAt = 0L
@@ -323,13 +347,17 @@ object VoiceTouchController {
         val ctx = appCtx ?: return
         val seconds = sessionListenSeconds
         requestDuckFocus(ctx)
-        vibrate(ctx, 28L)
-        val overlayText = if (alwaysOn) {
-            ctx.getString(com.jdene.riderremote.R.string.voice_overlay_always_listening)
-        } else {
-            ctx.getString(com.jdene.riderremote.R.string.voice_overlay_listening, seconds)
+        // 1.2.14 v8: 상시 듣기 자동 재시작(isRestart)에서는 '듣는 중' 알약·진동을 절대 띄우지 않습니다.
+        // (최초 ON 1회와 일반 VOICE 듣기, 그리고 명령 실행·오류 피드백은 그대로 유지)
+        if (VoiceAlwaysPolicy.shouldShowSessionStartFeedback(alwaysOn, sessionIsRestart)) {
+            vibrate(ctx, 28L)
+            val overlayText = if (alwaysOn) {
+                ctx.getString(com.jdene.riderremote.R.string.voice_overlay_always_listening)
+            } else {
+                ctx.getString(com.jdene.riderremote.R.string.voice_overlay_listening, seconds)
+            }
+            VoiceOverlay.showListening(sessionService, overlayText)
         }
-        VoiceOverlay.showListening(sessionService, overlayText)
 
         scheduleWatchdog(mySession)
         val remaining = (sessionStartElapsed + seconds * 1000L - SystemClock.elapsedRealtime())
@@ -415,8 +443,12 @@ object VoiceTouchController {
             val rec = SpeechRecognizer.createSpeechRecognizer(ctx)
             recognizer = rec
             rec.setRecognitionListener(listenerFor(mySession))
+            // 1.2.14 v8: 인식 시작 직전 "띠링" 비프음을 덮기 위해 STREAM_SYSTEM 한 스트림만 아주 짧게 음소거합니다.
+            // (STREAM_NOTIFICATION·RING·ALARM·MUSIC 은 절대 건드리지 않습니다)
+            muteSystemStreamForBeep(ctx)
             rec.startListening(buildIntent(ctx))
         } catch (t: Throwable) {
+            restoreSystemStreamBeep()
             Log.w(TAG, "SpeechRecognizer start failed: ${t.javaClass.simpleName}: ${t.message}")
             VoiceTelemetry.setError(-2, "시작 실패: ${t.javaClass.simpleName}")
             finishWith(mySession, "음성인식 시작 실패: ${t.message ?: t.javaClass.simpleName}", notifyListener = true)
@@ -447,12 +479,15 @@ object VoiceTouchController {
         override fun onReadyForSpeech(params: Bundle?) {
             if (!alive()) return
             VoiceTelemetry.setKind(VoiceTelemetry.KIND_READY, "준비됨 · 말하세요")
+            // 1.2.14 v8: 시작 비프음이 지나갈 아주 짧은 시간 뒤에 STREAM_SYSTEM 음소거를 즉시 풉니다.
+            scheduleBeepRestoreAfterReady()
         }
 
         override fun onBeginningOfSpeech() {
             if (!alive()) return
             speechStarted = true
             sessionSpeechSeen = true
+            silentAlwaysCycles = 0
             lastVoiceAt = SystemClock.elapsedRealtime()
             VoiceTelemetry.setKind(VoiceTelemetry.KIND_SPEECH, "말소리 감지 중")
         }
@@ -515,7 +550,17 @@ object VoiceTouchController {
         override fun onError(error: Int) {
             if (!alive()) return
             val label = errorLabel(error)
-            Log.w(TAG, "SpeechRecognizer onError: $label (session=$mySession)")
+            // 1.2.14 v8: 상시 듣기의 반복 무음 종료(ERROR_SPEECH_TIMEOUT/ERROR_NO_MATCH)는
+            // 로그를 도배하지 않도록 첫 번째와 10회마다만 남깁니다. 실제 오류는 그대로 매번 남깁니다.
+            val silentError = !VoiceAlwaysPolicy.countsAsError(error)
+            if (alwaysOn && silentError) {
+                silentAlwaysCycles++
+                if (VoiceAlwaysPolicy.shouldLogSilentAlwaysCycle(silentAlwaysCycles)) {
+                    Log.w(TAG, "SpeechRecognizer onError(always silent #$silentAlwaysCycles): $label (session=$mySession)")
+                }
+            } else {
+                Log.w(TAG, "SpeechRecognizer onError: $label (session=$mySession)")
+            }
             ctx()?.let { VoiceTelemetry.setError(error, label) }
             finishWith(
                 mySession,
@@ -738,7 +783,8 @@ object VoiceTouchController {
                 service = alwaysService,
                 listenSeconds = alwaysListenSeconds,
                 testMode = false,
-                listener = listener
+                listener = listener,
+                isRestart = true
             )
             if (result != StartResult.STARTED) {
                 // 시작하지 못한 상태로 계속 돌면 무한 루프가 되므로 상시 듣기를 멈춥니다.
@@ -776,12 +822,81 @@ object VoiceTouchController {
             runCatching { rec.destroy() }
         }
         releaseDuckFocus()
+        // 1.2.14 v8: 세션이 어떤 이유로 끝나든(종료·오류·취소·해제) STREAM_SYSTEM 음소거는 반드시 원복합니다.
+        restoreSystemStreamBeep()
         val ctx = appCtx
         if (ctx != null && !keepMicService) stopMicService(ctx)
         VoiceOverlay.hide()
     }
 
     // ------------------------------------------------------------------ 오디오 포커스·진동·마이크 서비스
+
+    // ------------------------------------------------------------------ 1.2.14 v8: "띠링" 비프음 완화
+
+    /**
+     * 1.2.14 v8: 인식 세션 시작 직전에 `STREAM_SYSTEM` 하나만 아주 짧게 음소거합니다.
+     *
+     * - `SpeechRecognizer` 에는 비프음을 끄는 공식 옵션이 없고, 비프음이 `STREAM_SYSTEM` 으로
+     *   울리는 기기에서만 효과가 있습니다.
+     * - **절대 금지**: `STREAM_NOTIFICATION`(배달 콜 알림) · `STREAM_RING` · `STREAM_ALARM` ·
+     *   `STREAM_MUSIC` 은 건드리지 않습니다. (음악 덕킹은 기존 오디오 포커스 방식 그대로)
+     * - 이미 사용자가 음소거해 둔 상태면 건드리지 않고, 원복 시에도 풀지 않습니다.
+     * - Android 13+/DND 설정에서 `adjustStreamVolume` 이 `SecurityException` 을 낼 수 있어
+     *   모든 호출을 try/catch 로 감싸고, 실패해도 앱은 정상 동작합니다.
+     */
+    private fun muteSystemStreamForBeep(ctx: Context) {
+        restoreSystemStreamBeep()
+        val stream = AudioManager.STREAM_SYSTEM
+        if (!VoiceBeepMutePolicy.isAllowedStream(stream)) return
+        try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val alreadyMuted = runCatching { am.isStreamMute(stream) }.getOrDefault(false)
+            if (!VoiceBeepMutePolicy.shouldMute(stream, alreadyMuted)) return
+            am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+            beepMutedByUs = true
+            beepWasMutedBefore = alreadyMuted
+        } catch (t: Throwable) {
+            // SecurityException(알림 정책 권한 없음) 등 — 조용히 건너뛰고 앱은 계속 동작합니다.
+            beepMutedByUs = false
+            beepWasMutedBefore = false
+            Log.i(TAG, "STREAM_SYSTEM beep mute skipped: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    /** `onReadyForSpeech` 직후 아주 짧게(350ms) 뒤에 음소거를 풉니다. */
+    private fun scheduleBeepRestoreAfterReady() {
+        if (!beepMutedByUs) return
+        beepRestoreRunnable?.let { main.removeCallbacks(it) }
+        val r = Runnable { restoreSystemStreamBeep() }
+        beepRestoreRunnable = r
+        main.postDelayed(r, BEEP_MUTE_HOLD_AFTER_READY_MS)
+    }
+
+    /**
+     * 1.2.14 v8: 우리가 음소거한 `STREAM_SYSTEM` 을 원래 상태로 되돌립니다.
+     * 사용자가 원래 음소거해 둔 상태였으면 풀지 않습니다. 여러 번 불러도 안전합니다.
+     */
+    private fun restoreSystemStreamBeep() {
+        beepRestoreRunnable?.let { main.removeCallbacks(it) }
+        beepRestoreRunnable = null
+        if (!beepMutedByUs) return
+        val wasMutedBefore = beepWasMutedBefore
+        if (!VoiceBeepMutePolicy.shouldUnmute(true, wasMutedBefore)) {
+            beepMutedByUs = false
+            beepWasMutedBefore = false
+            return
+        }
+        val ctx = appCtx ?: return
+        try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            am.adjustStreamVolume(AudioManager.STREAM_SYSTEM, AudioManager.ADJUST_UNMUTE, 0)
+            beepMutedByUs = false
+            beepWasMutedBefore = false
+        } catch (t: Throwable) {
+            // 원복 실패 — 플래그를 남겨 다음 세션 시작·종료에서 다시 시도합니다. 앱은 계속 동작합니다.
+            Log.i(TAG, "STREAM_SYSTEM beep unmute skipped: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
 
     private fun requestDuckFocus(ctx: Context) {
         try {

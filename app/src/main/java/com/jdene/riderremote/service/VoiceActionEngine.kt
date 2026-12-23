@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
  *     - "밀어서/슬라이드" 문구가 있는 항목·가로 슬라이더 영역이거나 말이 "밀어서 …"면
  *       **왼쪽→오른쪽 스와이프(dispatchGesture, 420ms)**
  *     - 아니면 접근성 클릭 → 제스처 탭 순서로 누르기
- *     - 내장 방향 명령은 화면 가로/세로 72%↔28% 스와이프, "뒤로"는 GLOBAL_ACTION_BACK
+ *     - 내장 방향 명령은 화면 가로/세로 72%↔28% 스와이프, "뒤로"·"홈으로"·"최근 앱"·"알림창"은
+ *       GLOBAL_ACTION_BACK · HOME · RECENTS · NOTIFICATIONS
  *     - 커스텀 명령은 저장한 천분율 좌표(0~1000)를 화면 픽셀로 바꿔 탭/스와이프
  *  4. 같은 이름 항목이 2개 이상이면 그 자리에 `하나 · 둘 · 셋` 배지를 띄우고
  *     한 번 더 짧게 들어 "하나/둘/셋"(또는 "첫번째/두번째/세번째")을 말하게 합니다.
@@ -603,11 +604,26 @@ object VoiceActionEngine {
         val label = builtinLabel(service, action)
         val note = service.getString(R.string.voice_note_builtin)
 
-        if (action == VoiceMatchPolicy.VoiceBuiltin.BACK) {
+        // 1.2.14 v8: 전역 동작(뒤로·홈·최근 앱·알림창) — performGlobalAction 반환값이 곧 실제 결과입니다.
+        val globalAction = VoiceMatchPolicy.globalActionFor(action)
+        if (globalAction != null) {
+            val globalCode = when (globalAction) {
+                VoiceMatchPolicy.GlobalAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+                VoiceMatchPolicy.GlobalAction.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
+                VoiceMatchPolicy.GlobalAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
+                VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+            }
             val ok = runCatching {
-                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+                service.performGlobalAction(globalCode)
             }.getOrDefault(false)
-            val actionText = service.getString(R.string.voice_action_builtin_back)
+            val actionText = service.getString(
+                when (globalAction) {
+                    VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_action_builtin_back
+                    VoiceMatchPolicy.GlobalAction.HOME -> R.string.voice_action_builtin_home
+                    VoiceMatchPolicy.GlobalAction.RECENTS -> R.string.voice_action_builtin_recents
+                    VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_action_builtin_notifications
+                }
+            )
             if (ok) {
                 // performGlobalAction 반환값이 곧 실제 결과이므로 성공했을 때만 성공 피드백을 냅니다.
                 VoiceTouchController.vibrate(service, 45L)
@@ -619,9 +635,17 @@ object VoiceActionEngine {
                     service.getString(R.string.diag_reason_gesture_rejected)
                 )
                 VoiceTouchController.vibrate(service, 90L)
+                val failedText = service.getString(
+                    when (globalAction) {
+                        VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_overlay_back_failed
+                        VoiceMatchPolicy.GlobalAction.HOME -> R.string.voice_overlay_home_failed
+                        VoiceMatchPolicy.GlobalAction.RECENTS -> R.string.voice_overlay_recents_failed
+                        VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_overlay_notifications_failed
+                    }
+                )
                 VoiceOverlay.showNotice(
                     service,
-                    service.getString(R.string.voice_overlay_back_failed),
+                    failedText,
                     2200L,
                     VoiceOverlay.NoticeStyle.ERROR
                 )
@@ -1050,6 +1074,9 @@ internal fun builtinLabel(context: Context, action: VoiceMatchPolicy.VoiceBuilti
             VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT -> R.string.voice_builtin_left
             VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT -> R.string.voice_builtin_right
             VoiceMatchPolicy.VoiceBuiltin.BACK -> R.string.voice_builtin_back
+            VoiceMatchPolicy.VoiceBuiltin.HOME -> R.string.voice_builtin_home
+            VoiceMatchPolicy.VoiceBuiltin.RECENTS -> R.string.voice_builtin_recents
+            VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS -> R.string.voice_builtin_notifications
         }
     )
 
@@ -1234,8 +1261,17 @@ object VoiceTestEngine {
         context: Context,
         action: VoiceMatchPolicy.VoiceBuiltin
     ): String {
-        if (action == VoiceMatchPolicy.VoiceBuiltin.BACK) {
-            return context.getString(R.string.voice_action_builtin_back_test)
+        // 1.2.14 v8: 전역 동작(뒤로·홈·최근 앱·알림창)은 각자의 테스트 문구를 돌려줍니다.
+        val globalAction = VoiceMatchPolicy.globalActionFor(action)
+        if (globalAction != null) {
+            return context.getString(
+                when (globalAction) {
+                    VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_action_builtin_back_test
+                    VoiceMatchPolicy.GlobalAction.HOME -> R.string.voice_action_builtin_home_test
+                    VoiceMatchPolicy.GlobalAction.RECENTS -> R.string.voice_action_builtin_recents_test
+                    VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_action_builtin_notifications_test
+                }
+            )
         }
         val label = builtinLabel(context, action)
         val points = VoiceMatchPolicy.builtinSwipePoints(action, MOCK_SCREEN_W, MOCK_SCREEN_H)

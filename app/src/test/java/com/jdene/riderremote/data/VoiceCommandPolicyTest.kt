@@ -326,12 +326,14 @@ class VoiceCommandPolicyTest {
     fun alwaysRestartDelay_baseAndBackoffCap() {
         assertEquals(VoiceAlwaysPolicy.RESTART_DELAY_MS, VoiceAlwaysPolicy.restartDelayMs(0))
         assertEquals(VoiceAlwaysPolicy.RESTART_DELAY_MS, VoiceAlwaysPolicy.restartDelayMs(-3))
-        // 연속 오류: 600 → 1100 → 1600 → 2000(상한) 로 늘어납니다.
-        assertEquals(1100L, VoiceAlwaysPolicy.restartDelayMs(1))
-        assertEquals(1600L, VoiceAlwaysPolicy.restartDelayMs(2))
+        // 1.2.14 v8: 기본 1200ms, 연속 오류면 1600 → 2000 → 2400(상한) 로 늘어납니다.
+        assertEquals(1600L, VoiceAlwaysPolicy.restartDelayMs(1))
+        assertEquals(2000L, VoiceAlwaysPolicy.restartDelayMs(2))
         assertEquals(VoiceAlwaysPolicy.MAX_BACKOFF_MS, VoiceAlwaysPolicy.restartDelayMs(3))
         assertEquals(VoiceAlwaysPolicy.MAX_BACKOFF_MS, VoiceAlwaysPolicy.restartDelayMs(99))
-        assertTrue(VoiceAlwaysPolicy.RESTART_DELAY_MS in 500L..1000L)
+        // 자동 재시작이 너무 잦아 "띠링" 비프음·배터리 소모가 커지지 않게 1200~1800ms 수준을 유지합니다.
+        assertTrue(VoiceAlwaysPolicy.RESTART_DELAY_MS in 1200L..1800L)
+        assertEquals(1200L, VoiceAlwaysPolicy.RESTART_DELAY_MS)
     }
 
     @Test
@@ -500,5 +502,57 @@ class VoiceCommandPolicyTest {
                 )
             )
         )
+    }
+
+    // ---- 1.2.14 v8: 내장 전역 명령 3종(홈으로 · 최근 앱 · 알림창) ----
+
+    @Test
+    fun v8_globalCommandAliases_homeRecentsNotifications() {
+        for (p in listOf("홈", "홈으로", "홈화면", "홈 화면", "바탕화면", "home", "HOME", " 홈으로! ")) {
+            assertEquals("alias=$p", VoiceMatchPolicy.VoiceBuiltin.HOME, VoiceMatchPolicy.builtinFor(p))
+        }
+        for (p in listOf("최근 앱", "최근앱", "멀티태스킹", "앱 전환", "recents", "Recents")) {
+            assertEquals("alias=$p", VoiceMatchPolicy.VoiceBuiltin.RECENTS, VoiceMatchPolicy.builtinFor(p))
+        }
+        for (p in listOf("알림창", "알림 내려", "알림창 내려", "notifications", "Notifications")) {
+            assertEquals("alias=$p", VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS, VoiceMatchPolicy.builtinFor(p))
+        }
+        // 전역 동작(HOME·RECENTS·NOTIFICATIONS)은 스와이프 좌표가 없습니다.
+        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.HOME, 1080f, 2400f))
+        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.RECENTS, 1080f, 2400f))
+        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS, 1080f, 2400f))
+        assertEquals(VoiceMatchPolicy.GlobalAction.HOME, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.HOME))
+        assertEquals(VoiceMatchPolicy.GlobalAction.RECENTS, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.RECENTS))
+        assertEquals(VoiceMatchPolicy.GlobalAction.NOTIFICATIONS, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS))
+        assertEquals(VoiceMatchPolicy.GlobalAction.BACK, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.BACK))
+        assertNull(VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP))
+    }
+
+    @Test
+    fun v8_globalCommands_requireFinalResultAndKeepCustomPriority() {
+        for ((phrase, action) in listOf(
+            "홈으로" to VoiceMatchPolicy.VoiceBuiltin.HOME,
+            "최근 앱" to VoiceMatchPolicy.VoiceBuiltin.RECENTS,
+            "알림창" to VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS
+        )) {
+            val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf(phrase), emptyList(), emptyList())
+            assertTrue("phrase=$phrase", fixed is VoiceMatchPolicy.FixedCommand.Builtin)
+            fixed as VoiceMatchPolicy.FixedCommand.Builtin
+            assertEquals("phrase=$phrase", action, fixed.action)
+            assertTrue(VoiceMatchPolicy.requiresFinalResult(fixed))
+            // 뒤로가기와 동일: 중간 인식 결과(isFinal=false)에서는 실행하지 않습니다.
+            assertFalse("phrase=$phrase", VoiceMatchPolicy.canExecuteFixedCommand(fixed, false))
+            assertTrue("phrase=$phrase", VoiceMatchPolicy.canExecuteFixedCommand(fixed, true))
+        }
+        // 사용자 커스텀 명령이 내장 명령보다 먼저 적용되는 우선순위 유지
+        val custom = cmd("홈으로")
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("홈으로"), listOf(custom), emptyList())
+        assertTrue(fixed is VoiceMatchPolicy.FixedCommand.Custom)
+        assertFalse(VoiceMatchPolicy.canExecuteFixedCommand(fixed!!, false))
+        assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(fixed, true))
+        // 화면에 같은 글자의 클릭 버튼이 있으면 뒤로가기와 동일하게 그 버튼이 우선
+        val nodes = listOf(node("홈", clickableLike = true, isButtonClass = true))
+        val onScreen = VoiceMatchPolicy.resolveFixedCommand(listOf("홈"), emptyList(), nodes)
+        assertTrue(onScreen is VoiceMatchPolicy.FixedCommand.ScreenButton)
     }
 }

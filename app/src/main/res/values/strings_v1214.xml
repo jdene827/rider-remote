@@ -99,6 +99,10 @@
     <string name="voice_overlay_gesture_cancelled">Gesture cancelled — try again</string>
     <string name="voice_overlay_gesture_rejected">Gesture request rejected — try again</string>
     <string name="voice_overlay_back_failed">Could not go back</string>
+    <!-- 1.2.14 v8: global action failure overlays (home/recents/notifications) -->
+    <string name="voice_overlay_home_failed">Could not go to the home screen</string>
+    <string name="voice_overlay_recents_failed">Could not open recent apps</string>
+    <string name="voice_overlay_notifications_failed">Could not open the notification shade</string>
     <string name="voice_overlay_custom_screen_changed">Screen orientation or size changed since saving — not executed. Re-save the coordinates.</string>
     <string name="voice_action_custom_blocked">Custom command (screen orientation/size mismatch)</string>
     <string name="voice_note_custom_screen_mismatch">Screen orientation/size mismatch — not executed</string>
@@ -120,10 +124,20 @@
     <string name="voice_builtin_left">Left</string>
     <string name="voice_builtin_right">Right</string>
     <string name="voice_builtin_back">Back</string>
+    <!-- 1.2.14 v8: built-in global actions — home / recents / notifications -->
+    <string name="voice_builtin_home">Home</string>
+    <string name="voice_builtin_recents">Recent apps</string>
+    <string name="voice_builtin_notifications">Notifications</string>
     <string name="voice_action_builtin_swipe">Built-in %1$s (%2$d, %3$d) → (%4$d, %5$d)</string>
     <string name="voice_action_builtin_back">Back (GLOBAL_ACTION_BACK)</string>
+    <string name="voice_action_builtin_home">Home (GLOBAL_ACTION_HOME)</string>
+    <string name="voice_action_builtin_recents">Recent apps (GLOBAL_ACTION_RECENTS)</string>
+    <string name="voice_action_builtin_notifications">Notifications (GLOBAL_ACTION_NOTIFICATIONS)</string>
     <string name="voice_action_builtin_swipe_test">Built-in %1$s (%2$d, %3$d) → (%4$d, %5$d) (test)</string>
     <string name="voice_action_builtin_back_test">Built-in Back (GLOBAL_ACTION_BACK) (test)</string>
+    <string name="voice_action_builtin_home_test">Built-in Home (GLOBAL_ACTION_HOME) (test)</string>
+    <string name="voice_action_builtin_recents_test">Built-in Recent apps (GLOBAL_ACTION_RECENTS) (test)</string>
+    <string name="voice_action_builtin_notifications_test">Built-in Notifications (GLOBAL_ACTION_NOTIFICATIONS) (test)</string>
     <string name="voice_action_custom_tap">Custom tap (%1$d, %2$d)</string>
     <string name="voice_action_custom_swipe">Custom swipe (%1$d, %2$d) → (%3$d, %4$d)</string>
     <string name="voice_action_custom_swipe_short">Custom swipe — start and end are the same</string>
@@ -157,10 +171,10 @@
 
     <!-- Custom voice commands -->
     <string name="home_voice_commands_title">Custom voice commands (%1$d)</string>
-    <string name="home_voice_commands_desc">Word → coordinate tap / swipe · Built-in: up, down, left, right, back</string>
+    <string name="home_voice_commands_desc">Word → coordinate tap / swipe · Built-in: up, down, left, right, back, home, recent apps, notifications</string>
     <string name="home_voice_commands_open">Manage</string>
     <string name="voice_commands_dialog_title">Custom voice commands</string>
-    <string name="voice_commands_dialog_intro">Saying a registered word taps or swipes a fixed spot on screen. Custom commands run before built-in commands (up, down, left, right, back).</string>
+    <string name="voice_commands_dialog_intro">Saying a registered word taps or swipes a fixed spot on screen. Custom commands run before built-in commands (up, down, left, right, back, home, recent apps, notifications).</string>
     <string name="voice_commands_empty">No commands yet. Use "Add command" to register a word and its coordinates.</string>
     <string name="voice_commands_add">Add command</string>
     <string name="voice_commands_edit">Edit</string>
@@ -193,7 +207,7 @@
     <string name="toast_voice_command_saved">Custom voice command saved</string>
     <string name="toast_voice_command_deleted">Custom voice command deleted</string>
     <string name="toast_voice_command_preview_failed">Preview unavailable — check the overlay permission</string>
-    <string name="voice_test_builtin_phrases">Built-in commands: up · down · left · right · back</string>
+    <string name="voice_test_builtin_phrases">Built-in commands: up · down · left · right · back · home · recent apps · notifications</string>
     <string name="voice_test_custom_commands">%1$d custom commands registered (taps/swipes coordinates)</string>
 
     <!-- Voice Touch toggle from another app (Baro floating button) -->
