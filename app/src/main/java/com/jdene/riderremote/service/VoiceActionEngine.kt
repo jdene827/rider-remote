@@ -661,7 +661,9 @@ object VoiceActionEngine {
         heard: String,
         elapsedMs: Long
     ) {
-        if (isOwnAppActive(service)) {
+        // 1.2.14 v12 수정(`#38505`): 스와이프 4종·전역 동작 4종은 자사 앱(보이스 탭)에서도 바로 실행을 허용합니다.
+        // `INSPECT_BUTTONS` 만 자사 앱 보호를 유지합니다.
+        if (isOwnAppActive(service) && !VoiceMatchPolicy.isBuiltinAllowedInOwnApp(action)) {
             VoiceTelemetry.publishMiss(
                 heard = heard,
                 action = service.getString(R.string.voice_action_none),
@@ -674,7 +676,7 @@ object VoiceActionEngine {
         val note = service.getString(R.string.voice_note_builtin)
 
         // 1.2.14 v11: 내장 `버튼 이름` — 3초 기다리지 않고 지금 화면의 숨은 버튼 이름을 바로 보여 줍니다.
-        // (자사 앱은 위 isOwnAppActive 차단에서 이미 걸러졌습니다)
+        // (자사 앱은 위 isOwnAppActive 차단에서 걸러집니다)
         if (action == VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS) {
             val count = VoiceButtonInspector.scanNow(service)
             if (count > 0) {

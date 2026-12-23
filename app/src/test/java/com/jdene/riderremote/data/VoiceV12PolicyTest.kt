@@ -145,6 +145,46 @@ class VoiceV12PolicyTest {
         )
     }
 
+    // ---- ④-2 자사 앱에서도 내장 스와이프·전역 명령 허용 (`#38505`) ----
+
+    @Test
+    fun v12_builtinInOwnApp_swipesAndGlobalsAllowed_inspectBlocked() {
+        for (action in listOf(
+            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
+            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
+            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT,
+            VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT,
+            VoiceMatchPolicy.VoiceBuiltin.BACK,
+            VoiceMatchPolicy.VoiceBuiltin.HOME,
+            VoiceMatchPolicy.VoiceBuiltin.RECENTS,
+            VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS
+        )) {
+            assertTrue("action=$action", VoiceMatchPolicy.isBuiltinAllowedInOwnApp(action))
+        }
+        assertFalse(
+            VoiceMatchPolicy.isBuiltinAllowedInOwnApp(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS)
+        )
+
+        // 모든 내장 명령이 허용 8종 / 차단 1종으로 빠짐없이 분류됩니다.
+        val allowed = VoiceMatchPolicy.VoiceBuiltin.values().filter { VoiceMatchPolicy.isBuiltinAllowedInOwnApp(it) }
+        val blocked = VoiceMatchPolicy.VoiceBuiltin.values().filterNot { VoiceMatchPolicy.isBuiltinAllowedInOwnApp(it) }
+        assertEquals(8, allowed.size)
+        assertEquals(listOf(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS), blocked)
+
+        // 소스 가드: executeBuiltin 만 자사 앱 차단을 완화하고, 버튼 클릭·커스텀 좌표 차단은 그대로여야 합니다.
+        val file = locateSource("src/main/java/com/jdene/riderremote/service/VoiceActionEngine.kt")!!
+        val src = file.readText()
+        val executeBuiltin = src.substringAfter("private fun executeBuiltin(", "")
+            .substringBefore("private fun withDebug(")
+        assertTrue(executeBuiltin.contains("isBuiltinAllowedInOwnApp(action)"))
+        val execute = src.substringAfter("private fun execute(", "")
+            .substringBefore("private fun executeCustom(")
+        assertTrue(execute.contains("if (isOwnAppActive(service))"))
+        val executeCustom = src.substringAfter("private fun executeCustom(", "")
+            .substringBefore("private fun executeBuiltin(")
+        assertTrue(executeCustom.contains("if (isOwnAppActive(service))"))
+    }
+
     // ---- ⑤ v11 스샷 UI 2건 (`#38489`) ----
 
     @Test

@@ -796,6 +796,21 @@ object VoiceMatchPolicy {
     fun canExecuteResolution(resolution: Resolution, isFinal: Boolean): Boolean =
         isFinal || !requiresFinalResult(resolution)
 
+    /**
+     * 1.2.14 v12 수정 (`#38505`): 내장 스와이프·전역 명령을 자사 앱(Remote Switch) 화면에서도 실행해도 되는지 봅니다.
+     *
+     * 보이스 탭 안에서 직접 `올려`/`내려`/`뒤로` 등을 시험할 때 자사 앱 차단에 걸리지 않도록
+     * 스와이프 4종·전역 동작 4종은 허용하고, 화면 스캔을 하는 `INSPECT_BUTTONS` 만 자사 앱 보호를 유지합니다.
+     * (버튼 클릭 `execute`·커스텀 좌표 `executeCustom` 의 자사 앱 차단은 그대로입니다.)
+     */
+    fun isBuiltinAllowedInOwnApp(action: VoiceBuiltin): Boolean = when (action) {
+        VoiceBuiltin.INSPECT_BUTTONS -> false
+        VoiceBuiltin.SCROLL_UP, VoiceBuiltin.SCROLL_DOWN,
+        VoiceBuiltin.SWIPE_LEFT, VoiceBuiltin.SWIPE_RIGHT,
+        VoiceBuiltin.BACK, VoiceBuiltin.HOME,
+        VoiceBuiltin.RECENTS, VoiceBuiltin.NOTIFICATIONS -> true
+    }
+
     /** 커스텀 좌표 명령의 저장 화면 크기와 지금 화면이 맞는지 판정 결과. */
     enum class CustomScreenCheck {
         /** 저장 당시 화면 크기와 지금 화면이 같거나 허용 범위 안 */
