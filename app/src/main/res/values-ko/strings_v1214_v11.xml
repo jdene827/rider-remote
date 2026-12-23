@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.14 v11: 종료 비프음 제거 · 음악 멈춤 해결(오디오 포커스 미요청) · 내장 `버튼 이름`(즉시 숨은 이름 보기) -->
+    <string name="voice_builtin_inspect_buttons">버튼 이름 보기</string>
+    <string name="voice_action_builtin_inspect_buttons">내장 버튼 이름 보기 · %1$d개</string>
+    <string name="voice_action_builtin_inspect_buttons_test">내장 버튼 이름 보기 (테스트)</string>
+</resources>

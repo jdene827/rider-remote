@@ -172,10 +172,10 @@
 
     <!-- Custom voice commands -->
     <string name="home_voice_commands_title">Custom voice commands (%1$d)</string>
-    <string name="home_voice_commands_desc">Word → coordinate tap / swipe · Built-in: up, down, left, right, back, home, recent apps, notifications</string>
+    <string name="home_voice_commands_desc">Word → coordinate tap / swipe · Built-in: up, down, left, right, back, home, recent apps, notifications, button names</string>
     <string name="home_voice_commands_open">Manage</string>
     <string name="voice_commands_dialog_title">Custom voice commands</string>
-    <string name="voice_commands_dialog_intro">Saying a registered word taps or swipes a fixed spot on screen. Custom commands run before built-in commands (up, down, left, right, back, home, recent apps, notifications).</string>
+    <string name="voice_commands_dialog_intro">Saying a registered word taps or swipes a fixed spot on screen. Custom commands run before built-in commands (up, down, left, right, back, home, recent apps, notifications, button names).</string>
     <string name="voice_commands_empty">No commands yet. Use "Add command" to register a word and its coordinates.</string>
     <string name="voice_commands_add">Add command</string>
     <string name="voice_commands_edit">Edit</string>
@@ -219,7 +219,7 @@
     <string name="toast_voice_command_saved">Custom voice command saved</string>
     <string name="toast_voice_command_deleted">Custom voice command deleted</string>
     <string name="toast_voice_command_preview_failed">Preview unavailable — check the overlay permission</string>
-    <string name="voice_test_builtin_phrases">Built-in commands: up · down · left · right · back · home · recent apps · notifications</string>
+    <string name="voice_test_builtin_phrases">Built-in commands: up · down · left · right · back · home · recent apps · notifications · button names</string>
     <string name="voice_test_custom_commands">%1$d custom commands registered (taps/swipes coordinates)</string>
 
     <!-- Voice Touch toggle from another app (Baro floating button) -->

@@ -580,7 +580,9 @@ object VoiceMatchPolicy {
         /** 1.2.14 v8: GLOBAL_ACTION_RECENTS (최근 앱) */
         RECENTS,
         /** 1.2.14 v8: GLOBAL_ACTION_NOTIFICATIONS (알림창) */
-        NOTIFICATIONS
+        NOTIFICATIONS,
+        /** 1.2.14 v11: 지금 화면의 글씨 없는 아이콘 버튼의 숨은 이름(contentDescription)을 즉시 보여 줍니다. */
+        INSPECT_BUTTONS
     }
 
     /** 1.2.14 v8: 내장 시스템 동작(전역 동작) 종류 — Android 상수는 호출자(VoiceActionEngine)가 매핑합니다. */
@@ -593,7 +595,8 @@ object VoiceMatchPolicy {
         VoiceBuiltin.RECENTS -> GlobalAction.RECENTS
         VoiceBuiltin.NOTIFICATIONS -> GlobalAction.NOTIFICATIONS
         VoiceBuiltin.SCROLL_UP, VoiceBuiltin.SCROLL_DOWN,
-        VoiceBuiltin.SWIPE_LEFT, VoiceBuiltin.SWIPE_RIGHT -> null
+        VoiceBuiltin.SWIPE_LEFT, VoiceBuiltin.SWIPE_RIGHT,
+        VoiceBuiltin.INSPECT_BUTTONS -> null
     }
 
     /** 내장 스와이프 좌표 비율 — 세로 스크롤은 화면 가로 중앙, 세로 72%↔28%. */
@@ -637,6 +640,13 @@ object VoiceMatchPolicy {
         add(
             VoiceBuiltin.NOTIFICATIONS,
             "알림창", "알림 내려", "알림창 내려", "notifications"
+        )
+        // 1.2.14 v11: 화면 버튼의 숨은 이름(contentDescription) 보기 — 말하면 3초 기다리지 않고 바로 스캔합니다.
+        add(
+            VoiceBuiltin.INSPECT_BUTTONS,
+            "버튼 이름", "버튼이름", "이름 보기", "이름보기",
+            "버튼 보기", "버튼보기", "숨은 이름", "숨은이름",
+            "아이콘 이름", "아이콘이름"
         )
     }
 
@@ -718,7 +728,8 @@ object VoiceMatchPolicy {
             VoiceBuiltin.SWIPE_RIGHT -> ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_END_X, cy) to
                 ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_START_X, cy)
             VoiceBuiltin.BACK, VoiceBuiltin.HOME,
-            VoiceBuiltin.RECENTS, VoiceBuiltin.NOTIFICATIONS -> null
+            VoiceBuiltin.RECENTS, VoiceBuiltin.NOTIFICATIONS,
+            VoiceBuiltin.INSPECT_BUTTONS -> null
         }
     }
 

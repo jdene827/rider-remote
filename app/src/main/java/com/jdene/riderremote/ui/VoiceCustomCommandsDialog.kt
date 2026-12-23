@@ -729,6 +729,7 @@ private fun builtinActionLabel(action: VoiceMatchPolicy.VoiceBuiltin): String = 
         VoiceMatchPolicy.VoiceBuiltin.HOME -> R.string.voice_builtin_home
         VoiceMatchPolicy.VoiceBuiltin.RECENTS -> R.string.voice_builtin_recents
         VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS -> R.string.voice_builtin_notifications
+        VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS -> R.string.voice_builtin_inspect_buttons
     }
 )
 

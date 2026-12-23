@@ -35,7 +35,7 @@
     <string name="voice_tab_builtin_coords_desc" formatted="false">Change start/end points of up · down · left · right swipes with the aim overlay. Can restore defaults (72%↔28%).</string>
     <string name="voice_tab_open_adjust">Adjust</string>
     <string name="voice_tab_inspector_title">Peek at screen button names</string>
-    <string name="voice_tab_inspector_desc">After 3 seconds it scans the other app\'s icon-only buttons and shows their hidden names for 5 seconds (e.g. the ≡ icon at top right of Baemin).</string>
+    <string name="voice_tab_inspector_desc">After 3 seconds it scans the other app\'s icon-only buttons and shows their hidden names for 5 seconds (e.g. the ≡ icon at top right of Baemin). You can also just say “버튼 이름” in another app to see them right away.</string>
     <string name="voice_tab_inspector_open">Peek</string>
     <string name="voice_tab_scans_title">Hidden button names by app</string>
     <string name="voice_tab_scans_empty">No scan yet. Use “Peek at screen button names” once on another app screen.</string>

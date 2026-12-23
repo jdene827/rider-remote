@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.14 v11: end-beep silence · music keeps playing (no audio focus) · built-in "button names" (instant hidden-name peek) -->
+    <string name="voice_builtin_inspect_buttons">Button names</string>
+    <string name="voice_action_builtin_inspect_buttons">Built-in button names · %1$d</string>
+    <string name="voice_action_builtin_inspect_buttons_test">Built-in button names (test)</string>
+</resources>

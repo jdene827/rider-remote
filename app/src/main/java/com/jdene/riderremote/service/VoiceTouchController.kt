@@ -6,8 +6,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -38,8 +36,9 @@ import com.jdene.riderremote.data.VoiceTelemetry
  *     접근성 서비스 백그라운드 콜백에서 바로 부르면 반응이 0 이었습니다.
  *  2. 듣는 동안만 `VoiceMicForegroundService`(`foregroundServiceType="microphone"`)를 띄워
  *     Android 14+ 백그라운드 마이크 차단을 피합니다.
- *  3. 음악은 끊지 않고 **덕킹**(`AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`)만 요청하고,
- *     듣기가 끝나면 즉시 반납합니다.
+ *  3. 오디오 포커스는 **아예 요청하지 않습니다**(1.2.14 v11). 일부 음악 앱·삼성 기기는
+ *     `MAY_DUCK` 같은 임시 포커스에도 음악을 일시 정지하기 때문입니다.
+ *     `SpeechRecognizer` 는 마이크만 쓰므로 포커스 없이도 음악과 동시에 재생됩니다.
  *  4. 인식 시간은 `MacroStore.voiceListenSeconds`(기본 6초, 3~10초). 말소리가 멈추면
  *     남은 시간과 상관없이 **무음 조기 종료**합니다.
  *  5. 자유 인식: 글자 수 제한 없음, `EXTRA_MAX_RESULTS=5`, `EXTRA_PARTIAL_RESULTS=true`,
@@ -69,12 +68,6 @@ object VoiceTouchController {
     /** 마이크 포그라운드 서비스가 시작(포그라운드 전환)을 알려 줄 때까지 기다리는 최대 시간 */
     private const val MIC_SERVICE_START_TIMEOUT_MS = 1800L
 
-    /**
-     * 1.2.14 v8: 인식 시작 비프음("띠링")을 덮기 위해 `onReadyForSpeech` 뒤로 조금 더
-     * `STREAM_SYSTEM` 음소거를 유지하는 시간. 아주 짧고, 이후에는 반드시 원복합니다.
-     */
-    private const val BEEP_MUTE_HOLD_AFTER_READY_MS = 350L
-
     /** 1.2.14: 마이크 포그라운드 서비스 시작 실패 오류 코드 */
     const val ERROR_MIC_SERVICE = -102
 
@@ -94,8 +87,6 @@ object VoiceTouchController {
     private val main = Handler(Looper.getMainLooper())
 
     private var appCtx: Context? = null
-    private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
     private var recognizer: SpeechRecognizer? = null
     private var activeListener: SessionListener? = null
 
@@ -141,6 +132,9 @@ object VoiceTouchController {
     private val beepMutedByUs = HashSet<Int>()
     private val beepWasMutedBefore = HashMap<Int, Boolean>()
     private var beepRestoreRunnable: Runnable? = null
+
+    /** 1.2.14 v11: 안전 최대치(12초) 원복 타이머 — 어떤 이유로 원복 예약을 놓쳐도 무조건 원복합니다. */
+    private var beepSafetyRunnable: Runnable? = null
 
     val isListening: Boolean get() = listening
 
@@ -346,7 +340,7 @@ object VoiceTouchController {
         if (!listening || sessionId != mySession) return
         val ctx = appCtx ?: return
         val seconds = sessionListenSeconds
-        requestDuckFocus(ctx)
+        // 1.2.14 v11: 오디오 포커스를 요청하지 않습니다 — 음악 앱이 MAY_DUCK 에도 멈추는 문제 해결.
         // 1.2.14 v10: `듣는 중…` 알약 제거 — 시작 피드백은 짧은 진동(최초 ON·일반 VOICE 듣기)과
         // 플로팅 아이콘의 숨쉬기(Breathing) 애니메이션으로만 보여 줍니다.
         if (VoiceAlwaysPolicy.shouldShowSessionStartFeedback(alwaysOn, sessionIsRestart)) {
@@ -476,8 +470,8 @@ object VoiceTouchController {
         override fun onReadyForSpeech(params: Bundle?) {
             if (!alive()) return
             VoiceTelemetry.setKind(VoiceTelemetry.KIND_READY, "준비됨 · 말하세요")
-            // 1.2.14 v8: 시작 비프음이 지나갈 아주 짧은 시간 뒤에 STREAM_SYSTEM 음소거를 즉시 풉니다.
-            scheduleBeepRestoreAfterReady()
+            // 1.2.14 v11: v10 처럼 350ms 만에 풀지 않고 세션이 진행되는 동안 음소거를 유지합니다.
+            // 시작 비프음뿐 아니라 종료 비프음까지 덮기 위해서입니다(원복은 종료 이벤트 + 450ms / 12초 안전망).
         }
 
         override fun onBeginningOfSpeech() {
@@ -506,6 +500,8 @@ object VoiceTouchController {
         override fun onEndOfSpeech() {
             if (!alive()) return
             VoiceTelemetry.setKind(VoiceTelemetry.KIND_PROCESSING, "인식 중…")
+            // 1.2.14 v11: 말소리 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
+            scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.END_OF_SPEECH)
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -527,6 +523,8 @@ object VoiceTouchController {
 
         override fun onResults(results: Bundle?) {
             if (!alive()) return
+            // 1.2.14 v11: 인식 결과 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
+            scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.RESULTS)
             val cands = allCandidates(results)
             if (cands.isNotEmpty()) sessionSpeechSeen = true
             if (cands.isEmpty()) {
@@ -546,6 +544,8 @@ object VoiceTouchController {
 
         override fun onError(error: Int) {
             if (!alive()) return
+            // 1.2.14 v11: 오류 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
+            scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.ERROR)
             val label = errorLabel(error)
             // 1.2.14 v8: 상시 듣기의 반복 무음 종료(ERROR_SPEECH_TIMEOUT/ERROR_NO_MATCH)는
             // 로그를 도배하지 않도록 첫 번째와 10회마다만 남깁니다. 실제 오류는 그대로 매번 남깁니다.
@@ -597,6 +597,8 @@ object VoiceTouchController {
                         stopRequested = true
                         stopRequestedAt = now
                         runCatching { recognizer?.stopListening() }
+                        // 1.2.14 v11: stopListening() 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
+                        scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.STOP_LISTENING)
                         VoiceTelemetry.setKind(VoiceTelemetry.KIND_PROCESSING, "무음 조기 종료 · 인식 중…")
                     }
                 } else if (stopRequested && stopRequestedAt > 0L && now - stopRequestedAt >= STOP_RESULT_GRACE_MS) {
@@ -671,6 +673,9 @@ object VoiceTouchController {
                 cleanupResources(keepMicService = false)
             }
             VoiceOverlay.hide()
+            // 1.2.14 v11: 접근성 서비스 해제·앱 종료 시에는 누수 방지를 위해 예약(450ms)을 기다리지 않고
+            // 즉시 원복합니다. (사용자가 원래 음소거해 둔 스트림은 restoreBeepStreams 가 풀지 않습니다)
+            restoreBeepStreams()
         }
     }
 
@@ -820,68 +825,102 @@ object VoiceTouchController {
             runCatching { rec.cancel() }
             runCatching { rec.destroy() }
         }
-        releaseDuckFocus()
-        // 1.2.14 v10: 세션이 어떤 이유로 끝나든(종료·오류·취소·해제) 비프음 음소거는 모든 허용 스트림을 반드시 원복합니다.
-        restoreBeepStreams()
+        // 1.2.14 v11: 오디오 포커스는 요청하지 않았으므로 반납할 것도 없습니다.
+        // 세션 정리 때도 즉시 풀지 않고 450ms 뒤 원복을 예약해 종료 비프음을 덮습니다.
+        // (접근성 서비스 해제·앱 종료 경로는 [release] 가 즉시 원복합니다.)
+        scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.CLEANUP)
         val ctx = appCtx
         if (ctx != null && !keepMicService) stopMicService(ctx)
         VoiceOverlay.hide()
     }
 
-    // ------------------------------------------------------------------ 오디오 포커스·진동·마이크 서비스
+    // ------------------------------------------------------------------ 진동·마이크 서비스
 
-    // ------------------------------------------------------------------ 1.2.14 v10: "띠링" 비프음 항상 자동 음소거
+    // ------------------------------------------------------------------ 1.2.14 v10 → v11: "띠링" 비프음 항상 자동 음소거
 
     /**
-     * 1.2.14 v10: 인식 세션 시작 직전에 "띠링" 비프음이 울리는 스트림(`STREAM_SYSTEM` · `STREAM_NOTIFICATION`)을
-     * 아주 짧게 음소거합니다. **별도 스위치 없이 항상 동작합니다.**
+     * 1.2.14 v11: 인식 세션 시작 직전에 "띠링" 비프음이 울리는 스트림(`STREAM_SYSTEM` · `STREAM_NOTIFICATION`)을
+     * 세션 내내 음소거해 둡니다. **별도 스위치 없이 항상 동작합니다.**
      *
      * - `SpeechRecognizer` 에는 비프음을 끄는 공식 옵션이 없고, 기기에 따라 비프음이 `SYSTEM` 또는
-     *   `NOTIFICATION` 스트림으로 울립니다.
+     *   `NOTIFICATION` 스트림으로 울립니다(시작 비프음 + 종료 비프음 둘 다).
      * - **절대 금지**: `STREAM_RING`(벨소리) · `STREAM_ALARM`(알람) · `STREAM_MUSIC`(음악) 은 건드리지 않습니다.
-     *   (음악 덕킹은 기존 오디오 포커스 방식 그대로)
+     *   오디오 포커스도 요청하지 않습니다(1.2.14 v11).
      * - 이미 사용자가 음소거해 둔 스트림은 `isStreamMute` 로 확인해 건드리지 않고, 원복 시에도 풀지 않습니다.
+     * - **새 `startListening` 이 들어오면 이전 세션의 지연 원복 예약을 취소**하고, 이미 우리가 음소거 중인
+     *   스트림은 그대로 유지해 재시작 사이에 음소거가 풀리지 않게 합니다.
+     * - 원복은 종료 이벤트(450ms, [VoiceBeepMutePolicy.END_HOLD_MS]) 또는 안전 최대치
+     *   (12초, [VoiceBeepMutePolicy.MAX_MUTE_MS]) 뒤에 무조건 합니다.
      * - Android 13+/DND 설정에서 `adjustStreamVolume` 이 `SecurityException` 을 낼 수 있어
      *   모든 `AudioManager` 호출을 try/catch(Throwable) 로 감싸고, 실패해도 앱은 정상 동작합니다.
      */
     private fun muteBeepStreams(ctx: Context) {
-        restoreBeepStreams()
+        // 1.2.14 v11: 새 startListening 이 들어오면 이전 세션의 지연 원복 예약을 취소 — 재시작 틈에 풀리지 않게.
+        cancelPendingBeepRestores()
         val am = try {
             ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         } catch (_: Throwable) {
             null
-        } ?: return
-        for (stream in VoiceBeepMutePolicy.ALLOWED_STREAMS) {
-            try {
-                if (!VoiceBeepMutePolicy.isAllowedStream(stream)) continue
-                val alreadyMuted = runCatching { am.isStreamMute(stream) }.getOrDefault(false)
-                if (!VoiceBeepMutePolicy.shouldMute(stream, alreadyMuted)) continue
-                am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
-                beepMutedByUs.add(stream)
-                beepWasMutedBefore[stream] = alreadyMuted
-            } catch (t: Throwable) {
-                // SecurityException(알림 정책 권한 없음) 등 — 조용히 건너뛰고 앱은 계속 동작합니다.
-                Log.i(TAG, "beep mute skipped stream=$stream: ${t.javaClass.simpleName}: ${t.message}")
+        }
+        if (am != null) {
+            for (stream in VoiceBeepMutePolicy.ALLOWED_STREAMS) {
+                // 이전 세션(상시 듣기 재시작 등)에서 이미 우리가 음소거 중이면 그대로 유지합니다.
+                if (stream in beepMutedByUs) continue
+                try {
+                    if (!VoiceBeepMutePolicy.isAllowedStream(stream)) continue
+                    val alreadyMuted = runCatching { am.isStreamMute(stream) }.getOrDefault(false)
+                    if (!VoiceBeepMutePolicy.shouldMute(stream, alreadyMuted)) continue
+                    am.adjustStreamVolume(stream, AudioManager.ADJUST_MUTE, 0)
+                    beepMutedByUs.add(stream)
+                    beepWasMutedBefore[stream] = alreadyMuted
+                } catch (t: Throwable) {
+                    // SecurityException(알림 정책 권한 없음) 등 — 조용히 건너뛰고 앱은 계속 동작합니다.
+                    Log.i(TAG, "beep mute skipped stream=$stream: ${t.javaClass.simpleName}: ${t.message}")
+                }
             }
         }
+        scheduleBeepSafetyRestore()
     }
 
-    /** `onReadyForSpeech` 직후 아주 짧게(350ms) 뒤에 음소거를 풉니다. */
-    private fun scheduleBeepRestoreAfterReady() {
+    /**
+     * 1.2.14 v11: 종료 이벤트(`onEndOfSpeech` · `onError` · `onResults` · `stopListening` · `cancel` ·
+     * `cleanupResources`) 뒤 [VoiceBeepMutePolicy.END_HOLD_MS](450ms) 만큼 더 음소거를 유지한 뒤 원복을 예약합니다.
+     * 이벤트가 연달아 오면 이전 예약을 취소하고 다시 450ms 를 셉니다.
+     */
+    private fun scheduleBeepRestoreAfterEvent(event: VoiceBeepMutePolicy.BeepEvent) {
+        val delay = VoiceBeepMutePolicy.restoreDelayMsAfter(event) ?: return
         if (beepMutedByUs.isEmpty()) return
         beepRestoreRunnable?.let { main.removeCallbacks(it) }
         val r = Runnable { restoreBeepStreams() }
         beepRestoreRunnable = r
-        main.postDelayed(r, BEEP_MUTE_HOLD_AFTER_READY_MS)
+        main.postDelayed(r, delay)
+    }
+
+    /** 1.2.14 v11: 12초 안전 최대치 타이머 — 어떤 이유로 원복 예약을 놓쳐도 반드시 원복합니다. */
+    private fun scheduleBeepSafetyRestore() {
+        beepSafetyRunnable?.let { main.removeCallbacks(it) }
+        beepSafetyRunnable = null
+        if (!VoiceBeepMutePolicy.shouldScheduleSafetyRestore(beepMutedByUs.size)) return
+        val r = Runnable { restoreBeepStreams() }
+        beepSafetyRunnable = r
+        main.postDelayed(r, VoiceBeepMutePolicy.MAX_MUTE_MS)
+    }
+
+    /** 1.2.14 v11: 예약된 지연 원복 타이머(450ms)와 안전 최대치 타이머(12초)를 모두 취소합니다. */
+    private fun cancelPendingBeepRestores() {
+        beepRestoreRunnable?.let { main.removeCallbacks(it) }
+        beepRestoreRunnable = null
+        beepSafetyRunnable?.let { main.removeCallbacks(it) }
+        beepSafetyRunnable = null
     }
 
     /**
-     * 1.2.14 v10: 우리가 음소거한 허용 스트림들을 원래 상태로 되돌립니다.
+     * 1.2.14 v11: 우리가 음소거한 허용 스트림들을 원래 상태로 되돌립니다.
      * 사용자가 원래 음소거해 둔 스트림은 풀지 않습니다. 여러 번 불러도 안전합니다.
+     * (예약된 450ms · 12초 타이머도 함께 취소합니다)
      */
     private fun restoreBeepStreams() {
-        beepRestoreRunnable?.let { main.removeCallbacks(it) }
-        beepRestoreRunnable = null
+        cancelPendingBeepRestores()
         if (beepMutedByUs.isEmpty()) return
         val ctx = appCtx ?: return
         val am = try {
@@ -905,34 +944,6 @@ object VoiceTouchController {
                 Log.i(TAG, "beep unmute skipped stream=$stream: ${t.javaClass.simpleName}: ${t.message}")
             }
         }
-    }
-
-    private fun requestDuckFocus(ctx: Context) {
-        try {
-            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                .build()
-            // 1.2.14: 음악을 완전히 멈추지 않고 덕킹만 시켜 끊김을 줄입니다.
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(attrs)
-                .setAcceptsDelayedFocusGain(false)
-                .setOnAudioFocusChangeListener { }
-                .build()
-            runCatching { am.requestAudioFocus(req) }
-            focusRequest = req
-            audioManager = am
-        } catch (_: Throwable) {
-        }
-    }
-
-    private fun releaseDuckFocus() {
-        val am = audioManager ?: return
-        val req = focusRequest
-        focusRequest = null
-        audioManager = null
-        if (req != null) runCatching { am.abandonAudioFocusRequest(req) }
     }
 
     @SuppressLint("MissingPermission")

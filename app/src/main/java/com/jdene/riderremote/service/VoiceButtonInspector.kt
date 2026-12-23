@@ -74,13 +74,20 @@ object VoiceButtonInspector {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
     }
 
-    private fun scanNow(service: AccessibilityService) {
+    /**
+     * 1.2.14 v11: 지금 활성 화면을 **즉시** 스캔해 숨은 이름 태그([VoiceButtonInspectorOverlay])를 띄우고
+     * 최근 스캔([MacroStore.saveInspectorScan])에 저장합니다. 3초 대기([scheduleScan]) 없이 내장 음성 명령
+     * `버튼 이름`에서 바로 부릅니다.
+     * @return 화면에 표시한 버튼 이름 태그 수. 자사 앱·스캔 불가·찾은 것 없음이면 0.
+     */
+    fun scanNow(service: AccessibilityService): Int {
+        cancelPending()
         val ownPkg = runCatching { service.packageName?.toString() }.getOrNull()
         val root = runCatching { service.rootInActiveWindow }.getOrNull()
         val pkg = runCatching { root?.packageName?.toString()?.trim() }.getOrNull().orEmpty()
         if (root == null || !VoiceButtonInspectorPolicy.isScannablePackage(pkg, ownPkg)) {
             toast(service, service.getString(R.string.toast_voice_inspector_no_app))
-            return
+            return 0
         }
         val (screenW, screenH) = DisplayGeometry.sizeOf(service)
         val screenWInt = screenW.toInt().coerceAtLeast(1)
@@ -99,7 +106,7 @@ object VoiceButtonInspector {
         )
         if (found.isEmpty()) {
             toast(service, service.getString(R.string.toast_voice_inspector_empty))
-            return
+            return 0
         }
         val tags = found.take(VoiceButtonInspectorPolicy.MAX_BUTTONS)
         VoiceButtonInspectorOverlay.show(service, tags, VoiceButtonInspectorPolicy.OVERLAY_DURATION_MS)
@@ -117,6 +124,7 @@ object VoiceButtonInspector {
         }.onFailure {
             Log.w(TAG, "inspector save failed: ${it.javaClass.simpleName}: ${it.message}")
         }
+        return tags.size
     }
 
     private fun collect(

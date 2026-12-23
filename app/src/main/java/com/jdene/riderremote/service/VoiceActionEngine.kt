@@ -668,6 +668,27 @@ object VoiceActionEngine {
         val label = builtinLabel(service, action)
         val note = service.getString(R.string.voice_note_builtin)
 
+        // 1.2.14 v11: 내장 `버튼 이름` — 3초 기다리지 않고 지금 화면의 숨은 버튼 이름을 바로 보여 줍니다.
+        // (자사 앱은 위 isOwnAppActive 차단에서 이미 걸러졌습니다)
+        if (action == VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS) {
+            val count = VoiceButtonInspector.scanNow(service)
+            if (count > 0) {
+                VoiceTouchController.vibrate(service, 45L)
+                showGestureDone()
+                val actionText = service.getString(
+                    R.string.voice_action_builtin_inspect_buttons, count
+                )
+                VoiceTelemetry.publishResult(heard, label, actionText, elapsedMs, true, note)
+            } else {
+                // scanNow 가 이미 안내 토스트(다른 앱에서 다시 시도 / 찾지 못함)를 띄웠습니다.
+                VoiceTelemetry.publishMiss(
+                    heard, label, elapsedMs,
+                    service.getString(R.string.toast_voice_inspector_empty)
+                )
+            }
+            return
+        }
+
         // 1.2.14 v8: 전역 동작(뒤로·홈·최근 앱·알림창) — performGlobalAction 반환값이 곧 실제 결과입니다.
         val globalAction = VoiceMatchPolicy.globalActionFor(action)
         if (globalAction != null) {
@@ -1161,6 +1182,7 @@ internal fun builtinLabel(context: Context, action: VoiceMatchPolicy.VoiceBuilti
             VoiceMatchPolicy.VoiceBuiltin.HOME -> R.string.voice_builtin_home
             VoiceMatchPolicy.VoiceBuiltin.RECENTS -> R.string.voice_builtin_recents
             VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS -> R.string.voice_builtin_notifications
+            VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS -> R.string.voice_builtin_inspect_buttons
         }
     )
 
@@ -1356,6 +1378,10 @@ object VoiceTestEngine {
                     VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_action_builtin_notifications_test
                 }
             )
+        }
+        // 1.2.14 v11: 테스트 모드에서는 실제 화면을 스캔하지 않고 문구만 보여 줍니다.
+        if (action == VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS) {
+            return context.getString(R.string.voice_action_builtin_inspect_buttons_test)
         }
         val label = builtinLabel(context, action)
         val points = VoiceMatchPolicy.builtinSwipePoints(action, MOCK_SCREEN_W, MOCK_SCREEN_H)
