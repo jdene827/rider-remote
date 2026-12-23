@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import com.jdene.riderremote.R
@@ -60,6 +62,42 @@ object VoiceActionEngine {
     private const val SLIDE_SWIPE_MS = 420L
     private const val TAP_MS = 60L
     private const val DEBOUNCE_MS = 1500L
+
+    /**
+     * 1.2.14 v9: 음성 세션을 정리한 직후(`stopNow()` → SpeechRecognizer 해제)에 바로 제스처를 쪼내면
+     * 마이크 세션 종료와 겹칩니다. 메인 루퍼에서 잠깐 쉰 뒤 `dispatchGesture`를 보내도록 합니다.
+     * (매크로 스와이프 `GestureRunner`와 같은 조건으로 제스처를 보내기 위한 것)
+     */
+    private const val DISPATCH_SETTLE_DELAY_MS = 120L
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /** 1.2.14 v9: 실제 활성 창의 패키지명(`rootInActiveWindow`). 비어 있으면 null. */
+    fun activeWindowPackage(service: AccessibilityService): String? =
+        runCatching {
+            service.rootInActiveWindow?.packageName?.toString()?.trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * 1.2.14 v9: 지금 화면이 우리 앱인지 판별합니다.
+     *
+     * 1.2.14까지는 `OwnAppState.isForeground`(MainActivity.onResume/onPause)만 믿어서
+     * One UI 멀티윈도우·빠른 전환 등에서 `onPause()`가 놓지면 다른 앱 화면인데도 `true`로 굳어
+     * 모든 음성 명령이 `Remote Switch 화면에서는 실행하지 않음`으로 막혔습니다.
+     * 이제 **실제 활성 창 패키지**를 먼저 보고, 그 값이 있을 때는 그것만 믿습니다.
+     */
+    fun isOwnAppActive(service: AccessibilityService): Boolean {
+        val activePkg = activeWindowPackage(service)
+        val ownPkg = runCatching { service.packageName?.toString() }.getOrNull()
+        return VoiceMatchPolicy.isOwnAppPackage(activePkg, ownPkg, OwnAppState.isForeground)
+    }
+
+    /** 차단 로그 노트 — 감지된 활성 패키지명을 같이 남겨 오차단 디버깅을 쉽게 합니다. */
+    private fun ownAppBlockNote(service: AccessibilityService): String {
+        val active = activeWindowPackage(service) ?: "null"
+        val own = runCatching { service.packageName?.toString() }.getOrNull() ?: "null"
+        return service.getString(R.string.diag_reason_own_app_detail, active, own)
+    }
 
     private class Scanned(
         val info: AccessibilityNodeInfo,
@@ -352,12 +390,12 @@ object VoiceActionEngine {
         matchedText: String,
         elapsedMs: Long
     ) {
-        if (OwnAppState.isForeground) {
+        if (isOwnAppActive(service)) {
             VoiceTelemetry.publishMiss(
                 heard = heard,
                 action = service.getString(R.string.voice_action_none),
                 elapsedMs = elapsedMs,
-                note = service.getString(R.string.diag_reason_own_app)
+                note = ownAppBlockNote(service)
             )
             return
         }
@@ -416,7 +454,8 @@ object VoiceActionEngine {
             matchedText,
             service.getString(R.string.voice_action_slide),
             elapsedMs,
-            ""
+            "",
+            VoiceMatchPolicy.swipeDebugText(startX, y, endX, y, screenW, screenH)
         )
     }
 
@@ -491,12 +530,12 @@ object VoiceActionEngine {
         heard: String,
         elapsedMs: Long
     ) {
-        if (OwnAppState.isForeground) {
+        if (isOwnAppActive(service)) {
             VoiceTelemetry.publishMiss(
                 heard = heard,
                 action = service.getString(R.string.voice_action_none),
                 elapsedMs = elapsedMs,
-                note = service.getString(R.string.diag_reason_own_app)
+                note = ownAppBlockNote(service)
             )
             return
         }
@@ -564,7 +603,8 @@ object VoiceActionEngine {
                 if (abs(ex - sx) < 1f && abs(ey - sy) < 1f) {
                     VoiceTelemetry.publishMiss(
                         heard, service.getString(R.string.voice_action_custom_swipe_short),
-                        elapsedMs, service.getString(R.string.diag_reason_unknown)
+                        elapsedMs,
+                        VoiceMatchPolicy.swipeDebugNote("same_point", sx, sy, ex, ey, screenW, screenH)
                     )
                     notifySlideFailed(service)
                     return
@@ -579,7 +619,8 @@ object VoiceActionEngine {
                 )
                 dispatchGestureWithFeedback(
                     service, swipeGesture(sx, sy, ex, ey, SLIDE_SWIPE_MS),
-                    heard, label, action, elapsedMs, note
+                    heard, label, action, elapsedMs, note,
+                    VoiceMatchPolicy.swipeDebugText(sx, sy, ex, ey, screenW, screenH)
                 )
             }
         }
@@ -592,12 +633,12 @@ object VoiceActionEngine {
         heard: String,
         elapsedMs: Long
     ) {
-        if (OwnAppState.isForeground) {
+        if (isOwnAppActive(service)) {
             VoiceTelemetry.publishMiss(
                 heard = heard,
                 action = service.getString(R.string.voice_action_none),
                 elapsedMs = elapsedMs,
-                note = service.getString(R.string.diag_reason_own_app)
+                note = ownAppBlockNote(service)
             )
             return
         }
@@ -654,10 +695,13 @@ object VoiceActionEngine {
         }
 
         val (screenW, screenH) = DisplayGeometry.sizeOf(service)
-        val points = VoiceMatchPolicy.builtinSwipePoints(action, screenW, screenH)
+        // 1.2.14 v9: 사용자가 저장한 이 방향의 좌표가 있으면 그것을 우선 사용하고, 없으면 기본 비율을 씁니다.
+        val override = runCatching { MacroStore(service).builtinSwipeOverride(action) }.getOrNull()
+        val points = VoiceMatchPolicy.builtinSwipePoints(action, screenW, screenH, override)
         if (points == null) {
             VoiceTelemetry.publishMiss(
-                heard, label, elapsedMs, service.getString(R.string.diag_reason_unknown)
+                heard, label, elapsedMs,
+                VoiceMatchPolicy.swipeDebugNote("points_null", null, null, null, null, screenW, screenH)
             )
             notifySlideFailed(service)
             return
@@ -670,7 +714,8 @@ object VoiceActionEngine {
         val ey = points.second.y.coerceIn(0f, maxY)
         if (abs(ex - sx) < 1f && abs(ey - sy) < 1f) {
             VoiceTelemetry.publishMiss(
-                heard, label, elapsedMs, service.getString(R.string.diag_reason_unknown)
+                heard, label, elapsedMs,
+                VoiceMatchPolicy.swipeDebugNote("same_point", sx, sy, ex, ey, screenW, screenH)
             )
             notifySlideFailed(service)
             return
@@ -684,19 +729,31 @@ object VoiceActionEngine {
             R.string.voice_action_builtin_swipe,
             label, sx.roundToInt(), sy.roundToInt(), ex.roundToInt(), ey.roundToInt()
         )
+        // 1.2.14 v9: 사용자 좌표 오버라이드를 적용했으면 로그 노트에도 그 사실을 남깁니다.
+        val resultNote = if (override != null) {
+            service.getString(R.string.voice_note_builtin_override)
+        } else {
+            note
+        }
         dispatchGestureWithFeedback(
             service, swipeGesture(sx, sy, ex, ey, SLIDE_SWIPE_MS),
-            heard, label, actionText, elapsedMs, note
+            heard, label, actionText, elapsedMs, resultNote,
+            VoiceMatchPolicy.swipeDebugText(sx, sy, ex, ey, screenW, screenH)
         )
     }
+
+    /** 실패 사유에 진단 문구(좌표 등)를 덧붙입니다. */
+    private fun withDebug(base: String, debug: String): String =
+        if (debug.isBlank()) base else "$base · $debug"
 
     /**
      * 1.2.14 v6 수정: 제스처 실행과 피드백을 실제 결과에 묶습니다.
      *
-     * - `dispatchGesture` 호출 시점: `시도 중` 안내만 띄우고 성공 진동·성공 로그는 내지 않습니다.
      * - `onCompleted`: 성공 진동(45ms) · `완료` 알약 · 성공 로그를 여기서만 실행합니다.
-     * - `onCancelled` 또는 `dispatchGesture == false`: 실패 사유(취소/거부)를 오버레이 알약 ·
-     *   진동(90ms) · 로그에 즉시 구분해 표시합니다.
+     * - `onCancelled` 또는 `dispatchGesture == false`: 실패 사유(취소/거부)와 진단 좌표를
+     *   오버레이 알약 · 진동(90ms) · 로그에 즉시 구분해 표시합니다.
+     * - 1.2.14 v9: 호출 직후에는 오버레이 창을 새로 붙이지 않고, 음성 세션 정리가 끝날 짬을 주기 위해
+     *   메인 루퍼에서 120ms 뒤 `dispatchGesture`를 보냅니다(매크로 스와이프와 같은 조건).
      */
     private fun dispatchGestureWithFeedback(
         service: AccessibilityService,
@@ -705,45 +762,42 @@ object VoiceActionEngine {
         matched: String,
         action: String,
         elapsedMs: Long,
-        note: String
+        note: String,
+        debug: String = ""
     ) {
-        VoiceOverlay.showNotice(
-            service,
-            service.getString(R.string.voice_overlay_trying),
-            900L,
-            VoiceOverlay.NoticeStyle.OFF
-        )
-        val accepted = runCatching {
-            service.dispatchGesture(
-                gesture,
-                object : AccessibilityService.GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        // 1.2.14 v6: 성공 피드백(진동·알약·로그)은 완료 콜백 안에서만 실행합니다.
-                        VoiceTouchController.vibrate(service, 45L)
-                        showGestureDone(service, action)
-                        VoiceTelemetry.publishResult(
-                            heard, matched, action, elapsedMs, true, note
-                        )
-                    }
+        mainHandler.postDelayed({
+            val accepted = runCatching {
+                service.dispatchGesture(
+                    gesture,
+                    object : AccessibilityService.GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            // 1.2.14 v6: 성공 피드백(진동·알약·로그)은 완료 콜백 안에서만 실행합니다.
+                            VoiceTouchController.vibrate(service, 45L)
+                            showGestureDone(service, action)
+                            VoiceTelemetry.publishResult(
+                                heard, matched, action, elapsedMs, true, note
+                            )
+                        }
 
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        notifyGestureFailed(
-                            service, heard, action, elapsedMs,
-                            service.getString(R.string.diag_reason_gesture_cancelled),
-                            service.getString(R.string.voice_overlay_gesture_cancelled)
-                        )
-                    }
-                },
-                null
-            )
-        }.getOrDefault(false)
-        if (!accepted) {
-            notifyGestureFailed(
-                service, heard, action, elapsedMs,
-                service.getString(R.string.diag_reason_gesture_rejected),
-                service.getString(R.string.voice_overlay_gesture_rejected)
-            )
-        }
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            notifyGestureFailed(
+                                service, heard, action, elapsedMs,
+                                withDebug(service.getString(R.string.diag_reason_gesture_cancelled), debug),
+                                service.getString(R.string.voice_overlay_gesture_cancelled)
+                            )
+                        }
+                    },
+                    mainHandler
+                )
+            }.getOrDefault(false)
+            if (!accepted) {
+                notifyGestureFailed(
+                    service, heard, action, elapsedMs,
+                    withDebug(service.getString(R.string.diag_reason_gesture_rejected), debug),
+                    service.getString(R.string.voice_overlay_gesture_rejected)
+                )
+            }
+        }, DISPATCH_SETTLE_DELAY_MS)
     }
 
     /** 1.2.14 v6: 제스처 성공(완료) 알약. 실제 완료가 확인된 뒤에만 부릅니다. */

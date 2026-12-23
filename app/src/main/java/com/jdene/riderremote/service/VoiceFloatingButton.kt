@@ -2,6 +2,7 @@ package com.jdene.riderremote.service
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -16,10 +17,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import com.jdene.riderremote.MainActivity
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.VoiceFloatingPolicy
 import com.jdene.riderremote.data.VoiceStateBus
-import kotlin.math.abs
 
 /**
  * 1.2.14: 리모콘 자체의 `플로팅 ON/OFF 버튼` — 화면 한쪽에 떠 있는 작은 원형 마이크 버튼.
@@ -27,6 +29,9 @@ import kotlin.math.abs
  * - **톡 탭**: 보이스 터치 마스터 스위치를 즉시 토글([VoiceToggleController] — 상시 듣기·설정 스위치·
  *   `바로` 브로드캐스트와 같은 로직). 마이크 권한/접근성 서비스가 없으면 켜지 않고 안내만 합니다.
  * - **드래그**: 원하는 위치로 자유롭게 옮기고, 놓은 위치를 `MacroStore.voiceFloatingX/Y` 에 저장합니다.
+ * - **길게 누르기(1.2.14 v9, 약 500ms)**: 짧은 진동(30ms)과 함께 **Remote Switch 앱 화면**을 앞으로 열어 줍니다.
+ *   길게 누르기가 발동하면 손을 뗄 때 톡 탭(토글)은 절대 실행하지 않고, 드래그가 시작되면 타이머를 즉시 취소합니다.
+ *   (규칙은 순수 정책 [VoiceFloatingPolicy] 로 분리하고 단위 테스트로 고정합니다.)
  * - ON 이면 청록색, OFF 면 어두운 회색, 상시 듣기 ON 이면 주황 테두리로 상태를 구분합니다.
  * - 1.2.14 v7: 상시 듣기 저장값이 켜져 있어도 `VOICE` 버튼으로 일시 취소되어 실제로 듣고 있지 않으면
  *   (`VoiceStateBus.alwaysActive == false`) 회색 테두리와 `대기` 라벨로 일시 정지 상태를 보여 줍니다.
@@ -116,6 +121,30 @@ object VoiceFloatingButton {
             var startXPos = 0
             var startYPos = 0
             var dragging = false
+            var pressed = false
+            var longPressFired = false
+            var longPressRunnable: Runnable? = null
+
+            fun cancelLongPressTimer() {
+                longPressRunnable?.let { main.removeCallbacks(it) }
+                longPressRunnable = null
+            }
+
+            fun scheduleLongPressTimer() {
+                cancelLongPressTimer()
+                val runnable = Runnable {
+                    longPressRunnable = null
+                    if (!VoiceFloatingPolicy.canFireLongPress(pressed, dragging, longPressFired)) {
+                        return@Runnable
+                    }
+                    longPressFired = true
+                    // 1.2.14 v9: 길게 누르기 → 짧은 진동 + Remote Switch 앱 화면으로 진입
+                    VoiceTouchController.vibrate(service, VoiceFloatingPolicy.LONG_PRESS_VIBRATE_MS)
+                    openAppScreen(service)
+                }
+                longPressRunnable = runnable
+                main.postDelayed(runnable, VoiceFloatingPolicy.LONG_PRESS_MS)
+            }
 
             button.setOnTouchListener { _, event ->
                 when (event.actionMasked) {
@@ -125,14 +154,19 @@ object VoiceFloatingButton {
                         startXPos = lp.x
                         startYPos = lp.y
                         dragging = false
+                        longPressFired = false
+                        pressed = true
+                        scheduleLongPressTimer()
                         true
                     }
 
                     MotionEvent.ACTION_MOVE -> {
                         val dx = event.rawX - downRawX
                         val dy = event.rawY - downRawY
-                        if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                        if (!dragging && VoiceFloatingPolicy.movedBeyondSlop(dx, dy, touchSlop)) {
                             dragging = true
+                            // 1.2.14 v9: 드래그가 시작되면 길게 누르기 타이머를 즉시 취소합니다.
+                            cancelLongPressTimer()
                         }
                         if (dragging) {
                             lp.x = (startXPos + dx.toInt()).coerceIn(0, maxX)
@@ -143,19 +177,30 @@ object VoiceFloatingButton {
                     }
 
                     MotionEvent.ACTION_UP -> {
-                        if (dragging) {
-                            // 드래그로 옮긴 위치를 기억합니다.
-                            store.voiceFloatingX = lp.x
-                            store.voiceFloatingY = lp.y
-                        } else {
-                            handleTap(service)
+                        pressed = false
+                        cancelLongPressTimer()
+                        when (VoiceFloatingPolicy.releaseAction(dragging, longPressFired)) {
+                            VoiceFloatingPolicy.ReleaseAction.SAVE_POSITION -> {
+                                // 드래그로 옮긴 위치를 기억합니다.
+                                store.voiceFloatingX = lp.x
+                                store.voiceFloatingY = lp.y
+                            }
+
+                            VoiceFloatingPolicy.ReleaseAction.TOGGLE -> handleTap(service)
+
+                            // 길게 누르기로 이미 앱을 열었으므로 토글·위치 저장을 하지 않습니다.
+                            VoiceFloatingPolicy.ReleaseAction.OPEN_APP -> Unit
                         }
                         dragging = false
+                        longPressFired = false
                         true
                     }
 
                     MotionEvent.ACTION_CANCEL -> {
+                        pressed = false
+                        cancelLongPressTimer()
                         dragging = false
+                        longPressFired = false
                         true
                     }
 
@@ -180,6 +225,21 @@ object VoiceFloatingButton {
         if (v != null && wm != null) {
             runCatching { wm.removeViewImmediate(v) }
         }
+    }
+
+    /** 1.2.14 v9: 길게 누르기 — Remote Switch 앱 화면을 앞으로 가져옵니다. */
+    private fun openAppScreen(service: AccessibilityService) {
+        val intent = Intent(service, MainActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+            )
+        }
+        runCatching { service.startActivity(intent) }
+            .onFailure {
+                Log.w(TAG, "openAppScreen failed: ${it.javaClass.simpleName}: ${it.message}")
+            }
     }
 
     /** 톡 탭: 보이스 터치 ON/OFF 토글 + 짧은 안내(오버레이 알약 우선, 안 되면 짧은 토스트) */

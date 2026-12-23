@@ -105,6 +105,37 @@ class MacroStore(context: Context) {
         saveVoiceCommands(voiceCommands().filterNot { it.id == id })
     }
 
+    /**
+     * 1.2.14 v9: 기본 내장 스와이프 4종(위로·아래로·왼쪽·오른쪽)의 사용자 좌표 오버라이드 목록.
+     * 저장된 값이 없으면 빈 목록 → 실행 시 기존 기본값(세로 72%↔28%, 가로 72%↔28%)을 그대로 씁니다.
+     */
+    fun builtinSwipeOverrides(): List<VoiceBuiltinSwipeOverride> {
+        val raw = prefs.getString(KEY_VOICE_BUILTIN_SWIPE_OVERRIDES, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { VoiceBuiltinSwipeOverride.fromJson(it) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveBuiltinSwipeOverrides(list: List<VoiceBuiltinSwipeOverride>) {
+        val array = JSONArray()
+        list.forEach { array.put(it.toJson()) }
+        prefs.edit().putString(KEY_VOICE_BUILTIN_SWIPE_OVERRIDES, array.toString()).apply()
+    }
+
+    fun builtinSwipeOverride(action: VoiceMatchPolicy.VoiceBuiltin): VoiceBuiltinSwipeOverride? =
+        builtinSwipeOverrides().overrideFor(action)
+
+    fun upsertBuiltinSwipeOverride(override: VoiceBuiltinSwipeOverride) {
+        saveBuiltinSwipeOverrides(builtinSwipeOverrides().upsertOverride(override))
+    }
+
+    fun removeBuiltinSwipeOverride(action: VoiceMatchPolicy.VoiceBuiltin) {
+        saveBuiltinSwipeOverrides(builtinSwipeOverrides().removeOverride(action))
+    }
+
     /** 사용자가 고른 리모콘 이름 (비어 있으면 외부 기기 전체를 받습니다) */
     var remoteDeviceName: String
         get() = prefs.getString(KEY_REMOTE_NAME, "").orEmpty()
@@ -880,6 +911,7 @@ class MacroStore(context: Context) {
         const val KEY_VOICE_FLOATING_X = "voice_floating_x"
         const val KEY_VOICE_FLOATING_Y = "voice_floating_y"
         const val KEY_VOICE_COMMANDS = "voice_custom_commands"
+        const val KEY_VOICE_BUILTIN_SWIPE_OVERRIDES = "voice_builtin_swipe_overrides"
         const val KEY_REMOTE_NAME = "remote_device_name"
         const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"

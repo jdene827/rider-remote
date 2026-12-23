@@ -148,6 +148,7 @@
     <string name="voice_visual_builtin">🎤 %1$s → %2$s</string>
     <string name="voice_note_custom">User custom voice command</string>
     <string name="voice_note_builtin">Built-in direction/system command</string>
+    <string name="voice_note_builtin_override">Built-in swipe · custom coordinates</string>
     <string name="voice_note_custom_test_mode">Custom command test</string>
     <string name="voice_note_builtin_test_mode">Built-in command test</string>
     <string name="voice_overlay_always_listening">Always listening · listening…</string>
@@ -204,6 +205,17 @@
     <string name="voice_commands_error_duplicate">This trigger word already exists.</string>
     <string name="voice_commands_summary_tap">Tap · (%1$d, %2$d) = X %3$d%% · Y %4$d%%</string>
     <string name="voice_commands_summary_swipe">Swipe · (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="voice_builtin_coords_section_title">Built-in swipe coordinates</string>
+    <string name="voice_builtin_coords_section_desc">Change the coordinates of the four built-in swipes (up · down · left · right). Without a saved override, the default (72%↔28%) is used.</string>
+    <string name="voice_builtin_coords_default_label">Default</string>
+    <string name="voice_builtin_coords_custom_label">Custom</string>
+    <string name="voice_builtin_coords_summary">%1$s · (%2$d, %3$d) → (%4$d, %5$d)</string>
+    <string name="voice_builtin_coords_pick">Adjust with aim points</string>
+    <string name="voice_builtin_coords_reset">Restore default</string>
+    <string name="voice_builtin_coords_editor_title">Built-in swipe coordinates — %1$s</string>
+    <string name="voice_builtin_coords_editor_hint">Pick start and end with aim points or edit the numbers (0–1000), then save.</string>
+    <string name="toast_voice_builtin_coords_saved">Built-in swipe coordinates saved</string>
+    <string name="toast_voice_builtin_coords_reset">Restored to the default coordinates</string>
     <string name="toast_voice_command_saved">Custom voice command saved</string>
     <string name="toast_voice_command_deleted">Custom voice command deleted</string>
     <string name="toast_voice_command_preview_failed">Preview unavailable — check the overlay permission</string>

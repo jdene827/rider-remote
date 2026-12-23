@@ -148,6 +148,7 @@
     <string name="voice_visual_builtin">🎤 %1$s → %2$s</string>
     <string name="voice_note_custom">사용자 커스텀 음성 명령</string>
     <string name="voice_note_builtin">내장 방향·시스템 명령</string>
+    <string name="voice_note_builtin_override">내장 스와이프 · 사용자 지정 좌표</string>
     <string name="voice_note_custom_test_mode">커스텀 명령 테스트</string>
     <string name="voice_note_builtin_test_mode">내장 명령 테스트</string>
     <string name="voice_overlay_always_listening">상시 듣기 · 듣는 중…</string>
@@ -204,6 +205,17 @@
     <string name="voice_commands_error_duplicate">같은 호출 단어가 이미 있습니다.</string>
     <string name="voice_commands_summary_tap">탭 · (%1$d, %2$d) = 가로 %3$d%% · 세로 %4$d%%</string>
     <string name="voice_commands_summary_swipe">스와이프 · (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="voice_builtin_coords_section_title">기본 스와이프 명령 좌표</string>
+    <string name="voice_builtin_coords_section_desc">기본 내장 스와이프 4종(위로·아래로·왼쪽·오른쪽)의 좌표를 바꿀 수 있습니다. 저장하지 않으면 기본값(72%↔28%)을 씁니다.</string>
+    <string name="voice_builtin_coords_default_label">기본값</string>
+    <string name="voice_builtin_coords_custom_label">사용자 지정</string>
+    <string name="voice_builtin_coords_summary">%1$s · (%2$d, %3$d) → (%4$d, %5$d)</string>
+    <string name="voice_builtin_coords_pick">조준점으로 조절</string>
+    <string name="voice_builtin_coords_reset">기본값 복원</string>
+    <string name="voice_builtin_coords_editor_title">기본 스와이프 좌표 — %1$s</string>
+    <string name="voice_builtin_coords_editor_hint">조준점으로 시작·끝을 찍거나 숫자(0~1000)를 고친 뒤 저장하세요.</string>
+    <string name="toast_voice_builtin_coords_saved">기본 스와이프 좌표를 저장했습니다</string>
+    <string name="toast_voice_builtin_coords_reset">기본값으로 되돌렸습니다</string>
     <string name="toast_voice_command_saved">음성 커스텀 명령을 저장했습니다</string>
     <string name="toast_voice_command_deleted">음성 커스텀 명령을 삭제했습니다</string>
     <string name="toast_voice_command_preview_failed">미리보기를 표시할 수 없습니다 — 오버레이 권한을 확인하세요</string>

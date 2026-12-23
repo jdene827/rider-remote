@@ -64,6 +64,7 @@ import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
+import com.jdene.riderremote.data.VoiceBuiltinSwipeOverride
 import com.jdene.riderremote.data.VoiceCommandKind
 import com.jdene.riderremote.data.VoiceCustomCommand
 import com.jdene.riderremote.data.VoiceStateBus
@@ -197,6 +198,8 @@ class MainActivity : ComponentActivity() {
     private var pendingAlwaysListen = false
     /** 1.2.14: 사용자 커스텀 음성 명령 목록 */
     private val voiceCommands = mutableStateOf<List<VoiceCustomCommand>>(emptyList())
+    /** 1.2.14 v9: 기본 스와이프 4종(위로·아래로·왼쪽·오른쪽)의 사용자 좌표 오버라이드 */
+    private val builtinSwipeOverrides = mutableStateOf<List<VoiceBuiltinSwipeOverride>>(emptyList())
     private val showVoiceCommands = mutableStateOf(false)
 
     /** 1.2.14 검토 수정: 마이크 권한 요청 전 앱 안 안내 창과, 동의 시 스위치를 켤지 여부 */
@@ -672,6 +675,32 @@ class MainActivity : ComponentActivity() {
                                 startAimOverlay(slot = slot, seedStart = seedStart, seedEnd = seedEnd)
                             },
                             onPreviewOnScreen = ::previewVoiceCommandOnScreen,
+                            builtinOverrides = builtinSwipeOverrides.value,
+                            onSaveBuiltinOverride = { override ->
+                                // 1.2.14 v9: 기본 스와이프 좌표를 저장할 때 지금 화면 크기도 기록합니다.
+                                val (screenW, screenH) = DisplayGeometry.sizeOf(this@MainActivity)
+                                store.upsertBuiltinSwipeOverride(
+                                    override.copy(
+                                        screenWidth = screenW.toInt(),
+                                        screenHeight = screenH.toInt()
+                                    )
+                                )
+                                builtinSwipeOverrides.value = store.builtinSwipeOverrides()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.toast_voice_builtin_coords_saved),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onResetBuiltinOverride = { action ->
+                                store.removeBuiltinSwipeOverride(action)
+                                builtinSwipeOverrides.value = store.builtinSwipeOverrides()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.toast_voice_builtin_coords_reset),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
                             onDismiss = {
                                 AimBus.consume()
                                 showVoiceCommands.value = false
@@ -918,6 +947,8 @@ class MainActivity : ComponentActivity() {
         voiceAlwaysListen.value = store.voiceAlwaysListen
         voiceFloatingButton.value = store.voiceFloatingButton
         voiceCommands.value = store.voiceCommands()
+        // 1.2.14 v9: 기본 스와이프 명령 좌표 오버라이드
+        builtinSwipeOverrides.value = store.builtinSwipeOverrides()
         // 1.2.10: 보상형 광고로 여는 잠금 해제 상태
         allowedSlotCount.value = RewardStore.allowedSlotCount(this)
         unlockedPressTypes.value = RewardStore.unlockedPressTypes(this)
@@ -1391,6 +1422,7 @@ class MainActivity : ComponentActivity() {
         consumedAimSeq = store.aimSeq
         store.appliedAimSeq = store.aimSeq
         voiceCommands.value = store.voiceCommands()
+        builtinSwipeOverrides.value = store.builtinSwipeOverrides()
         showVoiceCommands.value = true
     }
 

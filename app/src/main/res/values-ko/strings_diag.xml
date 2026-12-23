@@ -20,6 +20,7 @@
     <string name="diag_verdict_failed_format">실행 실패 — %1$s · %2$s (%3$s)</string>
     <string name="diag_verdict_cancelled_format">실행 취소 — %1$s · %2$s (%3$s)</string>
     <string name="diag_reason_own_app">Remote Switch 화면에서는 실행하지 않음</string>
+    <string name="diag_reason_own_app_detail">Remote Switch 화면에서는 실행하지 않음 (active=%1$s, own=%2$s)</string>
     <string name="diag_reason_coord_outside">저장 좌표가 화면 밖</string>
     <string name="diag_reason_gesture_rejected">제스처 요청이 시스템에 거부됨</string>
     <string name="diag_reason_gesture_cancelled">제스처가 시스템에 의해 취소됨</string>

@@ -1,5 +1,7 @@
 package com.jdene.riderremote.data
 
+import kotlin.math.roundToInt
+
 /**
  * 1.2.14: 보이스 터치(VOICE) 1차 — 음성 인식 문장을 화면 노드 글자와 대조하는 **순수 판정 로직**.
  *
@@ -606,13 +608,65 @@ object VoiceMatchPolicy {
         return BUILTIN_ALIASES[n]
     }
 
-    /** 내장 스와이프의 화면 픽셀 시작·끝 좌표. 전역 동작(BACK·HOME·RECENTS·NOTIFICATIONS)이면 null. */
+    /**
+     * 1.2.14 v9: 지금 화면이 **우리 앱(Remote Switch)** 인지 판별합니다(순수 함수).
+     *
+     * - `activePkg`(실제 활성 창의 패키지, `service.rootInActiveWindow?.packageName`)가 비어 있지 않으면
+     *   그것을 기준으로 판단합니다: 우리 패키지와 같을 때만 `true`, 다른 앱이면 `OwnAppState` 폴백 값이
+     *   `true`로 굳어 있어도 무조건 `false`(외부 앱 → 정상 실행).
+     * - `activePkg`가 null/빈값일 때만 `fallbackForeground`(`OwnAppState.isForeground`)를 씁니다.
+     */
+    fun isOwnAppPackage(
+        activePkg: String?,
+        ownPkg: String?,
+        fallbackForeground: Boolean
+    ): Boolean {
+        val active = activePkg?.trim().orEmpty()
+        if (active.isEmpty()) return fallbackForeground
+        val own = ownPkg?.trim().orEmpty()
+        return own.isNotEmpty() && active == own
+    }
+
+    /**
+     * 1.2.14 v9: 스와이프 진단 한 줄 — 실제로 보낸 좌표와 화면 크기를 그대로 남깁니다.
+     * 최근 기록의 note 에 이어 붙어 "어느 좌표로 보냈는데 취소·거부됐는지"를 바로 보여 줍니다.
+     */
+    fun swipeDebugText(
+        sx: Float, sy: Float, ex: Float, ey: Float,
+        screenW: Float, screenH: Float
+    ): String = "swipe ${sx.roundToInt()},${sy.roundToInt()}→${ex.roundToInt()},${ey.roundToInt()}" +
+        " · screen ${screenW.toInt()}x${screenH.toInt()}"
+
+    /** 1.2.14 v9: 스와이프 무시 사유(`points_null`·`same_point` 등) + 좌표 + 화면 크기. */
+    fun swipeDebugNote(
+        reason: String,
+        sx: Float?, sy: Float?, ex: Float?, ey: Float?,
+        screenW: Float, screenH: Float
+    ): String {
+        val screen = "screen ${screenW.toInt()}x${screenH.toInt()}"
+        if (sx == null || sy == null || ex == null || ey == null) return "swipe:$reason · $screen"
+        return "swipe:$reason ${sx.roundToInt()},${sy.roundToInt()}→${ex.roundToInt()},${ey.roundToInt()} · $screen"
+    }
+
+    /**
+     * 내장 스와이프의 화면 픽셀 시작·끝 좌표. 전역 동작(BACK·HOME·RECENTS·NOTIFICATIONS)이면 null.
+     *
+     * 1.2.14 v9: `override`(사용자가 저장한 좌표)가 이 동작의 것이면 그것을 천분율→픽셀로 바꿔 우선 사용하고,
+     * 없으면 기존 기본 비율(세로 72%↔28%, 가로 72%↔28%)을 그대로 씁니다.
+     */
     fun builtinSwipePoints(
         action: VoiceBuiltin,
         screenWidth: Float,
-        screenHeight: Float
+        screenHeight: Float,
+        override: VoiceBuiltinSwipeOverride? = null
     ): Pair<ScreenPoint, ScreenPoint>? {
         if (screenWidth <= 0f || screenHeight <= 0f) return null
+        if (override != null && override.action == action) {
+            val s = override.start.perMilleToPx(screenWidth, screenHeight)
+            val e = override.end.perMilleToPx(screenWidth, screenHeight)
+            // 시작·끝이 같은 점이면 제스처가 성립하지 않으므로 기본값으로 되돌립니다.
+            if (kotlin.math.abs(e.x - s.x) >= 1f || kotlin.math.abs(e.y - s.y) >= 1f) return s to e
+        }
         val cx = screenWidth * 0.5f
         val cy = screenHeight * 0.5f
         return when (action) {
