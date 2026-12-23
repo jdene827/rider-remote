@@ -616,14 +616,18 @@ object VoiceMatchPolicy {
             for (p in phrases) put(normalize(p), action)
         }
         // 정보 올리기: 아래 내용을 위로 올려 보기 = 손가락 아래→위
+        // 1.2.14 v14: 구어체 `위로요`·`올려요` 보강
         add(
             VoiceBuiltin.SCROLL_UP,
-            "위로", "위", "올려", "올리기", "위로 올려", "스크롤 업", "올려줘", "위로 올려줘"
+            "위로", "위", "올려", "올리기", "위로 올려", "스크롤 업", "올려줘", "위로 올려줘",
+            "위로요", "올려요"
         )
         // 정보 내리기: 위 내용을 아래로 내려 보기 = 손가락 위→아래
+        // 1.2.14 v14: 구어체 `아래로요`·`내려요` 보강
         add(
             VoiceBuiltin.SCROLL_DOWN,
-            "아래로", "아래", "내려", "내리기", "아래로 내려", "스크롤 다운", "내려줘", "아래로 내려줘"
+            "아래로", "아래", "내려", "내리기", "아래로 내려", "스크롤 다운", "내려줘", "아래로 내려줘",
+            "아래로요", "내려요"
         )
         add(VoiceBuiltin.SWIPE_LEFT, "왼쪽", "왼쪽으로")
         add(VoiceBuiltin.SWIPE_RIGHT, "오른쪽", "오른쪽으로")
@@ -653,11 +657,38 @@ object VoiceMatchPolicy {
         )
     }
 
-    /** 말한 문장이 내장 방향·시스템 명령과 정확히 일치하면 그 동작을 돌려줍니다. */
+    /**
+     * 말한 문장이 내장 방향·시스템 명령과 정확히 일치하면 그 동작을 돌려줍니다.
+     *
+     * 1.2.14 v14 수정 (`#38687`·`#38696`): 짧은 한국어 명령(`위로`·`아래로`·`올려`·`내려`·`뒤로` 등)을
+     * 구글 음성인식이 한 번만 말하면 `ERROR_NO_MATCH` 로 흘리고, 두 번 연속 말하면 `"위로 위로"` 처럼
+     * 같은 단어를 반복해 받아적는 실기기 현상을 보완합니다.
+     *
+     * - 공백으로 나눈 토큰이 **2개 이상이고 모두 같은 단어**일 때만 1개 단어로 축약해 [BUILTIN_ALIASES] 를 봅니다.
+     *   (`"위로 위로"` → `위로`, `"올려 올려 올려"` → `올려`, `"홈 홈"` → `홈`)
+     * - 서로 다른 단어가 섞인 일반 문장(`"위로 가는 길"`, `"위로 아래로"`)이나 다른 단어가 붙은 말(`"올려다봐"`)은
+     *   반복으로 보지 않아 절대 매칭하지 않습니다.
+     */
     fun builtinFor(heard: String): VoiceBuiltin? {
         val n = normalize(heard)
         if (n.isEmpty()) return null
-        return BUILTIN_ALIASES[n]
+        BUILTIN_ALIASES[n]?.let { return it }
+        val collapsed = repeatedWordCollapse(heard)
+        if (collapsed.isNotEmpty() && collapsed != n) {
+            return BUILTIN_ALIASES[collapsed]
+        }
+        return null
+    }
+
+    /**
+     * 1.2.14 v14: 공백으로 나눈 토큰이 2개 이상이고 **정규화한 모든 토큰이 같은 단어**면 그 단어를 돌려줍니다.
+     * 아니면 빈 문자열. (`"위로 위로"` → `"위로"`, `"위로 가는 길"` → `""`, `"위로"` → `""`)
+     */
+    private fun repeatedWordCollapse(heard: String): String {
+        val tokens = heard.trim().split(Regex("\\s+")).map { normalize(it) }.filter { it.isNotEmpty() }
+        if (tokens.size < 2) return ""
+        val first = tokens.first()
+        return if (tokens.all { it == first }) first else ""
     }
 
     /**
