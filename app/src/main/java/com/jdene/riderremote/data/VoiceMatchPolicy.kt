@@ -344,4 +344,155 @@ object VoiceMatchPolicy {
         }
         return Resolution.NoMatch
     }
+
+    // ------------------------------------------------------------------ 1.2.14: 내장 방향·시스템 명령
+
+    /** 화면에서 정해진 동작을 하는 내장 음성 명령. */
+    enum class VoiceBuiltin {
+        /** 정보 올리기 — 손가락 아래(72%)→위(28%) 스와이프로 아래 내용을 위로 올림 */
+        SCROLL_UP,
+        /** 정보 내리기 — 손가락 위(28%)→아래(72%) 스와이프로 위 내용을 아래로 내림 */
+        SCROLL_DOWN,
+        /** 손가락 오른쪽(72%)→왼쪽(28%) 스와이프 */
+        SWIPE_LEFT,
+        /** 손가락 왼쪽(28%)→오른쪽(72%) 스와이프 */
+        SWIPE_RIGHT,
+        /** GLOBAL_ACTION_BACK (뒤로가기) */
+        BACK
+    }
+
+    /** 내장 스와이프 좌표 비율 — 세로 스크롤은 화면 가로 중앙, 세로 72%↔28%. */
+    const val BUILTIN_SCROLL_START_Y = 0.72f
+    const val BUILTIN_SCROLL_END_Y = 0.28f
+
+    /** 가로 스와이프는 화면 세로 중앙, 가로 72%↔28%. */
+    const val BUILTIN_SIDEWAYS_START_X = 0.72f
+    const val BUILTIN_SIDEWAYS_END_X = 0.28f
+
+    /**
+     * 내장 명령 별칭 — **정확 토큰 일치**만 받습니다(공백·문장부호 제거, 소문자).
+     * "위로 가는 길" / "올려다봐" 같은 문장은 내장 명령이 아니라 화면 글자 매칭으로 넘어갑니다.
+     */
+    private val BUILTIN_ALIASES: Map<String, VoiceBuiltin> = buildMap {
+        fun add(action: VoiceBuiltin, vararg phrases: String) {
+            for (p in phrases) put(normalize(p), action)
+        }
+        // 정보 올리기: 아래 내용을 위로 올려 보기 = 손가락 아래→위
+        add(
+            VoiceBuiltin.SCROLL_UP,
+            "위로", "위", "올려", "올리기", "위로 올려", "스크롤 업", "올려줘", "위로 올려줘"
+        )
+        // 정보 내리기: 위 내용을 아래로 내려 보기 = 손가락 위→아래
+        add(
+            VoiceBuiltin.SCROLL_DOWN,
+            "아래로", "아래", "내려", "내리기", "아래로 내려", "스크롤 다운", "내려줘", "아래로 내려줘"
+        )
+        add(VoiceBuiltin.SWIPE_LEFT, "왼쪽", "왼쪽으로")
+        add(VoiceBuiltin.SWIPE_RIGHT, "오른쪽", "오른쪽으로")
+        add(VoiceBuiltin.BACK, "뒤로", "뒤로가기")
+    }
+
+    /** 말한 문장이 내장 방향·시스템 명령과 정확히 일치하면 그 동작을 돌려줍니다. */
+    fun builtinFor(heard: String): VoiceBuiltin? {
+        val n = normalize(heard)
+        if (n.isEmpty()) return null
+        return BUILTIN_ALIASES[n]
+    }
+
+    /** 내장 스와이프의 화면 픽셀 시작·끝 좌표. BACK 이면 null. */
+    fun builtinSwipePoints(
+        action: VoiceBuiltin,
+        screenWidth: Float,
+        screenHeight: Float
+    ): Pair<ScreenPoint, ScreenPoint>? {
+        if (screenWidth <= 0f || screenHeight <= 0f) return null
+        val cx = screenWidth * 0.5f
+        val cy = screenHeight * 0.5f
+        return when (action) {
+            VoiceBuiltin.SCROLL_UP -> ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_START_Y) to
+                ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_END_Y)
+            VoiceBuiltin.SCROLL_DOWN -> ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_END_Y) to
+                ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_START_Y)
+            VoiceBuiltin.SWIPE_LEFT -> ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_START_X, cy) to
+                ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_END_X, cy)
+            VoiceBuiltin.SWIPE_RIGHT -> ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_END_X, cy) to
+                ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_START_X, cy)
+            VoiceBuiltin.BACK -> null
+        }
+    }
+
+    // ------------------------------------------------------------------ 1.2.14: 사용자 커스텀 명령
+
+    /** 사용자가 등록한 커스텀 명령 중 정확히 같은 호출 단어인 첫 항목. 꺼 둔 항목은 건너뜁니다. */
+    fun matchCustomCommand(
+        heard: String,
+        commands: List<VoiceCustomCommand>
+    ): VoiceCustomCommand? {
+        val n = normalize(heard)
+        if (n.isEmpty()) return null
+        return commands.firstOrNull { cmd ->
+            cmd.enabled && cmd.normalizedPhrase.isNotEmpty() && cmd.normalizedPhrase == n
+        }
+    }
+
+    /**
+     * 화면에서 말한 문장과 **글자가 정확히 같은** 클릭 가능 버튼(clickableLike 또는 Button 클래스).
+     * "포함" 일치나 글자만 같은 안내 문구는 제외합니다.
+     */
+    fun exactClickableMatches(heard: String, nodes: List<Node>): List<NodeMatch> =
+        rankMatches(heard, nodes).filter { match ->
+            match.tier == Tier.EXACT && (match.node.clickableLike || match.node.isButtonClass)
+        }
+
+    /** 고정 명령 판정 결과. */
+    sealed interface FixedCommand {
+        /** 사용자 커스텀 명령(최우선) */
+        data class Custom(val command: VoiceCustomCommand, val heard: String) : FixedCommand
+        /** 내장 방향·시스템 명령 */
+        data class Builtin(val action: VoiceBuiltin, val heard: String) : FixedCommand
+        /** 내장 명령과 같은 글자의 클릭 버튼이 화면에 정확히 있을 때 → 그 버튼을 누름(또는 중복 선택) */
+        data class ScreenButton(val resolution: Resolution, val heard: String) : FixedCommand
+    }
+
+    /**
+     * 우선순위대로 고정 명령을 판정합니다.
+     *
+     *  1. 사용자 커스텀 음성 명령 — 후보를 순서대로 보며 정확 토큰 일치.
+     *  2. 내장 방향·시스템 명령 — 후보를 순서대로 보며 정확 토큰 일치.
+     *     단, 화면에 **같은 글자의 클릭 가능 버튼**이 정확히 하나 이상 있으면 내장 동작(스크롤/뒤로)보다
+     *     그 버튼 누르기를 우선합니다. (예: 화면에 `위로` 버튼이 보이면 "위로" 라고 말했을 때 그 버튼을 누름.
+     *     글자만 같은 안내 문구·제목은 버튼이 아니므로 내장 스크롤이 그대로 동작합니다.)
+     *     같은 글자 버튼이 여러 개면 기존 중복 선택(`하나/둘/셋`)으로 넘깁니다.
+     *  3. 해당 없으면 null → 호출자가 화면 글자 동적 매칭([resolve])으로 넘어갑니다.
+     */
+    fun resolveFixedCommand(
+        candidates: List<String>,
+        commands: List<VoiceCustomCommand>,
+        nodes: List<Node>
+    ): FixedCommand? {
+        val cleaned = candidates.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { normalize(it) }
+        if (cleaned.isEmpty()) return null
+
+        // 1) 사용자 커스텀 명령
+        for (c in cleaned) {
+            matchCustomCommand(c, commands)?.let { return FixedCommand.Custom(it, c) }
+        }
+
+        // 2) 내장 방향·시스템 명령 (정확 토큰 일치)
+        for (c in cleaned) {
+            val action = builtinFor(c) ?: continue
+            val exactButtons = exactClickableMatches(c, nodes)
+            if (exactButtons.isNotEmpty()) {
+                val dups = duplicateChoices(exactButtons)
+                val resolution = if (dups.size >= 2) {
+                    Resolution.Duplicate(dups, forceSwipe = false, heard = c)
+                } else {
+                    Resolution.Match(exactButtons.first(), forceSwipe = false, heard = c)
+                }
+                return FixedCommand.ScreenButton(resolution, c)
+            }
+            return FixedCommand.Builtin(action, c)
+        }
+        return null
+    }
 }

@@ -1,0 +1,261 @@
+package com.jdene.riderremote.service
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.widget.Toast
+import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.MacroStore
+import kotlin.math.abs
+
+/**
+ * 1.2.14: 리모콘 자체의 `플로팅 ON/OFF 버튼` — 화면 한쪽에 떠 있는 작은 원형 마이크 버튼.
+ *
+ * - **톡 탭**: 보이스 터치 마스터 스위치를 즉시 토글([VoiceToggleController] — 상시 듣기·설정 스위치·
+ *   `바로` 브로드캐스트와 같은 로직). 마이크 권한/접근성 서비스가 없으면 켜지 않고 안내만 합니다.
+ * - **드래그**: 원하는 위치로 자유롭게 옮기고, 놓은 위치를 `MacroStore.voiceFloatingX/Y` 에 저장합니다.
+ * - ON 이면 청록색, OFF 면 어두운 회색, 상시 듣기 ON 이면 주황 테두리로 상태를 구분합니다.
+ *
+ * 창은 접근성 서비스의 `TYPE_ACCESSIBILITY_OVERLAY` 로 붙습니다(보이스 터치가 접근성 서비스를
+ * 필요로 하므로 서비스가 켜져 있는 동안 다른 앱 위에서도 안정적으로 유지되고, 추가 권한이 필요 없습니다).
+ * 설정 스위치(`MacroStore.voiceFloatingButton`)가 켜져 있고 오버레이 권한이 있을 때만 표시합니다.
+ */
+object VoiceFloatingButton {
+
+    private const val TAG = "VoiceTouch"
+
+    private val main = Handler(Looper.getMainLooper())
+
+    private var view: FloatingButtonView? = null
+    private var windowManager: WindowManager? = null
+
+    val isShown: Boolean get() = view != null
+
+    /** 접근성 서비스의 창 관리자에 플로팅 버튼을 붙입니다. 이미 있으면 상태만 새로 그립니다. */
+    fun show(service: AccessibilityService?) {
+        if (service == null) return
+        onMain { showInternal(service) }
+    }
+
+    fun hide() {
+        onMain { hideInternal() }
+    }
+
+    /** 스위치·상시 듣기 상태가 바뀌었을 때 색을 다시 그립니다. */
+    fun refresh() {
+        onMain { view?.invalidate() }
+    }
+
+    private fun onMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+    }
+
+    private fun showInternal(service: AccessibilityService) {
+        if (view != null) {
+            view?.invalidate()
+            return
+        }
+        try {
+            val manager = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            val density = service.resources.displayMetrics.density
+            val size = (58 * density).toInt()
+            val (screenW, screenH) = DisplayGeometry.sizeOf(service)
+            val store = MacroStore(service)
+            val maxX = (screenW.toInt() - size).coerceAtLeast(0)
+            val maxY = (screenH.toInt() - size).coerceAtLeast(0)
+            val savedX = store.voiceFloatingX
+            val savedY = store.voiceFloatingY
+            val startX = (if (savedX >= 0) savedX else (screenW - size - 8 * density).toInt()).coerceIn(0, maxX)
+            val startY = (if (savedY >= 0) savedY else (screenH * 0.62f).toInt()).coerceIn(0, maxY)
+
+            val lp = WindowManager.LayoutParams(
+                size,
+                size,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = startX
+                y = startY
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                        } else {
+                            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                        }
+                }
+            }
+
+            val button = FloatingButtonView(service)
+            val touchSlop = ViewConfiguration.get(service).scaledTouchSlop
+            var downRawX = 0f
+            var downRawY = 0f
+            var startXPos = 0
+            var startYPos = 0
+            var dragging = false
+
+            button.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        startXPos = lp.x
+                        startYPos = lp.y
+                        dragging = false
+                        true
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - downRawX
+                        val dy = event.rawY - downRawY
+                        if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                            dragging = true
+                        }
+                        if (dragging) {
+                            lp.x = (startXPos + dx.toInt()).coerceIn(0, maxX)
+                            lp.y = (startYPos + dy.toInt()).coerceIn(0, maxY)
+                            runCatching { manager.updateViewLayout(button, lp) }
+                        }
+                        true
+                    }
+
+                    MotionEvent.ACTION_UP -> {
+                        if (dragging) {
+                            // 드래그로 옮긴 위치를 기억합니다.
+                            store.voiceFloatingX = lp.x
+                            store.voiceFloatingY = lp.y
+                        } else {
+                            handleTap(service)
+                        }
+                        dragging = false
+                        true
+                    }
+
+                    MotionEvent.ACTION_CANCEL -> {
+                        dragging = false
+                        true
+                    }
+
+                    else -> false
+                }
+            }
+
+            manager.addView(button, lp)
+            view = button
+            windowManager = manager
+        } catch (t: Throwable) {
+            Log.w(TAG, "VoiceFloatingButton attach failed: ${t.javaClass.simpleName}: ${t.message}")
+            hideInternal()
+        }
+    }
+
+    private fun hideInternal() {
+        val v = view
+        val wm = windowManager
+        view = null
+        windowManager = null
+        if (v != null && wm != null) {
+            runCatching { wm.removeViewImmediate(v) }
+        }
+    }
+
+    /** 톡 탭: 보이스 터치 ON/OFF 토글 + 안내(토스트·화면 위 알약) */
+    private fun handleTap(service: AccessibilityService) {
+        val outcome = runCatching { VoiceToggleController.toggle(service) }.getOrNull() ?: return
+        runCatching { Toast.makeText(service, outcome.message, Toast.LENGTH_SHORT).show() }
+        runCatching { VoiceOverlay.showNotice(service, outcome.message, 2000L) }
+        view?.invalidate()
+    }
+
+    /** 원형 플로팅 버튼 뷰 — 마이크 아이콘 + ON/OFF 색과 글자. */
+    private class FloatingButtonView(context: Context) : View(context) {
+
+        private val density = resources.displayMetrics.density
+        private val scaled = resources.displayMetrics.scaledDensity
+
+        private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+        private val iconFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val iconStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            isFakeBoldText = true
+        }
+
+        private fun dp(value: Float): Float = value * density
+
+        init {
+            isSoundEffectsEnabled = false
+            contentDescription = context.getString(com.jdene.riderremote.R.string.voice_floating_content_desc)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val store = MacroStore(context)
+            val on = store.voiceEnabled
+            val always = on && store.voiceAlwaysListen
+
+            val cx = w / 2f
+            val cy = h / 2f
+            val radius = minOf(w, h) / 2f - dp(3f)
+
+            // 배경 원 — ON: 청록 / OFF: 어두운 회색
+            bgPaint.color = if (on) 0xFF2AC1BC.toInt() else 0xE61A1C1F.toInt()
+            canvas.drawCircle(cx, cy, radius, bgPaint)
+
+            // 테두리 — 상시 듣기: 주황 / ON: 밝은 청록 / OFF: 회색
+            ringPaint.strokeWidth = dp(3f)
+            ringPaint.color = when {
+                always -> 0xFFFFB74D.toInt()
+                on -> 0xFF00F0FF.toInt()
+                else -> 0xFF9AA0A6.toInt()
+            }
+            canvas.drawCircle(cx, cy, radius - dp(1.5f), ringPaint)
+
+            // 마이크 아이콘
+            val iconColor = if (on) Color.WHITE else 0xFFD0D4DA.toInt()
+            iconFill.color = iconColor
+            iconStroke.color = iconColor
+            iconStroke.strokeWidth = dp(2.4f)
+
+            val capW = dp(9f)
+            val capH = dp(15f)
+            val capTop = cy - dp(19f)
+            val capRect = RectF(cx - capW / 2f, capTop, cx + capW / 2f, capTop + capH)
+            canvas.drawRoundRect(capRect, capW / 2f, capW / 2f, iconFill)
+
+            val arcRect = RectF(cx - dp(10f), capTop + dp(2f), cx + dp(10f), capTop + dp(22f))
+            canvas.drawArc(arcRect, 0f, 180f, false, iconStroke)
+            canvas.drawLine(cx, capTop + dp(22f), cx, capTop + dp(27f), iconStroke)
+            canvas.drawLine(cx - dp(6f), capTop + dp(27f), cx + dp(6f), capTop + dp(27f), iconStroke)
+
+            // ON / OFF 글자
+            labelPaint.color = if (on) Color.WHITE else 0xFFD0D4DA.toInt()
+            labelPaint.textSize = 9f * scaled
+            canvas.drawText(if (on) "ON" else "OFF", cx, cy + dp(24f), labelPaint)
+        }
+    }
+}

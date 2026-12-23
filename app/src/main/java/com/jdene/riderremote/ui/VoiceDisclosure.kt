@@ -69,3 +69,45 @@ fun VoiceMicDisclosureDialog(
         }
     )
 }
+
+/**
+ * 1.2.14: `상시 듣기(계속 듣기)` 을 켜기 전에 보여 주는 주의 안내.
+ *
+ * 듣는 내용은 저장하지 않지만, 초록 마이크 표시가 계속 켜지고 주변 소리를 계속 듣게 되므로
+ * 배터리·발열·오인식·통화 중 중단 가능성을 먼저 쉬게 적어 동의를 받고 켭니다.
+ */
+@Composable
+fun VoiceAlwaysListenDialog(
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.voice_always_disclosure_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.voice_always_disclosure_body),
+                style = MaterialTheme.typography.bodySmall
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onAccept) {
+                Text(
+                    text = stringResource(R.string.voice_always_disclosure_accept),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.voice_always_disclosure_decline))
+            }
+        }
+    )
+}

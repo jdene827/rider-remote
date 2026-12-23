@@ -24,7 +24,9 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.VoiceAlwaysPolicy
 import com.jdene.riderremote.data.VoiceMatchPolicy
+import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
 
 /**
@@ -110,7 +112,30 @@ object VoiceTouchController {
     private var sessionService: AccessibilityService? = null
     private var sessionListenSeconds = DEFAULT_LISTEN_SECONDS
 
+    // ------------------------------------------------------------------ 1.2.14: 상시 듣기(계속 듣기)
+
+    /** 상시 듣기 루프가 켜져 있는지 (런타임 상태 — 저장값은 MacroStore.voiceAlwaysListen) */
+    private var alwaysOn = false
+    private var alwaysListener: SessionListener? = null
+    private var alwaysService: AccessibilityService? = null
+    private var alwaysListenSeconds = DEFAULT_LISTEN_SECONDS
+    private var restartScheduled = false
+    private var restartRunnable: Runnable? = null
+    private var consecutiveErrors = 0
+    private var sessionSpeechSeen = false
+
     val isListening: Boolean get() = listening
+
+    /** 1.2.14: 상시 듣기 루프가 돌고 있는지 */
+    val isAlwaysActive: Boolean get() = alwaysOn
+
+    /** 상시 듣기 저장값을 끄고 설정 화면·플로팅 버튼 표시를 바로 맞춥니다. */
+    private fun clearAlwaysPreference(ctx: Context?) {
+        if (ctx == null) return
+        runCatching { MacroStore(ctx).voiceAlwaysListen = false }
+        VoiceStateBus.notifyChanged()
+        VoiceFloatingButton.refresh()
+    }
 
     /** 1.2.14: 마지막 시작 실패 사유(`StartResult.FAILED` 일 때). 성공하면 null 로 지워집니다. */
     var lastFailureReason: String? = null
@@ -138,12 +163,97 @@ object VoiceTouchController {
         testMode: Boolean,
         listener: SessionListener
     ): StartResult {
-        val ctx = context.applicationContext
-        appCtx = ctx
+        // 1.2.14: 테스트 듣기는 상시 듣기 루프를 잠시 멈춥니다(저장된 스위치는 그대로 — 화면을 닫으면 다시 시작).
+        if (testMode && (alwaysOn || restartScheduled)) {
+            stopAlwaysInternal(clearPreference = false)
+        }
         if (listening) {
             cancelInternal("취소")
             return StartResult.CANCELLED
         }
+        cancelRestartSchedule()
+        return startSession(context, service, listenSeconds, testMode, listener)
+    }
+
+    /**
+     * 1.2.14: 상시 듣기(계속 듣기) 시작.
+     *
+     * 인식 세션이 끝날 때마다(무음 시간 초과·일치 없음·오류·실행 완료 포함) 짧은 간격을 두고
+     * 다시 들어 계속 듣습니다. 마이크 포그라운드 서비스는 세션 사이에도 유지합니다.
+     * 중지: [stopAlways] · [cancel] · [release] · `MacroStore.voiceEnabled=false`.
+     */
+    fun startAlways(
+        context: Context,
+        service: AccessibilityService?,
+        listenSeconds: Int,
+        listener: SessionListener
+    ): StartResult {
+        val ctx = context.applicationContext
+        appCtx = ctx
+        alwaysListener = listener
+        alwaysService = service
+        alwaysListenSeconds = listenSeconds.coerceIn(MIN_LISTEN_SECONDS, MAX_LISTEN_SECONDS)
+        consecutiveErrors = 0
+        alwaysOn = true
+        cancelRestartSchedule()
+        if (listening) {
+            // 남아 있던 일반 세션은 조용히 정리합니다(상시 듣기 루프는 계속).
+            finishWith(sessionId, "상시 듣기 준비", notifyListener = false)
+            cancelRestartSchedule()
+        }
+        val result = startSession(ctx, service, alwaysListenSeconds, testMode = false, listener = listener)
+        if (result != StartResult.STARTED) {
+            // 시작하지 못했으면 상시 루프를 멈춥니다(무한 재시도 방지).
+            alwaysOn = false
+            alwaysListener = null
+            cancelRestartSchedule()
+            clearAlwaysPreference(ctx)
+        }
+        return result
+    }
+
+    /** 1.2.14: 상시 듣기 중지 — 스위치를 끄거나 보이스 터치를 끌 때 부릅니다. */
+    fun stopAlways(clearPreference: Boolean = false) {
+        runOnMain { stopAlwaysInternal(clearPreference) }
+    }
+
+    private fun stopAlwaysInternal(clearPreference: Boolean) {
+        val wasActive = alwaysOn || restartScheduled
+        alwaysOn = false
+        cancelRestartSchedule()
+        consecutiveErrors = 0
+        alwaysListener = null
+        alwaysService = null
+        if (clearPreference) {
+            clearAlwaysPreference(appCtx)
+        }
+        if (listening) {
+            finishWith(sessionId, "상시 듣기 중지", notifyListener = true)
+            return
+        }
+        if (wasActive) {
+            // 세션 사이(재시작 대기 중)면 남아 있는 마이크 알림 서비스와 오버레이를 정리합니다.
+            cleanupResources(keepMicService = false)
+            VoiceOverlay.hide()
+            val ctx = appCtx
+            if (ctx != null) {
+                VoiceTelemetry.setSession(false, testMode)
+                VoiceTelemetry.setRms(0f)
+                stopMicService(ctx)
+            }
+        }
+    }
+
+    /** 실제 듣기 세션 하나를 시작합니다. (이미 듣고 있을 때의 토글 취소는 [start] 가 처리합니다.) */
+    private fun startSession(
+        context: Context,
+        service: AccessibilityService?,
+        listenSeconds: Int,
+        testMode: Boolean,
+        listener: SessionListener
+    ): StartResult {
+        val ctx = context.applicationContext
+        appCtx = ctx
         lastFailureReason = null
 
         val seconds = listenSeconds.coerceIn(MIN_LISTEN_SECONDS, MAX_LISTEN_SECONDS)
@@ -175,6 +285,7 @@ object VoiceTouchController {
         lastVoiceAt = 0L
         lastPartialAt = 0L
         lastHeard = ""
+        sessionSpeechSeen = false
         sessionStartElapsed = SystemClock.elapsedRealtime()
         micServiceReady = false
         pendingStartSession = mySession
@@ -209,10 +320,12 @@ object VoiceTouchController {
         val seconds = sessionListenSeconds
         requestDuckFocus(ctx)
         vibrate(ctx, 28L)
-        VoiceOverlay.showListening(
-            sessionService,
+        val overlayText = if (alwaysOn) {
+            ctx.getString(com.jdene.riderremote.R.string.voice_overlay_always_listening)
+        } else {
             ctx.getString(com.jdene.riderremote.R.string.voice_overlay_listening, seconds)
-        )
+        }
+        VoiceOverlay.showListening(sessionService, overlayText)
 
         scheduleWatchdog(mySession)
         val remaining = (sessionStartElapsed + seconds * 1000L - SystemClock.elapsedRealtime())
@@ -263,6 +376,13 @@ object VoiceTouchController {
         sessionId++
         activeListener = null
         lastFailureReason = reason
+        // 1.2.14: 상시 듣기 중 시작 실패가 나면 무한 재시도하지 않도록 상시 루프를 끕니다.
+        if (alwaysOn) {
+            alwaysOn = false
+            alwaysListener = null
+            cancelRestartSchedule()
+            clearAlwaysPreference(appCtx)
+        }
         cleanupResources()
         VoiceTelemetry.setSession(false, testMode)
         VoiceTelemetry.setRms(0f)
@@ -327,6 +447,7 @@ object VoiceTouchController {
         override fun onBeginningOfSpeech() {
             if (!alive()) return
             speechStarted = true
+            sessionSpeechSeen = true
             lastVoiceAt = SystemClock.elapsedRealtime()
             VoiceTelemetry.setKind(VoiceTelemetry.KIND_SPEECH, "말소리 감지 중")
         }
@@ -356,6 +477,7 @@ object VoiceTouchController {
             if (!alive()) return
             val cands = allCandidates(partialResults)
             if (cands.isEmpty()) return
+            sessionSpeechSeen = true
             lastHeard = cands.first()
             lastPartialAt = SystemClock.elapsedRealtime()
             VoiceTelemetry.setHeard(cands.first(), cands)
@@ -369,6 +491,7 @@ object VoiceTouchController {
         override fun onResults(results: Bundle?) {
             if (!alive()) return
             val cands = allCandidates(results)
+            if (cands.isNotEmpty()) sessionSpeechSeen = true
             if (cands.isEmpty()) {
                 finishWith(mySession, "인식 결과 없음", notifyListener = true)
                 return
@@ -389,7 +512,12 @@ object VoiceTouchController {
             val label = errorLabel(error)
             Log.w(TAG, "SpeechRecognizer onError: $label (session=$mySession)")
             ctx()?.let { VoiceTelemetry.setError(error, label) }
-            finishWith(mySession, "음성인식 종료: $label", notifyListener = true)
+            finishWith(
+                mySession,
+                "음성인식 종료: $label",
+                notifyListener = true,
+                countAsError = VoiceAlwaysPolicy.countsAsError(error)
+            )
         }
     }
 
@@ -449,9 +577,29 @@ object VoiceTouchController {
         }
     }
 
-    /** 사용자가 중지(또는 두 번 눌러 취소): 리스너에 onFinished 를 알립니다. */
+    /** 사용자가 중지(또는 두 번 눌러 취소): 리스너에 onFinished 를 알립니다. 상시 듣기도 즉시 멈춥니다. */
     fun cancel() {
         runOnMain {
+            if (alwaysOn || restartScheduled) {
+                // 1.2.14: 사용자가 취소하면 상시 듣기 루프와 스위치를 바로 끕니다.
+                alwaysOn = false
+                cancelRestartSchedule()
+                consecutiveErrors = 0
+                alwaysListener = null
+                alwaysService = null
+                clearAlwaysPreference(appCtx)
+                if (!listening) {
+                    cleanupResources(keepMicService = false)
+                    VoiceOverlay.hide()
+                    val ctx = appCtx
+                    if (ctx != null) {
+                        VoiceTelemetry.setSession(false, testMode)
+                        VoiceTelemetry.setRms(0f)
+                        stopMicService(ctx)
+                    }
+                    return@runOnMain
+                }
+            }
             if (!listening) return@runOnMain
             val my = sessionId
             finishWith(my, "중지됨", notifyListener = true)
@@ -461,30 +609,52 @@ object VoiceTouchController {
     /** 접근성 서비스가 꺼지거나 앱이 정리될 때 — 조용히 세션과 자원을 해제합니다. */
     fun release() {
         runOnMain {
+            alwaysOn = false
+            cancelRestartSchedule()
+            alwaysListener = null
+            alwaysService = null
+            consecutiveErrors = 0
             if (listening) {
                 val my = sessionId
                 finishWith(my, "해제", notifyListener = false)
             } else {
-                cleanupResources()
+                cleanupResources(keepMicService = false)
             }
             VoiceOverlay.hide()
         }
     }
 
     private fun cancelInternal(reason: String) {
+        if (alwaysOn || restartScheduled) {
+            // 1.2.14: 듣는 중 버튼으로 취소하면 상시 듣기 루프와 스위치를 바로 끕니다.
+            alwaysOn = false
+            cancelRestartSchedule()
+            consecutiveErrors = 0
+            alwaysListener = null
+            alwaysService = null
+            clearAlwaysPreference(appCtx)
+        }
         if (!listening) return
         val my = sessionId
         finishWith(my, reason, notifyListener = true)
     }
 
-    private fun finishWith(mySession: Int, reason: String, notifyListener: Boolean) {
+    private fun finishWith(
+        mySession: Int,
+        reason: String,
+        notifyListener: Boolean,
+        countAsError: Boolean = false
+    ) {
         if (sessionId != mySession) return
         val wasListening = listening
         listening = false
         sessionId++
         val cb = activeListener
         activeListener = null
-        cleanupResources()
+        val wasTestMode = testMode
+        // 1.2.14: 상시 듣기 루프에서는 세션 사이에도 마이크 포그라운드 서비스를 유지합니다.
+        val keepService = alwaysOn && !wasTestMode
+        cleanupResources(keepMicService = keepService)
         val ctx = appCtx
         if (ctx != null) {
             VoiceTelemetry.setSession(false, testMode)
@@ -493,9 +663,78 @@ object VoiceTouchController {
         if (wasListening && notifyListener) {
             runCatching { cb?.onFinished(reason, lastHeard) }
         }
+        if (keepService) {
+            if (countAsError) {
+                consecutiveErrors = VoiceAlwaysPolicy.nextErrorCount(consecutiveErrors)
+            } else if (sessionSpeechSeen) {
+                consecutiveErrors = 0
+            }
+            scheduleNextAlwaysSession()
+        }
     }
 
-    private fun cleanupResources() {
+    /**
+     * 1.2.14: 상시 듣기 다음 세션을 예약합니다.
+     * 정상 종료 퍴음 600ms, 연속 오류면 최대 2,000ms 까지 간격을 늘려 과도한 재시작 루프를 막습니다.
+     */
+    private fun scheduleNextAlwaysSession() {
+        if (!alwaysOn || restartScheduled) return
+        val ctx = appCtx ?: run { alwaysOn = false; return }
+        if (!MacroStore(ctx).voiceEnabled) {
+            // voiceEnabled=false 면 즉시 중지
+            alwaysOn = false
+            alwaysListener = null
+            clearAlwaysPreference(ctx)
+            cleanupResources(keepMicService = false)
+            VoiceOverlay.hide()
+            stopMicService(ctx)
+            return
+        }
+        val delayMs = VoiceAlwaysPolicy.restartDelayMs(consecutiveErrors)
+        restartScheduled = true
+        val runnable = Runnable {
+            restartScheduled = false
+            restartRunnable = null
+            if (!alwaysOn) return@Runnable
+            val ctxNow = appCtx ?: return@Runnable
+            val store = MacroStore(ctxNow)
+            if (!store.voiceEnabled) {
+                alwaysOn = false
+                alwaysListener = null
+                runCatching { store.voiceAlwaysListen = false }
+                VoiceStateBus.notifyChanged()
+                VoiceFloatingButton.refresh()
+                cleanupResources(keepMicService = false)
+                VoiceOverlay.hide()
+                stopMicService(ctxNow)
+                return@Runnable
+            }
+            val listener = alwaysListener ?: return@Runnable
+            val result = startSession(
+                context = ctxNow,
+                service = alwaysService,
+                listenSeconds = alwaysListenSeconds,
+                testMode = false,
+                listener = listener
+            )
+            if (result != StartResult.STARTED) {
+                // 시작하지 못한 상태로 계속 돌면 무한 루프가 되므로 상시 듣기를 멈춥니다.
+                alwaysOn = false
+                alwaysListener = null
+                clearAlwaysPreference(ctxNow)
+            }
+        }
+        restartRunnable = runnable
+        main.postDelayed(runnable, delayMs)
+    }
+
+    private fun cancelRestartSchedule() {
+        restartRunnable?.let { main.removeCallbacks(it) }
+        restartRunnable = null
+        restartScheduled = false
+    }
+
+    private fun cleanupResources(keepMicService: Boolean = false) {
         timeoutRunnable?.let { main.removeCallbacks(it) }
         timeoutRunnable = null
         watchdogRunnable?.let { main.removeCallbacks(it) }
@@ -514,7 +753,7 @@ object VoiceTouchController {
         }
         releaseDuckFocus()
         val ctx = appCtx
-        if (ctx != null) stopMicService(ctx)
+        if (ctx != null && !keepMicService) stopMicService(ctx)
         VoiceOverlay.hide()
     }
 

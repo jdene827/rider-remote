@@ -107,9 +107,15 @@ fun HomeScreen(
     voiceEnabled: Boolean,
     micPermissionGranted: Boolean,
     voiceListenSeconds: Int,
+    voiceAlwaysListen: Boolean,
+    voiceFloatingButton: Boolean,
+    voiceCommandCount: Int,
     onToggleVoice: (Boolean) -> Unit,
+    onToggleAlwaysListen: (Boolean) -> Unit,
+    onToggleVoiceFloating: (Boolean) -> Unit,
     onRequestMicPermission: () -> Unit,
     onOpenVoiceTest: () -> Unit,
+    onOpenVoiceCommands: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenOverlayPermission: () -> Unit,
     onOpenBatterySettings: () -> Unit,
@@ -381,6 +387,56 @@ fun HomeScreen(
                             Text(stringResource(R.string.home_voice_test_open))
                         }
                     }
+                    TileDivider()
+                    // 1.2.14: 상시 듣기(계속 듣기) — 기본 OFF. 켜기 전 주의 안내를 먼저 보여 줍니다.
+                    SwitchTile(
+                        title = stringResource(R.string.home_voice_always_title),
+                        description = when {
+                            !micPermissionGranted -> stringResource(R.string.home_voice_always_desc_no_permission)
+                            voiceAlwaysListen -> stringResource(R.string.home_voice_always_desc_on)
+                            else -> stringResource(R.string.home_voice_always_desc_off)
+                        },
+                        checked = voiceAlwaysListen,
+                        onCheckedChange = onToggleAlwaysListen
+                    )
+                    Text(
+                        text = stringResource(R.string.home_voice_always_caution),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    TileDivider()
+                    // 1.2.14: 리모콘 자체의 플로팅 ON/OFF 버튼 (기본 OFF, 기존 오버레이 권한 재사용)
+                    SwitchTile(
+                        title = stringResource(R.string.home_voice_floating_title),
+                        description = if (voiceFloatingButton) {
+                            stringResource(R.string.home_voice_floating_desc_on)
+                        } else {
+                            stringResource(R.string.home_voice_floating_desc_off)
+                        },
+                        checked = voiceFloatingButton,
+                        onCheckedChange = onToggleVoiceFloating
+                    )
+                    Text(
+                        text = stringResource(R.string.home_voice_floating_caution),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    TileDivider()
+                    // 1.2.14: 사용자 커스텀 음성 명령(단어 → 좌표 탭 / 좌표 스와이프)
+                    SettingsRow(
+                        title = stringResource(R.string.home_voice_commands_title, voiceCommandCount),
+                        description = stringResource(R.string.home_voice_commands_desc),
+                        buttonLabel = stringResource(R.string.home_voice_commands_open),
+                        onClick = onOpenVoiceCommands
+                    )
+                    Text(
+                        text = stringResource(R.string.home_voice_direction_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
                 }
             }
 

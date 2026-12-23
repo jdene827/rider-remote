@@ -12,8 +12,13 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.OwnAppState
+import com.jdene.riderremote.data.VoiceCommandKind
+import com.jdene.riderremote.data.VoiceCustomCommand
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoiceTelemetry
+import com.jdene.riderremote.data.perMilleToPx
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 1.2.14: 보이스 터치(VOICE) 1차 — 말한 글자를 **현재 화면**에서 찾아 실행하는 엔진.
@@ -21,10 +26,14 @@ import com.jdene.riderremote.data.VoiceTelemetry
  * 흐름
  *  1. 보이는 노드(접근성 트리, 자기 앱 제외)를 글자·영역과 함께 모읍니다.
  *  2. `VoiceMatchPolicy.resolve` 로 말한 후보(최대 5개)를 대조합니다.
+ *     1.2.14 추가: 사용자 커스텀 음성 명령(단어 → 좌표 탭/스와이프) → 내장 방향·시스템 명령
+ *     (위로/아래로/왼쪽/오른쪽/뒤로) → 화면 글자 동적 매칭 순으로 판정합니다.
  *  3. 일치 → 즉시 마이크를 끄고(`VoiceTouchController.stopNow()`)
  *     - "밀어서/슬라이드" 문구가 있는 항목·가로 슬라이더 영역이거나 말이 "밀어서 …"면
  *       **왼쪽→오른쪽 스와이프(dispatchGesture, 420ms)**
  *     - 아니면 접근성 클릭 → 제스처 탭 순서로 누르기
+ *     - 내장 방향 명령은 화면 가로/세로 72%↔28% 스와이프, "뒤로"는 GLOBAL_ACTION_BACK
+ *     - 커스텀 명령은 저장한 천분율 좌표(0~1000)를 화면 픽셀로 바꿔 탭/스와이프
  *  4. 같은 이름 항목이 2개 이상이면 그 자리에 `하나 · 둘 · 셋` 배지를 띄우고
  *     한 번 더 짧게 들어 "하나/둘/셋"(또는 "첫번째/두번째/세번째")을 말하게 합니다.
  *  5. 동적 일치가 없으면 기존 `TextButtonClicker` 1·2·3차 폴백으로 한 번 더 찾아 누릅니다.
@@ -87,6 +96,57 @@ object VoiceActionEngine {
 
         val scanned = scanScreen(service)
         val nodes = scanned.map { it.node }
+        val customCommands = runCatching { MacroStore(service).voiceCommands() }.getOrDefault(emptyList())
+
+        // 1.2.14: 고정 명령(커스텀 → 내장 방향·시스템 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
+        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, customCommands, nodes)) {
+            is VoiceMatchPolicy.FixedCommand.Custom -> {
+                VoiceTouchController.stopNow()
+                lastExecuteAt = now
+                lastExecutedNorm = firstNorm
+                executeCustom(service, fixed.command, fixed.heard, elapsedMs)
+                return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.Builtin -> {
+                VoiceTouchController.stopNow()
+                lastExecuteAt = now
+                lastExecutedNorm = firstNorm
+                executeBuiltin(service, fixed.action, fixed.heard, elapsedMs)
+                return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.ScreenButton -> {
+                when (val res = fixed.resolution) {
+                    is VoiceMatchPolicy.Resolution.Match -> {
+                        VoiceTouchController.stopNow()
+                        lastExecuteAt = now
+                        lastExecutedNorm = firstNorm
+                        val chosen = scanned.getOrNull(res.match.index)
+                        if (chosen != null) {
+                            execute(
+                                service, chosen, res.forceSwipe, res.heard,
+                                res.match.node.text, elapsedMs
+                            )
+                            return true
+                        }
+                    }
+
+                    is VoiceMatchPolicy.Resolution.Duplicate -> {
+                        VoiceTouchController.stopNow()
+                        lastExecuteAt = now
+                        lastExecutedNorm = firstNorm
+                        startChoiceSession(service, scanned, res, elapsedMs)
+                        return true
+                    }
+
+                    else -> Unit
+                }
+            }
+
+            null -> Unit
+        }
+
         when (val resolution = VoiceMatchPolicy.resolve(cleaned, nodes)) {
             is VoiceMatchPolicy.Resolution.NoMatch -> {
                 if (isFinal) {
@@ -441,6 +501,187 @@ object VoiceActionEngine {
         }
     }
 
+    // ------------------------------------------------------------------ 1.2.14: 커스텀·내장 명령 실행
+
+    /** 사용자 커스텀 명령 — 저장한 천분율 좌표(0~1000)를 화면 픽셀로 바꿔 탭하거나 스와이프합니다. */
+    private fun executeCustom(
+        service: AccessibilityService,
+        command: VoiceCustomCommand,
+        heard: String,
+        elapsedMs: Long
+    ) {
+        if (OwnAppState.isForeground) {
+            VoiceTelemetry.publishMiss(
+                heard = heard,
+                action = service.getString(R.string.voice_action_none),
+                elapsedMs = elapsedMs,
+                note = service.getString(R.string.diag_reason_own_app)
+            )
+            return
+        }
+        val (screenW, screenH) = DisplayGeometry.sizeOf(service)
+        val start = command.start.perMilleToPx(screenW, screenH)
+        val label = command.phrase.trim().ifBlank { heard }
+        val maxX = (screenW - 1f).coerceAtLeast(0f)
+        val maxY = (screenH - 1f).coerceAtLeast(0f)
+        val sx = start.x.coerceIn(0f, maxX)
+        val sy = start.y.coerceIn(0f, maxY)
+        val note = service.getString(R.string.voice_note_custom)
+
+        when (command.kind) {
+            VoiceCommandKind.TAP -> {
+                ExecutionVisual.tap(
+                    service, sx, sy,
+                    service.getString(R.string.voice_visual_custom_tap, label)
+                )
+                VoiceTouchController.vibrate(service, 45L)
+                val action = service.getString(
+                    R.string.voice_action_custom_tap, sx.roundToInt(), sy.roundToInt()
+                )
+                dispatchGestureWithTelemetry(
+                    service, tapGesture(sx, sy), heard, label, action, elapsedMs, note
+                )
+            }
+
+            VoiceCommandKind.SWIPE -> {
+                val end = command.end.perMilleToPx(screenW, screenH)
+                val ex = end.x.coerceIn(0f, maxX)
+                val ey = end.y.coerceIn(0f, maxY)
+                if (abs(ex - sx) < 1f && abs(ey - sy) < 1f) {
+                    VoiceTelemetry.publishMiss(
+                        heard, service.getString(R.string.voice_action_custom_swipe_short),
+                        elapsedMs, service.getString(R.string.diag_reason_unknown)
+                    )
+                    notifySlideFailed(service)
+                    return
+                }
+                ExecutionVisual.swipe(
+                    service, sx, sy, ex, ey,
+                    service.getString(R.string.voice_visual_custom_swipe, label)
+                )
+                VoiceTouchController.vibrate(service, 45L)
+                val action = service.getString(
+                    R.string.voice_action_custom_swipe,
+                    sx.roundToInt(), sy.roundToInt(), ex.roundToInt(), ey.roundToInt()
+                )
+                dispatchGestureWithTelemetry(
+                    service, swipeGesture(sx, sy, ex, ey, SLIDE_SWIPE_MS),
+                    heard, label, action, elapsedMs, note
+                )
+            }
+        }
+    }
+
+    /** 내장 방향·시스템 명령 — 화면 72%↔28% 스와이프 또는 뒤로가기. */
+    private fun executeBuiltin(
+        service: RiderAccessibilityService,
+        action: VoiceMatchPolicy.VoiceBuiltin,
+        heard: String,
+        elapsedMs: Long
+    ) {
+        if (OwnAppState.isForeground) {
+            VoiceTelemetry.publishMiss(
+                heard = heard,
+                action = service.getString(R.string.voice_action_none),
+                elapsedMs = elapsedMs,
+                note = service.getString(R.string.diag_reason_own_app)
+            )
+            return
+        }
+        val label = builtinLabel(service, action)
+        val note = service.getString(R.string.voice_note_builtin)
+
+        if (action == VoiceMatchPolicy.VoiceBuiltin.BACK) {
+            val ok = runCatching {
+                service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
+            }.getOrDefault(false)
+            VoiceTouchController.vibrate(service, if (ok) 45L else 90L)
+            val actionText = service.getString(R.string.voice_action_builtin_back)
+            if (ok) {
+                VoiceTelemetry.publishResult(heard, label, actionText, elapsedMs, true, note)
+            } else {
+                VoiceTelemetry.publishMiss(
+                    heard, actionText, elapsedMs,
+                    service.getString(R.string.diag_reason_gesture_rejected)
+                )
+            }
+            return
+        }
+
+        val (screenW, screenH) = DisplayGeometry.sizeOf(service)
+        val points = VoiceMatchPolicy.builtinSwipePoints(action, screenW, screenH)
+        if (points == null) {
+            VoiceTelemetry.publishMiss(
+                heard, label, elapsedMs, service.getString(R.string.diag_reason_unknown)
+            )
+            notifySlideFailed(service)
+            return
+        }
+        val maxX = (screenW - 1f).coerceAtLeast(0f)
+        val maxY = (screenH - 1f).coerceAtLeast(0f)
+        val sx = points.first.x.coerceIn(0f, maxX)
+        val sy = points.first.y.coerceIn(0f, maxY)
+        val ex = points.second.x.coerceIn(0f, maxX)
+        val ey = points.second.y.coerceIn(0f, maxY)
+        if (abs(ex - sx) < 1f && abs(ey - sy) < 1f) {
+            VoiceTelemetry.publishMiss(
+                heard, label, elapsedMs, service.getString(R.string.diag_reason_unknown)
+            )
+            notifySlideFailed(service)
+            return
+        }
+        ExecutionVisual.swipe(
+            service, sx, sy, ex, ey,
+            service.getString(R.string.voice_visual_builtin, label)
+        )
+        VoiceTouchController.vibrate(service, 45L)
+        val actionText = service.getString(
+            R.string.voice_action_builtin_swipe,
+            label, sx.roundToInt(), sy.roundToInt(), ex.roundToInt(), ey.roundToInt()
+        )
+        dispatchGestureWithTelemetry(
+            service, swipeGesture(sx, sy, ex, ey, SLIDE_SWIPE_MS),
+            heard, label, actionText, elapsedMs, note
+        )
+    }
+
+    private fun dispatchGestureWithTelemetry(
+        service: AccessibilityService,
+        gesture: GestureDescription,
+        heard: String,
+        matched: String,
+        action: String,
+        elapsedMs: Long,
+        note: String
+    ) {
+        val accepted = runCatching {
+            service.dispatchGesture(
+                gesture,
+                object : AccessibilityService.GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        VoiceTelemetry.publishResult(
+                            heard, matched, action, elapsedMs, true, note
+                        )
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        VoiceTelemetry.publishMiss(
+                            heard, action, elapsedMs,
+                            service.getString(R.string.diag_reason_gesture_cancelled)
+                        )
+                    }
+                },
+                null
+            )
+        }.getOrDefault(false)
+        if (!accepted) {
+            VoiceTelemetry.publishMiss(
+                heard, action, elapsedMs,
+                service.getString(R.string.diag_reason_gesture_rejected)
+            )
+        }
+    }
+
     // ------------------------------------------------------------------ 화면 노드 읽기
 
     private fun scanScreen(service: AccessibilityService): List<Scanned> {
@@ -650,6 +891,18 @@ object VoiceActionEngine {
 
 // ====================================================================== 테스트 모드
 
+/** 내장 방향 명령의 표시 이름(리소스). */
+internal fun builtinLabel(context: Context, action: VoiceMatchPolicy.VoiceBuiltin): String =
+    context.getString(
+        when (action) {
+            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP -> R.string.voice_builtin_scroll_up
+            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN -> R.string.voice_builtin_scroll_down
+            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT -> R.string.voice_builtin_left
+            VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT -> R.string.voice_builtin_right
+            VoiceMatchPolicy.VoiceBuiltin.BACK -> R.string.voice_builtin_back
+        }
+    )
+
 /** 테스트 모드 세션 리스너 — 내장 샘플 화면에만 적용하고 외부 앱은 건드리지 않습니다. */
 class TestVoiceSession(private val appContext: Context) : VoiceTouchController.SessionListener {
     override fun onHeard(candidates: List<String>, isFinal: Boolean): Boolean =
@@ -711,6 +964,73 @@ object VoiceTestEngine {
     ): Boolean {
         val cleaned = cleanCandidates(candidates)
         if (cleaned.isEmpty()) return false
+
+        // 1.2.14: 테스트 모드에서도 커스텀 명령 → 내장 명령 → 샘플 화면 글자 순으로 같은 판정을 돌립니다.
+        val commands = runCatching { MacroStore(context).voiceCommands() }.getOrDefault(emptyList())
+        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, commands, mockNodes)) {
+            is VoiceMatchPolicy.FixedCommand.Custom -> {
+                VoiceTouchController.stopNow()
+                val cmd = fixed.command
+                val label = cmd.phrase.trim().ifBlank { fixed.heard }
+                val action = describeCustomTestAction(context, cmd)
+                VoiceTouchController.vibrate(context, 45L)
+                VoiceTelemetry.publishResult(
+                    heard = fixed.heard,
+                    matched = label,
+                    action = action,
+                    elapsedMs = elapsedMs,
+                    success = true,
+                    note = context.getString(R.string.voice_note_custom_test_mode)
+                )
+                return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.Builtin -> {
+                VoiceTouchController.stopNow()
+                val action = describeBuiltinTestAction(context, fixed.action)
+                VoiceTouchController.vibrate(context, 45L)
+                VoiceTelemetry.publishResult(
+                    heard = fixed.heard,
+                    matched = builtinLabel(context, fixed.action),
+                    action = action,
+                    elapsedMs = elapsedMs,
+                    success = true,
+                    note = context.getString(R.string.voice_note_builtin_test_mode)
+                )
+                return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.ScreenButton -> {
+                when (val res = fixed.resolution) {
+                    is VoiceMatchPolicy.Resolution.Match -> {
+                        VoiceTouchController.stopNow()
+                        val node = res.match.node
+                        val action = describeTestAction(node, res.forceSwipe)
+                        VoiceTouchController.vibrate(context, 45L)
+                        VoiceTelemetry.publishResult(
+                            heard = res.heard,
+                            matched = node.text,
+                            action = action,
+                            elapsedMs = elapsedMs,
+                            success = true,
+                            note = context.getString(R.string.voice_note_test_mode)
+                        )
+                        return true
+                    }
+
+                    is VoiceMatchPolicy.Resolution.Duplicate -> {
+                        VoiceTouchController.stopNow()
+                        startChoice(context, res, elapsedMs)
+                        return true
+                    }
+
+                    else -> Unit
+                }
+            }
+
+            null -> Unit
+        }
+
         when (val resolution = VoiceMatchPolicy.resolve(cleaned, mockNodes)) {
             is VoiceMatchPolicy.Resolution.NoMatch -> return false
 
@@ -736,6 +1056,41 @@ object VoiceTestEngine {
                 return true
             }
         }
+    }
+
+    /** 테스트 모드 커스텀 명령 동작 문구 — 좌표는 샘플 화면(1080×2400) 기준 픽셀. */
+    private fun describeCustomTestAction(context: Context, cmd: VoiceCustomCommand): String {
+        val s = cmd.start.perMilleToPx(MOCK_SCREEN_W, MOCK_SCREEN_H)
+        val e = cmd.end.perMilleToPx(MOCK_SCREEN_W, MOCK_SCREEN_H)
+        return when (cmd.kind) {
+            VoiceCommandKind.TAP -> context.getString(
+                R.string.voice_action_custom_tap_test,
+                s.x.roundToInt(), s.y.roundToInt()
+            )
+            VoiceCommandKind.SWIPE -> context.getString(
+                R.string.voice_action_custom_swipe_test,
+                s.x.roundToInt(), s.y.roundToInt(), e.x.roundToInt(), e.y.roundToInt()
+            )
+        }
+    }
+
+    /** 테스트 모드 내장 명령 동작 문구 — 좌표는 샘플 화면(1080×2400) 기준 픽셀. */
+    private fun describeBuiltinTestAction(
+        context: Context,
+        action: VoiceMatchPolicy.VoiceBuiltin
+    ): String {
+        if (action == VoiceMatchPolicy.VoiceBuiltin.BACK) {
+            return context.getString(R.string.voice_action_builtin_back_test)
+        }
+        val label = builtinLabel(context, action)
+        val points = VoiceMatchPolicy.builtinSwipePoints(action, MOCK_SCREEN_W, MOCK_SCREEN_H)
+            ?: return label
+        val s = points.first
+        val e = points.second
+        return context.getString(
+            R.string.voice_action_builtin_swipe_test,
+            label, s.x.roundToInt(), s.y.roundToInt(), e.x.roundToInt(), e.y.roundToInt()
+        )
     }
 
     fun onFinished(context: Context, reason: String, lastHeard: String) {

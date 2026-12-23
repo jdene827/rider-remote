@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import com.jdene.riderremote.R
@@ -68,6 +69,30 @@ class RiderAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         store = MacroStore(this)
+        // 1.2.14: 상시 듣기 스위치가 켜져 있고 보이스 터치가 켜져 있으면 접근성 서비스가 연결될 때 자동으로 시작합니다.
+        if (store.voiceEnabled && store.voiceAlwaysListen) {
+            startAlwaysListen()
+        }
+        // 1.2.14: 플로팅 ON/OFF 버튼 표시 스위치가 켜져 있으면 접근성 오버레이로 띄웁니다.
+        if (store.voiceFloatingButton && Settings.canDrawOverlays(this)) {
+            VoiceFloatingButton.show(this)
+        }
+    }
+
+    /**
+     * 1.2.14: 상시 듣기(계속 듣기)를 시작합니다.
+     * 보이스 터치가 꺼져 있으면 시작하지 않습니다.
+     */
+    fun startAlwaysListen(): VoiceTouchController.StartResult {
+        if (!this::store.isInitialized || !store.voiceEnabled) {
+            return VoiceTouchController.StartResult.CANCELLED
+        }
+        return VoiceTouchController.startAlways(
+            context = this,
+            service = this,
+            listenSeconds = store.voiceListenSeconds,
+            listener = NormalVoiceSession(this)
+        )
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -355,8 +380,9 @@ class RiderAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         // 1.2.9: 접근성 서비스가 꺼지거나 연결이 해제되면 남은 눌림 상태와 대기 타이머를 정리합니다.
         resetPressState()
-        // 1.2.14: 듣던 보이스 터치 세션도 정리합니다.
+        // 1.2.14: 듣던 보이스 터치 세션과 플로팅 버튼 창을 정리합니다.
         VoiceTouchController.release()
+        VoiceFloatingButton.hide()
         if (instance == this) {
             instance = null
         }
@@ -370,6 +396,7 @@ class RiderAccessibilityService : AccessibilityService() {
         resetPressState()
         // 1.2.14: 듣던 세션·오버레이·마이크 알림 서비스를 정리합니다.
         VoiceTouchController.release()
+        VoiceFloatingButton.hide()
         VoiceOverlay.hide()
         ExecutionVisual.dismissAll()
         super.onDestroy()
@@ -532,8 +559,12 @@ class RiderAccessibilityService : AccessibilityService() {
         val verdict = when (result) {
             null -> getString(R.string.diag_voice_off)
             VoiceTouchController.StartResult.STARTED ->
-                getString(R.string.diag_voice_verdict_started, pLabel, action,
-                    getString(R.string.diag_voice_listening, store.voiceListenSeconds))
+                if (VoiceTouchController.isAlwaysActive) {
+                    getString(R.string.diag_voice_always_started, store.voiceListenSeconds)
+                } else {
+                    getString(R.string.diag_voice_verdict_started, pLabel, action,
+                        getString(R.string.diag_voice_listening, store.voiceListenSeconds))
+                }
             VoiceTouchController.StartResult.CANCELLED -> getString(R.string.diag_voice_cancelled)
             VoiceTouchController.StartResult.NO_PERMISSION -> getString(R.string.diag_voice_no_permission)
             VoiceTouchController.StartResult.UNAVAILABLE -> getString(R.string.diag_voice_unavailable)

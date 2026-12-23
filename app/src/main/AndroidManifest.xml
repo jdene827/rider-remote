@@ -114,6 +114,19 @@
             android:name=".service.VoiceMicForegroundService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!--
+          1.2.14: 보이스 터치 마스터 스위치 토글 — `바로` 플로팅 버튼 등 다른 앱/위젯이
+          `com.jdene.riderremote.ACTION_TOGGLE_VOICE` 브로드캐스트로 켜고 끕니다.
+          패키지가 달라도 같은 액션 이름을 쓰며, 보내는 쪽에서 setPackage(...)로 대상 패키지를 지정합니다.
+        -->
+        <receiver
+            android:name=".service.VoiceToggleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.jdene.riderremote.ACTION_TOGGLE_VOICE" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -26,7 +27,10 @@ import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.isUsableOnScreen
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * 화면 위에 반투명 조준점(원)을 표시하는 오버레이 서비스.
@@ -45,6 +49,10 @@ import kotlin.math.roundToInt
  * 1.2.0 추가 — 각 조준점 마커 옆에 `✓ 저장` 칩을 따로 띄웁니다.
  *  - 마커 창의 크기·좌표 계산은 그대로 두고(위 1.1.1 보정 유지), 칩은 별도 창으로 붙여
  *    드래그·원점 보정 때마다 마커 옆으로 따라 움직입니다. 누르는 동작은 위쪽 안내판 저장과 같습니다.
+ * 1.2.14 추가 — 슬라이드 `시작 → 끝` 가이드 선·화살표.
+ *  - 두 조준점(시작·끝)을 함께 띄우는 [AimSlot.BOTH] 에서는 시작점 → 끝점을 잇는 **가이드 선과
+ *    끝 화살표 머리**를 화면 전체 크기의 터치 통과 오버레이 창에 그립니다.
+ *  - 조준점을 끌고 있는 동안(ACTION_MOVE)에도 선과 화살표가 실시간으로 따라 움직입니다.
  */
 class AimOverlayService : Service() {
 
@@ -59,6 +67,8 @@ class AimOverlayService : Service() {
 
     private var startMarker: MarkerView? = null
     private var endMarker: MarkerView? = null
+    /** 1.2.14: 시작 → 끝 가이드 선·화살표를 그리는 터치 통과 오버레이 뷰 */
+    private var guideView: GuideLineView? = null
 
     /** 1.1.1: 편집 화면이 인텐트로 넘겨 준 씨앗 좌표 */
     private var seedStart: ScreenPoint? = null
@@ -103,6 +113,7 @@ class AimOverlayService : Service() {
         views.clear()
         startMarker = null
         endMarker = null
+        guideView = null
     }
 
     private fun showOverlay() {
@@ -134,6 +145,12 @@ class AimOverlayService : Service() {
 
         val startLabelText = getString(R.string.overlay_marker_start)
         val endLabelText = getString(R.string.overlay_marker_end)
+
+        // 1.2.14: 시작·끝 두 점을 함께 찍을 때 먼저 가이드 선(시작 ●→ 선 → 끝 ▲)을 깔아 두고
+        // 그 위에 조준점 마커를 띄웁니다(마커가 선보다 앞에 보이게).
+        if (slot == AimSlot.BOTH) {
+            addGuideLine(startPoint, endPoint)
+        }
 
         if (slot != AimSlot.END) {
             startMarker = addMarker(startLabelText, startPoint, START_COLOR)
@@ -253,6 +270,12 @@ class AimOverlayService : Service() {
                     runCatching { windowManager.updateViewLayout(chipView, chipParams) }
 
                     marker.setCoords(params.x + offsetX + markerSize / 2, params.y + offsetY + markerSize / 2)
+                    // 1.2.14: 끌고 있는 동안에도 가이드 선·화살표가 실시간으로 따라오게 합니다.
+                    marker.position = ScreenPoint(
+                        params.x + offsetX + markerSize / 2f,
+                        params.y + offsetY + markerSize / 2f
+                    )
+                    updateGuideLine()
                     true
                 }
 
@@ -265,6 +288,7 @@ class AimOverlayService : Service() {
                     )
                     marker.position = point
                     marker.setCoords(point.x.toInt(), point.y.toInt())
+                    updateGuideLine()
                     true
                 }
 
@@ -368,6 +392,47 @@ class AimOverlayService : Service() {
         }
         windowManager.addView(panel, params)
         views.add(panel)
+    }
+
+    /** 1.2.14: 시작 → 끝 가이드 선·화살표를 그리는 화면 전체 크기의 터치 통과 창을 붙입니다. */
+    private fun addGuideLine(start: ScreenPoint, end: ScreenPoint) {
+        val view = GuideLineView(this)
+        view.update(start, end)
+        val params = WindowManager.LayoutParams(
+            screenWidth.toInt().coerceAtLeast(1),
+            screenHeight.toInt().coerceAtLeast(1),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 0
+            y = 0
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    } else {
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    }
+            }
+        }
+        runCatching { windowManager.addView(view, params) }
+            .onSuccess {
+                views.add(view)
+                guideView = view
+            }
+    }
+
+    /** 조준점이 움직일 때마다 가이드 선·화살표를 다시 그립니다. */
+    private fun updateGuideLine() {
+        val guide = guideView ?: return
+        val s = startMarker?.position ?: return
+        val e = endMarker?.position ?: return
+        guide.update(s, e)
     }
 
     private fun chipButton(label: String, onClick: () -> Unit): TextView = TextView(this).apply {
@@ -477,6 +542,137 @@ class AimOverlayService : Service() {
             if (coords.isNotEmpty()) {
                 canvas.drawText(coords, centerX, height - 6f, coordsPaint)
             }
+        }
+    }
+
+    /**
+     * 1.2.14: 슬라이드 시작 → 끝 가이드 선과 끝 화살표 머리.
+     *
+     * "어느 방향으로 밀리는지"를 한눈에 보여 주기 위한 안내입니다.
+     *  - 시작점에 동그라미(●), 시작→끝을 잇는 선(어두운 테두리 + 밝은 선),
+     *  - 끝점에 진행 방향을 가리키는 화살표 머리(▲ 채운 삼각형 + 테두리),
+     *  - 선 가운데에 방향을 한 번 더 알려 주는 작은 화살표.
+     * [ExecutionVisual] 처럼 창 원점을 읽어 화면 전체 좌표계에 맞춰 그립니다.
+     */
+    private class GuideLineView(context: Context) : View(context) {
+
+        private val density = resources.displayMetrics.density
+        private val screenOrigin = IntArray(2)
+        private var originX = 0f
+        private var originY = 0f
+        private var startPoint: ScreenPoint? = null
+        private var endPoint: ScreenPoint? = null
+
+        private val lineColor = 0xFF00F0FF.toInt()
+        private val darkHalo = 0xCC101418.toInt()
+
+        private val lineHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = darkHalo
+            style = Paint.Style.STROKE
+            strokeWidth = 11f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = lineColor
+            style = Paint.Style.STROKE
+            strokeWidth = 5f * density
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val arrowHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = darkHalo
+            style = Paint.Style.STROKE
+            strokeWidth = 6f * density
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val arrowFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = lineColor
+            style = Paint.Style.FILL
+        }
+        private val startDotFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = lineColor
+            style = Paint.Style.FILL
+        }
+        private val startDotHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = darkHalo
+            style = Paint.Style.FILL
+        }
+
+        init {
+            isSoundEffectsEnabled = false
+        }
+
+        fun update(start: ScreenPoint, end: ScreenPoint) {
+            startPoint = start
+            endPoint = end
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val s = startPoint ?: return
+            val e = endPoint ?: return
+            getLocationOnScreen(screenOrigin)
+            originX = screenOrigin[0].toFloat()
+            originY = screenOrigin[1].toFloat()
+
+            canvas.save()
+            canvas.translate(-originX, -originY)
+
+            val dx = e.x - s.x
+            val dy = e.y - s.y
+            val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            if (length < 2f) {
+                canvas.restore()
+                return
+            }
+            val angle = atan2(dy.toDouble(), dx.toDouble())
+            val ux = cos(angle).toFloat()
+            val uy = sin(angle).toFloat()
+            val perpX = -uy
+            val perpY = ux
+
+            // 시작 동그라미: 어두운 테두리 위에 밝은 점
+            canvas.drawCircle(s.x, s.y, 13f * density, startDotHaloPaint)
+            canvas.drawCircle(s.x, s.y, 9f * density, startDotFillPaint)
+
+            // 시작 → 끝 선
+            canvas.drawLine(s.x, s.y, e.x, e.y, lineHaloPaint)
+            canvas.drawLine(s.x, s.y, e.x, e.y, linePaint)
+
+            // 끝 화살표 머리: 진행 방향을 가리키는 채운 삼각형
+            val arrowLen = 30f * density
+            val halfWidth = 17f * density
+            val baseX = e.x - ux * arrowLen
+            val baseY = e.y - uy * arrowLen
+            val path = Path().apply {
+                moveTo(e.x, e.y)
+                lineTo(baseX + perpX * halfWidth, baseY + perpY * halfWidth)
+                lineTo(baseX - perpX * halfWidth, baseY - perpY * halfWidth)
+                close()
+            }
+            canvas.drawPath(path, arrowHaloPaint)
+            canvas.drawPath(path, arrowFillPaint)
+
+            // 선 가운데의 작은 방향 화살표
+            val midX = (s.x + e.x) / 2f
+            val midY = (s.y + e.y) / 2f
+            val midChevron = 12f * density
+            val midPath = Path().apply {
+                moveTo(midX + ux * midChevron * 0.7f, midY + uy * midChevron * 0.7f)
+                lineTo(
+                    midX - ux * midChevron + perpX * midChevron,
+                    midY - uy * midChevron + perpY * midChevron
+                )
+                lineTo(
+                    midX - ux * midChevron - perpX * midChevron,
+                    midY - uy * midChevron - perpY * midChevron
+                )
+                close()
+            }
+            canvas.drawPath(midPath, arrowHaloPaint)
+            canvas.drawPath(midPath, arrowFillPaint)
+
+            canvas.restore()
         }
     }
 

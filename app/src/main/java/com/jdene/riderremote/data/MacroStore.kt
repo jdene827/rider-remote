@@ -40,6 +40,59 @@ class MacroStore(context: Context) {
             )
             .apply()
 
+    /**
+     * 1.2.14: 보이스 터치 `상시 듣기(계속 듣기)` — 기본값 OFF.
+     * 켜져 있으면 인식 세션이 끝날 때마다 짧은 간격으로 다시 들어 계속 듣습니다.
+     */
+    var voiceAlwaysListen: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_ALWAYS_LISTEN, false)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_ALWAYS_LISTEN, value).apply()
+
+    /** 1.2.14: 리모콘 자체의 `플로팅 ON/OFF 버튼` 표시 여부 — 기본값 OFF. */
+    var voiceFloatingButton: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_FLOATING, false)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_FLOATING, value).apply()
+
+    /** 플로팅 ON/OFF 버튼의 마지막 화면 위치(px). -1 이면 아직 정하지 않음(기본 위치 사용). */
+    var voiceFloatingX: Int
+        get() = prefs.getInt(KEY_VOICE_FLOATING_X, -1)
+        set(value) = prefs.edit().putInt(KEY_VOICE_FLOATING_X, value).apply()
+
+    var voiceFloatingY: Int
+        get() = prefs.getInt(KEY_VOICE_FLOATING_Y, -1)
+        set(value) = prefs.edit().putInt(KEY_VOICE_FLOATING_Y, value).apply()
+
+    /**
+     * 1.2.14: 사용자가 등록한 커스텀 음성 명령(단어 → 좌표 탭 / 좌표 스와이프) 목록.
+     * SharedPreferences JSON 문자열로만 저장합니다(인식 문장 로그·외부 전송 없음).
+     */
+    fun voiceCommands(): List<VoiceCustomCommand> {
+        val raw = prefs.getString(KEY_VOICE_COMMANDS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { VoiceCustomCommand.fromJson(it) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveVoiceCommands(list: List<VoiceCustomCommand>) {
+        val array = JSONArray()
+        list.forEach { array.put(it.toJson()) }
+        prefs.edit().putString(KEY_VOICE_COMMANDS, array.toString()).apply()
+    }
+
+    fun upsertVoiceCommand(command: VoiceCustomCommand) {
+        val list = voiceCommands().toMutableList()
+        val index = list.indexOfFirst { it.id == command.id }
+        if (index >= 0) list[index] = command else list.add(command)
+        saveVoiceCommands(list)
+    }
+
+    fun removeVoiceCommand(id: String) {
+        saveVoiceCommands(voiceCommands().filterNot { it.id == id })
+    }
+
     /** 사용자가 고른 리모콘 이름 (비어 있으면 외부 기기 전체를 받습니다) */
     var remoteDeviceName: String
         get() = prefs.getString(KEY_REMOTE_NAME, "").orEmpty()
@@ -809,6 +862,11 @@ class MacroStore(context: Context) {
         const val KEY_ENABLED = "enabled"
         const val KEY_VOICE_ENABLED = "voice_enabled"
         const val KEY_VOICE_LISTEN_SECONDS = "voice_listen_seconds"
+        const val KEY_VOICE_ALWAYS_LISTEN = "voice_always_listen"
+        const val KEY_VOICE_FLOATING = "voice_floating_button"
+        const val KEY_VOICE_FLOATING_X = "voice_floating_x"
+        const val KEY_VOICE_FLOATING_Y = "voice_floating_y"
+        const val KEY_VOICE_COMMANDS = "voice_custom_commands"
         const val KEY_REMOTE_NAME = "remote_device_name"
         const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"

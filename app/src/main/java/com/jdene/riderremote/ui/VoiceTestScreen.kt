@@ -59,6 +59,7 @@ fun VoiceTestScreen(
     voiceEnabled: Boolean,
     micPermissionGranted: Boolean,
     listenSeconds: Int,
+    customCommandCount: Int,
     onChangeListenSeconds: (Int) -> Unit,
     onRequestMicPermission: () -> Unit,
     onStartTest: () -> Unit,
@@ -116,6 +117,17 @@ fun VoiceTestScreen(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                    // 1.2.14: 내장 방향·시스템 명령과 등록한 커스텀 명령 수도 이 화면에서 확인합니다.
+                    Text(
+                        text = stringResource(R.string.voice_test_builtin_phrases),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.voice_test_custom_commands, customCommandCount),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

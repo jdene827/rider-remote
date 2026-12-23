@@ -28,6 +28,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -63,11 +64,16 @@ import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
+import com.jdene.riderremote.data.VoiceCommandKind
+import com.jdene.riderremote.data.VoiceCustomCommand
+import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
+import com.jdene.riderremote.data.perMilleToPx
 import com.jdene.riderremote.service.AimOverlayService
 import com.jdene.riderremote.service.ExecutionVisual
 import com.jdene.riderremote.service.RiderAccessibilityService
 import com.jdene.riderremote.service.TestVoiceSession
+import com.jdene.riderremote.service.VoiceFloatingButton
 import com.jdene.riderremote.service.VoiceTouchController
 import com.jdene.riderremote.ui.*
 import com.jdene.riderremote.ui.theme.RiderTheme
@@ -167,6 +173,12 @@ class MainActivity : ComponentActivity() {
             store.voiceEnabled = false
         }
         revertVoiceEnableOnDeny = false
+        // 1.2.14: 상시 듣기를 켜려고 권한 요청을 한 경우 — 허용하면 바로 켭니다.
+        val wantedAlways = pendingAlwaysListen
+        pendingAlwaysListen = false
+        if (granted && wantedAlways) {
+            applyAlwaysListen(true)
+        }
     }
 
     /** 1.2.14: 보이스 터치(VOICE) 상태 */
@@ -174,6 +186,13 @@ class MainActivity : ComponentActivity() {
     private val micPermissionGranted = mutableStateOf(false)
     private val voiceEnabled = mutableStateOf(false)
     private val voiceListenSeconds = mutableStateOf(MacroStore.DEFAULT_VOICE_LISTEN_SECONDS)
+    private val voiceAlwaysListen = mutableStateOf(false)
+    private val voiceFloatingButton = mutableStateOf(false)
+    private val showAlwaysListenNotice = mutableStateOf(false)
+    private var pendingAlwaysListen = false
+    /** 1.2.14: 사용자 커스텀 음성 명령 목록 */
+    private val voiceCommands = mutableStateOf<List<VoiceCustomCommand>>(emptyList())
+    private val showVoiceCommands = mutableStateOf(false)
 
     /** 1.2.14 검토 수정: 마이크 권한 요청 전 앱 안 안내 창과, 동의 시 스위치를 켤지 여부 */
     private val showVoiceConsent = mutableStateOf(false)
@@ -221,6 +240,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val lastKey by KeyDiagnostics.last.collectAsState()
             var currentTab by rememberSaveable { mutableStateOf("board") }
+            // 1.2.14: 다른 앱(바로)·플로팅 버튼에서 보이스 터치 스위치가 바뀌면 설정 화면을 다시 읽습니다.
+            val voiceRevision = VoiceStateBus.revision
+            LaunchedEffect(voiceRevision) { refreshState() }
 
             RiderTheme {
                 Surface(
@@ -234,6 +256,7 @@ class MainActivity : ComponentActivity() {
                             // 1.2.14: 테스트 화면에서는 뒤로가기 = 설정으로 돌아가기 (듣던 테스트는 멈춤)
                             VoiceTouchController.cancel()
                             showVoiceTest.value = false
+                            resumeAlwaysListenIfWanted()
                         } else if (!showExitDialog.value) {
                             showExitDialog.value = true
                         }
@@ -396,6 +419,7 @@ class MainActivity : ComponentActivity() {
                                     voiceEnabled = voiceEnabled.value,
                                     micPermissionGranted = micPermissionGranted.value,
                                     listenSeconds = voiceListenSeconds.value,
+                                    customCommandCount = voiceCommands.value.size,
                                     onChangeListenSeconds = { seconds ->
                                         voiceListenSeconds.value = seconds
                                         store.voiceListenSeconds = seconds
@@ -407,6 +431,7 @@ class MainActivity : ComponentActivity() {
                                     onBack = {
                                         VoiceTouchController.cancel()
                                         showVoiceTest.value = false
+                                        resumeAlwaysListenIfWanted()
                                     }
                                 )
                             } else {
@@ -426,6 +451,9 @@ class MainActivity : ComponentActivity() {
                                     voiceEnabled = voiceEnabled.value,
                                     micPermissionGranted = micPermissionGranted.value,
                                     voiceListenSeconds = voiceListenSeconds.value,
+                                    voiceAlwaysListen = voiceAlwaysListen.value,
+                                    voiceFloatingButton = voiceFloatingButton.value,
+                                    voiceCommandCount = voiceCommands.value.size,
                                     onToggleVoice = { enabled ->
                                         if (enabled && !micPermissionGranted.value) {
                                             // 1.2.14 검토 수정: 시스템 권한 창 전에 앱 안 안내를 먼저 보여 줍니다.
@@ -434,10 +462,27 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             voiceEnabled.value = enabled
                                             store.voiceEnabled = enabled
+                                            if (!enabled) {
+                                                // 1.2.14: 보이스 터치를 끄면 상시 듣기도 함께 끕니다.
+                                                if (store.voiceAlwaysListen) {
+                                                    store.voiceAlwaysListen = false
+                                                    voiceAlwaysListen.value = false
+                                                }
+                                                VoiceTouchController.stopAlways(clearPreference = false)
+                                            }
+                                            VoiceStateBus.notifyChanged()
+                                            VoiceFloatingButton.refresh()
                                         }
                                     },
+                                    onToggleAlwaysListen = ::handleToggleAlwaysListen,
+                                    onToggleVoiceFloating = ::handleToggleVoiceFloating,
                                     onRequestMicPermission = ::requestVoiceMicWithConsent,
-                                    onOpenVoiceTest = { showVoiceTest.value = true },
+                                    onOpenVoiceTest = {
+                                        // 테스트 화면에서는 상시 듣기 루프를 잠시 멈춥니다(저장 값은 그대로).
+                                        VoiceTouchController.stopAlways(clearPreference = false)
+                                        showVoiceTest.value = true
+                                    },
+                                    onOpenVoiceCommands = ::openVoiceCommandsDialog,
                                     onOpenAccessibility = ::openAccessibilitySettings,
                                     onOpenOverlayPermission = ::openOverlaySettings,
                                     onOpenBatterySettings = ::openBatterySettings,
@@ -563,6 +608,52 @@ class MainActivity : ComponentActivity() {
                             onDismiss = {
                                 showVoiceConsent.value = false
                                 pendingVoiceEnable.value = false
+                                pendingAlwaysListen = false
+                            }
+                        )
+                    }
+
+                    // 1.2.14: 상시 듣기(계속 듣기)를 켜기 전 주의 안내
+                    if (showAlwaysListenNotice.value) {
+                        VoiceAlwaysListenDialog(
+                            onAccept = {
+                                showAlwaysListenNotice.value = false
+                                applyAlwaysListen(true)
+                            },
+                            onDismiss = { showAlwaysListenNotice.value = false }
+                        )
+                    }
+
+                    // 1.2.14: 음성 커스텀 명령(단어 → 좌표 탭/스와이프) 관리 창
+                    if (showVoiceCommands.value) {
+                        VoiceCustomCommandsDialog(
+                            commands = voiceCommands.value,
+                            onSave = { command ->
+                                store.upsertVoiceCommand(command)
+                                voiceCommands.value = store.voiceCommands()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.toast_voice_command_saved),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onDelete = { id ->
+                                store.removeVoiceCommand(id)
+                                voiceCommands.value = store.voiceCommands()
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.toast_voice_command_deleted),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onPickAim = { slot, seedStart, seedEnd ->
+                                startAimOverlay(slot = slot, seedStart = seedStart, seedEnd = seedEnd)
+                            },
+                            onPreviewOnScreen = ::previewVoiceCommandOnScreen,
+                            onDismiss = {
+                                AimBus.consume()
+                                showVoiceCommands.value = false
+                                refreshState()
                             }
                         )
                     }
@@ -698,6 +789,7 @@ class MainActivity : ComponentActivity() {
         OwnAppState.isForeground = true
         refreshState()
         replayAimCaptureIfNeeded()
+        syncVoiceFloatingButton()
     }
 
     override fun onPause() {
@@ -711,21 +803,27 @@ class MainActivity : ComponentActivity() {
      */
     private fun replayAimCaptureIfNeeded() {
         if (store.aimSeq <= consumedAimSeq) return
-        if (!showAddEditDialog.value) {
-            // 편집 화면이 없을 때 찍은 좌표는 다음에 여는 편집창을 덮어쓰지 않도록 버립니다.
-            AimBus.consume()
+        if (showAddEditDialog.value) {
+            consumedAimSeq = store.aimSeq
+            store.appliedAimSeq = consumedAimSeq
+            val slot = runCatching { AimSlot.valueOf(store.aimSlotName) }.getOrDefault(AimSlot.BOTH)
+            AimBus.publish(
+                AimCapture(
+                    slot = slot,
+                    start = if (slot != AimSlot.END) store.draftStart else null,
+                    end = if (slot != AimSlot.START) store.draftEnd else null
+                )
+            )
             return
         }
-        consumedAimSeq = store.aimSeq
-        store.appliedAimSeq = consumedAimSeq
-        val slot = runCatching { AimSlot.valueOf(store.aimSlotName) }.getOrDefault(AimSlot.BOTH)
-        AimBus.publish(
-            AimCapture(
-                slot = slot,
-                start = if (slot != AimSlot.END) store.draftStart else null,
-                end = if (slot != AimSlot.START) store.draftEnd else null
-            )
-        )
+        if (showVoiceCommands.value) {
+            // 1.2.14: 커스텀 명령 창에서 조준점을 찍고 돌아온 경우 — AimBus.pending 을 다이얼로그가 받아 가도록 남겨 둡니다.
+            consumedAimSeq = store.aimSeq
+            store.appliedAimSeq = consumedAimSeq
+            return
+        }
+        // 편집 화면이 없을 때 찍은 좌표는 다음에 여는 편집창을 덮어쓰지 않도록 버립니다.
+        AimBus.consume()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -795,6 +893,9 @@ class MainActivity : ComponentActivity() {
         VoiceTelemetry.setMicGranted(micPermissionGranted.value)
         voiceEnabled.value = store.voiceEnabled
         voiceListenSeconds.value = store.voiceListenSeconds
+        voiceAlwaysListen.value = store.voiceAlwaysListen
+        voiceFloatingButton.value = store.voiceFloatingButton
+        voiceCommands.value = store.voiceCommands()
         // 1.2.10: 보상형 광고로 여는 잠금 해제 상태
         allowedSlotCount.value = RewardStore.allowedSlotCount(this)
         unlockedPressTypes.value = RewardStore.unlockedPressTypes(this)
@@ -1141,6 +1242,149 @@ class MainActivity : ComponentActivity() {
         }
         revertVoiceEnableOnDeny = enableVoice
         requestMicPermission()
+    }
+
+    /** 1.2.14: 상시 듣기 스위치 클릭 — 켜기는 주의 안내/마이크 권한을 먼저 거칩니다. */
+    private fun handleToggleAlwaysListen(enabled: Boolean) {
+        if (!enabled) {
+            applyAlwaysListen(false)
+            return
+        }
+        if (!micPermissionGranted.value) {
+            pendingAlwaysListen = true
+            showVoiceConsent.value = true
+            return
+        }
+        showAlwaysListenNotice.value = true
+    }
+
+    /**
+     * 1.2.14: 상시 듣기(계속 듣기)를 저장하고 실제로 시작/중지합니다.
+     * 켜면 보이스 터치 스위치도 함께 켜지며, 접근성 서비스가 없으면 스위치만 켜 둔 채 안내합니다
+     * (접근성 서비스를 켜면 onServiceConnected 에서 자동으로 시작됩니다).
+     */
+    private fun applyAlwaysListen(enabled: Boolean) {
+        if (!enabled) {
+            store.voiceAlwaysListen = false
+            voiceAlwaysListen.value = false
+            VoiceTouchController.stopAlways(clearPreference = false)
+            VoiceStateBus.notifyChanged()
+            VoiceFloatingButton.refresh()
+            Toast.makeText(this, getString(R.string.toast_voice_always_off), Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!micPermissionGranted.value) {
+            pendingAlwaysListen = true
+            showVoiceConsent.value = true
+            return
+        }
+        if (!voiceEnabled.value) {
+            voiceEnabled.value = true
+            store.voiceEnabled = true
+        }
+        store.voiceAlwaysListen = true
+        voiceAlwaysListen.value = true
+        VoiceStateBus.notifyChanged()
+        val service = RiderAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, getString(R.string.toast_voice_always_needs_service), Toast.LENGTH_LONG).show()
+            return
+        }
+        val result = service.startAlwaysListen()
+        if (result == VoiceTouchController.StartResult.STARTED) {
+            VoiceFloatingButton.refresh()
+            Toast.makeText(this, getString(R.string.toast_voice_always_on), Toast.LENGTH_SHORT).show()
+        } else {
+            // 시작하지 못했으면 스위치를 되돌립니다.
+            store.voiceAlwaysListen = false
+            voiceAlwaysListen.value = false
+            VoiceStateBus.notifyChanged()
+            VoiceFloatingButton.refresh()
+            val reason = when (result) {
+                VoiceTouchController.StartResult.NO_PERMISSION -> getString(R.string.voice_toggle_blocked_no_mic)
+                VoiceTouchController.StartResult.UNAVAILABLE -> getString(R.string.diag_voice_unavailable)
+                else -> VoiceTouchController.lastFailureReason ?: result.name
+            }
+            Toast.makeText(
+                this,
+                getString(R.string.toast_voice_always_start_failed, reason),
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    /** 테스트 화면을 닫은 뒤, 상시 듣기 저장값이 켜져 있으면 다시 시작합니다. */
+    private fun resumeAlwaysListenIfWanted() {
+        if (!store.voiceEnabled || !store.voiceAlwaysListen) return
+        val service = RiderAccessibilityService.instance ?: return
+        runCatching { service.startAlwaysListen() }
+    }
+
+    /** 1.2.14: 리모콘 자체의 플로팅 ON/OFF 버튼 표시 스위치. */
+    private fun handleToggleVoiceFloating(enabled: Boolean) {
+        if (!enabled) {
+            store.voiceFloatingButton = false
+            voiceFloatingButton.value = false
+            VoiceFloatingButton.hide()
+            Toast.makeText(this, getString(R.string.toast_voice_floating_off), Toast.LENGTH_SHORT).show()
+            return
+        }
+        // 기존 오버레이 권한(SYSTEM_ALERT_WINDOW)을 그대로 씁니다 — 없으면 권한 설정으로 안내합니다.
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, getString(R.string.toast_overlay_permission), Toast.LENGTH_SHORT).show()
+            openOverlaySettings()
+            return
+        }
+        store.voiceFloatingButton = true
+        voiceFloatingButton.value = true
+        val service = RiderAccessibilityService.instance
+        if (service == null) {
+            Toast.makeText(this, getString(R.string.toast_voice_floating_needs_service), Toast.LENGTH_LONG).show()
+            return
+        }
+        VoiceFloatingButton.show(service)
+        Toast.makeText(this, getString(R.string.toast_voice_floating_on), Toast.LENGTH_SHORT).show()
+    }
+
+    /** 설정이 바뀌거나 화면으로 돌아올 때 플로팅 버튼 표시를 저장값에 맞춥니다. */
+    private fun syncVoiceFloatingButton() {
+        val wanted = store.voiceFloatingButton && Settings.canDrawOverlays(this)
+        val service = RiderAccessibilityService.instance
+        if (wanted && service != null) {
+            VoiceFloatingButton.show(service)
+        } else if (!store.voiceFloatingButton) {
+            VoiceFloatingButton.hide()
+        }
+    }
+
+    /** 1.2.14: 음성 커스텀 명령 관리 창을 엽니다. */
+    private fun openVoiceCommandsDialog() {
+        AimBus.consume()
+        consumedAimSeq = store.aimSeq
+        store.appliedAimSeq = store.aimSeq
+        voiceCommands.value = store.voiceCommands()
+        showVoiceCommands.value = true
+    }
+
+    /** 다이얼로그의 `화면에서 미리보기` — 저장 전 좌표로 실행 시각화(가이드 선·화살표)를 띄웁니다. */
+    private fun previewVoiceCommandOnScreen(command: VoiceCustomCommand) {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(
+                this,
+                getString(R.string.toast_voice_command_preview_failed),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        val (screenW, screenH) = DisplayGeometry.sizeOf(this)
+        val start = command.start.perMilleToPx(screenW, screenH)
+        val label = command.phrase.trim()
+        if (command.kind == VoiceCommandKind.SWIPE) {
+            val end = command.end.perMilleToPx(screenW, screenH)
+            ExecutionVisual.testSwipe(this, start.x, start.y, end.x, end.y, label, store.visualStyle)
+        } else {
+            ExecutionVisual.testTap(this, start.x, start.y, label, store.visualStyle)
+        }
     }
 
     /**

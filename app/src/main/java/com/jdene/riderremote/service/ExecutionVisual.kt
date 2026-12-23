@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.graphics.RectF
@@ -110,6 +111,22 @@ object ExecutionVisual {
      */
     fun testTap(context: Context, x: Float, y: Float, label: String, style: VisualStyle) {
         show(context, Shape.Tap(x, y, label), style = style, force = true)
+    }
+
+    /**
+     * 1.2.14: 다이얼로그의 `화면에서 미리보기` — 저장 전 스와이프 좌표를
+     * 가이드 선·화살표 모양 그대로 한 번 보여 줍니다(홈 시각화 스위치와 상관없이 표시).
+     */
+    fun testSwipe(
+        context: Context,
+        fromX: Float,
+        fromY: Float,
+        toX: Float,
+        toY: Float,
+        label: String,
+        style: VisualStyle
+    ) {
+        show(context, Shape.Swipe(fromX, fromY, toX, toY, label), style = style, force = true)
     }
 
     /** 접근성 서비스가 꺼지거나 앱이 끝날 때 남은 창을 지웁니다. */
@@ -357,27 +374,34 @@ object ExecutionVisual {
             fillPaint.alpha = alphaOf(255f)
             canvas.drawCircle(cx, cy, dp(9f), fillPaint)
 
-            // 도착점 화살촉
+            // 시작점 표시 (동그라미)
+            fillPaint.color = accentSoft
+            fillPaint.alpha = alphaOf(230f * fade)
+            canvas.drawCircle(from.x, from.y, dp(8f), fillPaint)
+
+            // 도착점 화살표 머리 — 채운 삼각형 + 테두리(방향을 한눈에 보이게)
             val angle = atan2((to.y - from.y).toDouble(), (to.x - from.x).toDouble())
-            val arrow = dp(15f)
-            val spread = 0.45
+            val ux = cos(angle).toFloat()
+            val uy = sin(angle).toFloat()
+            val perpX = -uy
+            val perpY = ux
+            val arrowLen = dp(28f)
+            val halfWidth = dp(15f)
+            val baseX = to.x - ux * arrowLen
+            val baseY = to.y - uy * arrowLen
+            val arrowPath = Path().apply {
+                moveTo(to.x, to.y)
+                lineTo(baseX + perpX * halfWidth, baseY + perpY * halfWidth)
+                lineTo(baseX - perpX * halfWidth, baseY - perpY * halfWidth)
+                close()
+            }
             strokePaint.color = accent
-            strokePaint.strokeWidth = dp(5f)
+            strokePaint.strokeWidth = dp(3f)
             strokePaint.alpha = alphaOf(210f * fade)
-            canvas.drawLine(
-                to.x,
-                to.y,
-                to.x - (arrow * cos(angle - spread)).toFloat(),
-                to.y - (arrow * sin(angle - spread)).toFloat(),
-                strokePaint
-            )
-            canvas.drawLine(
-                to.x,
-                to.y,
-                to.x - (arrow * cos(angle + spread)).toFloat(),
-                to.y - (arrow * sin(angle + spread)).toFloat(),
-                strokePaint
-            )
+            canvas.drawPath(arrowPath, strokePaint)
+            fillPaint.color = accent
+            fillPaint.alpha = alphaOf(235f * fade)
+            canvas.drawPath(arrowPath, fillPaint)
 
             swipe.label?.takeIf { it.isNotBlank() }?.let { label ->
                 drawLabelPill(canvas, label, (from.x + to.x) / 2f, (from.y + to.y) / 2f - dp(28f), fade)
