@@ -30,6 +30,9 @@ import kotlin.math.abs
  *
  * 창은 접근성 서비스의 `TYPE_ACCESSIBILITY_OVERLAY` 로 붙습니다(보이스 터치가 접근성 서비스를
  * 필요로 하므로 서비스가 켜져 있는 동안 다른 앱 위에서도 안정적으로 유지되고, 추가 권한이 필요 없습니다).
+ * 1.2.14 v6 확인: `TYPE_ACCESSIBILITY_OVERLAY` 창은 접근성 서비스의 WindowManager 로 붙이므로
+ * `Settings.canDrawOverlays`(SYSTEM_ALERT_WINDOW) 없이도 시스템이 허용하지만,
+ * 일부 제조사 ROM 의 차이와 기존 안내·권한 흐름을 그대로 두기 위해 설정 화면의 오버레이 권한 확인은 유지합니다.
  * 설정 스위치(`MacroStore.voiceFloatingButton`)가 켜져 있고 오버레이 권한이 있을 때만 표시합니다.
  */
 object VoiceFloatingButton {

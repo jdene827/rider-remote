@@ -173,11 +173,12 @@ class MainActivity : ComponentActivity() {
             store.voiceEnabled = false
         }
         revertVoiceEnableOnDeny = false
-        // 1.2.14: 상시 듣기를 켜려고 권한 요청을 한 경우 — 허용하면 바로 켭니다.
+        // 1.2.14 v6 수정: 상시 듣기를 켜려고 권한 요청을 한 경우 — 허용 직후에도 상시 듣기 전용 주의 창을
+        // 반드시 먼저 띄우고, 그 창에서 명시적으로 동의했을 때만 applyAlwaysListen(true) 를 호출합니다.
         val wantedAlways = pendingAlwaysListen
         pendingAlwaysListen = false
         if (granted && wantedAlways) {
-            applyAlwaysListen(true)
+            showAlwaysListenNotice.value = true
         } else if (granted) {
             // 저장된 상시 듣기 설정이 있으면(보이스 터치를 켜면서 권한을 허용한 경우 등) 함께 재개합니다.
             resumeAlwaysListenIfWanted()
@@ -623,7 +624,14 @@ class MainActivity : ComponentActivity() {
                                 showAlwaysListenNotice.value = false
                                 applyAlwaysListen(true)
                             },
-                            onDismiss = { showAlwaysListenNotice.value = false }
+                            onDismiss = {
+                                // 1.2.14 v6 수정: 주의 창을 닫거나 거부하면 상시 듣기는 OFF 로 유지합니다.
+                                showAlwaysListenNotice.value = false
+                                store.voiceAlwaysListen = false
+                                voiceAlwaysListen.value = false
+                                VoiceStateBus.notifyChanged()
+                                VoiceFloatingButton.refresh()
+                            }
                         )
                     }
 
@@ -632,7 +640,14 @@ class MainActivity : ComponentActivity() {
                         VoiceCustomCommandsDialog(
                             commands = voiceCommands.value,
                             onSave = { command ->
-                                store.upsertVoiceCommand(command)
+                                // 1.2.14 v6: 커스텀 좌표 명령을 저장할 때 지금 화면 너비·높이를 함께 기록합니다.
+                                // 실행할 때 방향·크기가 크게 달라지면 실행하지 않고 안내합니다.
+                                val (screenW, screenH) = DisplayGeometry.sizeOf(this@MainActivity)
+                                val stamped = command.copy(
+                                    screenWidth = screenW.toInt(),
+                                    screenHeight = screenH.toInt()
+                                )
+                                store.upsertVoiceCommand(stamped)
                                 voiceCommands.value = store.voiceCommands()
                                 Toast.makeText(
                                     this@MainActivity,

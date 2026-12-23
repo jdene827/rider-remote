@@ -204,10 +204,11 @@ object VoiceTouchController {
         val result = startSession(ctx, service, alwaysListenSeconds, testMode = false, listener = listener)
         if (result != StartResult.STARTED) {
             // 시작하지 못했으면 상시 루프를 멈춥니다(무한 재시도 방지).
+            // 1.2.14 v6 수정: FGS 시작 실패로 사용자가 켜 둔 저장값(voiceAlwaysListen)을 억지로 지우지 않습니다.
+            // 저장값은 사용자가 스위치를 끌 때만 바뀝니다.
             alwaysOn = false
             alwaysListener = null
             cancelRestartSchedule()
-            clearAlwaysPreference(ctx)
         }
         return result
     }
@@ -377,11 +378,11 @@ object VoiceTouchController {
         activeListener = null
         lastFailureReason = reason
         // 1.2.14: 상시 듣기 중 시작 실패가 나면 무한 재시도하지 않도록 상시 루프를 끕니다.
+        // 1.2.14 v6 수정: FGS 시작 실패로 저장값(voiceAlwaysListen)은 지우지 않습니다.
         if (alwaysOn) {
             alwaysOn = false
             alwaysListener = null
             cancelRestartSchedule()
-            clearAlwaysPreference(appCtx)
         }
         cleanupResources()
         VoiceTelemetry.setSession(false, testMode)
@@ -577,17 +578,17 @@ object VoiceTouchController {
         }
     }
 
-    /** 사용자가 중지(또는 두 번 눌러 취소): 리스너에 onFinished 를 알립니다. 상시 듣기도 즉시 멈춥니다. */
+    /** 사용자가 중지(또는 두 번 눌러 취소): 리스너에 onFinished 를 알립니다. 상시 듣기 루프도 즉시 멈춥니다. */
     fun cancel() {
         runOnMain {
             if (alwaysOn || restartScheduled) {
-                // 1.2.14: 사용자가 취소하면 상시 듣기 루프와 스위치를 바로 끕니다.
+                // 1.2.14 v6 수정: 일시 정지는 상시 듣기 루프만 멈추고 저장값(voiceAlwaysListen)은 유지합니다.
+                // 저장값을 끄는 것은 사용자가 상시 듣기 스위치를 OFF 할 때뿐입니다.
                 alwaysOn = false
                 cancelRestartSchedule()
                 consecutiveErrors = 0
                 alwaysListener = null
                 alwaysService = null
-                clearAlwaysPreference(appCtx)
                 if (!listening) {
                     cleanupResources(keepMicService = false)
                     VoiceOverlay.hide()
@@ -626,13 +627,14 @@ object VoiceTouchController {
 
     private fun cancelInternal(reason: String) {
         if (alwaysOn || restartScheduled) {
-            // 1.2.14: 듣는 중 버튼으로 취소하면 상시 듣기 루프와 스위치를 바로 끕니다.
+            // 1.2.14 v6 수정: 상시 듣기 중 VOICE 버튼을 눌러 취소해도(일시 정지)
+            // 저장값(voiceAlwaysListen)을 영구히 false 로 덮어쓰지 않습니다.
+            // 저장값은 사용자가 상시 듣기 스위치를 OFF 할 때(applyAlwaysListen(false))만 꺼집니다.
             alwaysOn = false
             cancelRestartSchedule()
             consecutiveErrors = 0
             alwaysListener = null
             alwaysService = null
-            clearAlwaysPreference(appCtx)
         }
         if (!listening) return
         val my = sessionId
@@ -716,9 +718,9 @@ object VoiceTouchController {
             )
             if (result != StartResult.STARTED) {
                 // 시작하지 못한 상태로 계속 돌면 무한 루프가 되므로 상시 듣기를 멈춥니다.
+                // 1.2.14 v6 수정: 저장값(voiceAlwaysListen)은 사용자가 스위치를 끌 때만 지웁니다.
                 alwaysOn = false
                 alwaysListener = null
-                clearAlwaysPreference(ctxNow)
             }
         }
         restartRunnable = runnable

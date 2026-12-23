@@ -10,6 +10,7 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
+import com.jdene.riderremote.data.VoiceTogglePolicy
 
 /**
  * 1.2.14: 보이스 터치 마스터 스위치(voiceEnabled) 토글 공통 로직.
@@ -42,7 +43,7 @@ object VoiceToggleController {
         val message: String
     )
 
-    fun toggle(context: Context): Outcome {
+    fun toggle(context: Context, allowAlwaysResume: Boolean = true): Outcome {
         val app = context.applicationContext
         val store = MacroStore(app)
 
@@ -68,8 +69,30 @@ object VoiceToggleController {
             }
             store.voiceEnabled = true
             VoiceTelemetry.setMicGranted(true)
-            if (store.voiceAlwaysListen) {
-                runCatching { service.startAlwaysListen() }
+            // 1.2.14 v6 수정: 발신자가 허용된 앱(바로·자기 자신)이고 사용자가 저장해 둔
+            // 상시 듣기 설정값이 켜져 있을 때만 자동 재개합니다. 결과를 확인해 STARTED 가 아니면
+            // 스위치를 되돌리고 실패 사유를 띄웁니다. (저장값 voiceAlwaysListen 은 지우지 않음)
+            if (VoiceTogglePolicy.shouldResumeAlwaysOnEnable(allowAlwaysResume, store.voiceAlwaysListen)) {
+                val result = runCatching { service.startAlwaysListen() }.getOrNull()
+                if (result != VoiceTouchController.StartResult.STARTED) {
+                    store.voiceEnabled = false
+                    VoiceStateBus.notifyChanged()
+                    VoiceFloatingButton.refresh()
+                    val reason = when (result) {
+                        VoiceTouchController.StartResult.NO_PERMISSION ->
+                            app.getString(R.string.voice_toggle_blocked_no_mic)
+                        VoiceTouchController.StartResult.UNAVAILABLE ->
+                            app.getString(R.string.diag_voice_unavailable)
+                        VoiceTouchController.StartResult.CANCELLED ->
+                            app.getString(R.string.voice_toggle_blocked_no_service)
+                        else -> VoiceTouchController.lastFailureReason ?: result?.name ?: "unknown"
+                    }
+                    return Outcome(
+                        changed = false,
+                        enabled = false,
+                        message = app.getString(R.string.voice_toggle_failed, reason)
+                    )
+                }
             }
             VoiceStateBus.notifyChanged()
             VoiceFloatingButton.refresh()

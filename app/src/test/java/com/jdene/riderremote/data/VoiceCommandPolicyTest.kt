@@ -358,4 +358,95 @@ class VoiceCommandPolicyTest {
         assertEquals(ScreenPoint(500f, 720f), swipe.start)
         assertEquals(ScreenPoint(500f, 280f), swipe.end)
     }
+
+    // ---- 1.2.14 v6 차단 3: 중간 인식값(!isFinal)은 내장 방향·뒤로·커스텀 좌표 명령을 실행하지 않음 ----
+
+    @Test
+    fun v6_intermediateResult_blocksCustomAndBuiltinCommands() {
+        val commands = listOf(cmd("정보 올려", VoiceCommandKind.SWIPE))
+        val custom = VoiceMatchPolicy.resolveFixedCommand(listOf("정보 올려"), commands, emptyList())
+        assertTrue(custom is VoiceMatchPolicy.FixedCommand.Custom)
+        assertFalse(
+            "isFinal=false 중간 결과에서는 커스텀 좌표 명령을 실행하지 않음",
+            VoiceMatchPolicy.canExecuteFixedCommand(custom as VoiceMatchPolicy.FixedCommand.Custom, false)
+        )
+        assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(custom, true))
+
+        for (phrase in listOf("위로", "아래로", "왼쪽", "오른쪽", "뒤로", "뒤로가기")) {
+            val builtin = VoiceMatchPolicy.resolveFixedCommand(listOf(phrase), emptyList(), emptyList())
+            assertTrue("phrase=$phrase", builtin is VoiceMatchPolicy.FixedCommand.Builtin)
+            assertFalse(
+                "isFinal=false 중간 결과에서는 내장 명령($phrase)을 실행하지 않음",
+                VoiceMatchPolicy.canExecuteFixedCommand(builtin!!, false)
+            )
+            assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(builtin, true))
+        }
+    }
+
+    @Test
+    fun v6_screenButtonCanStillExecuteOnIntermediateResult() {
+        // 같은 글자의 화면 버튼은 기존처럼 중간 결과에서도 누를 수 있습니다.
+        val nodes = listOf(node("위로", clickableLike = true, isButtonClass = true))
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
+        assertTrue(fixed is VoiceMatchPolicy.FixedCommand.ScreenButton)
+        assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(fixed!!, false))
+        assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(fixed, true))
+    }
+
+    // ---- 1.2.14 v6 차단 3: 커스텀 좌표 화면 방향/크기 검증 ----
+
+    @Test
+    fun v6_customScreenCheck_allowsSameScreenAndLegacy() {
+        assertEquals(
+            VoiceMatchPolicy.CustomScreenCheck.OK,
+            VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 1080f, 2400f)
+        )
+        // 25% 허용 범위 안의 작은 크기 변화는 그대로 허용
+        assertEquals(
+            VoiceMatchPolicy.CustomScreenCheck.OK,
+            VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 1100f, 2350f)
+        )
+        // 예전 저장분(화면 크기 0) · 현재 크기 미상은 호환을 위해 허용
+        assertEquals(
+            VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED,
+            VoiceMatchPolicy.checkCustomCommandScreen(0, 0, 1080f, 2400f)
+        )
+        assertEquals(
+            VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED,
+            VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 0f, 0f)
+        )
+        assertTrue(VoiceMatchPolicy.isCustomScreenCheckAllowed(VoiceMatchPolicy.CustomScreenCheck.OK))
+        assertTrue(VoiceMatchPolicy.isCustomScreenCheckAllowed(VoiceMatchPolicy.CustomScreenCheck.LEGACY_UNSPECIFIED))
+    }
+
+    @Test
+    fun v6_customScreenCheck_rejectsOrientationAndSizeMismatch() {
+        // 세로(1080×2400)에 저장한 좌표를 가로 화면에서 실행하려 하면 거부
+        val rotated = VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 2400f, 1080f)
+        assertEquals(VoiceMatchPolicy.CustomScreenCheck.ORIENTATION_CHANGED, rotated)
+        assertFalse(VoiceMatchPolicy.isCustomScreenCheckAllowed(rotated))
+
+        // 같은 방향이지만 크기가 25% 넘게 다르면 거부
+        val resized = VoiceMatchPolicy.checkCustomCommandScreen(1080, 2400, 720f, 1600f)
+        assertEquals(VoiceMatchPolicy.CustomScreenCheck.SIZE_CHANGED, resized)
+        assertFalse(VoiceMatchPolicy.isCustomScreenCheckAllowed(resized))
+
+        // 화면 크기를 기록한 커스텀 명령은 실행 전에 방향/크기 검증을 받습니다.
+        val saved = VoiceCustomCommand(
+            id = "1", phrase = "닫기", kind = VoiceCommandKind.TAP,
+            start = ScreenPoint(500f, 500f), end = ScreenPoint(500f, 500f),
+            screenWidth = 1080, screenHeight = 2400
+        )
+        val mismatch = VoiceMatchPolicy.checkCustomCommandScreen(
+            saved.screenWidth, saved.screenHeight, 2400f, 1080f
+        )
+        assertFalse(VoiceMatchPolicy.isCustomScreenCheckAllowed(mismatch))
+        assertTrue(
+            VoiceMatchPolicy.isCustomScreenCheckAllowed(
+                VoiceMatchPolicy.checkCustomCommandScreen(
+                    saved.screenWidth, saved.screenHeight, 1080f, 2400f
+                )
+            )
+        )
+    }
 }

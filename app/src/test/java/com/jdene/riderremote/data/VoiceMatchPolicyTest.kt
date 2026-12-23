@@ -596,9 +596,10 @@ class VoiceMatchPolicyTest {
 
     @Test
     fun normalApp_staleTopLeftOrZeroSizeBounds_excluded() {
-        // 일반 앱(One UI Home 등)의 (0,0) 근처 캐시 영역·크기 0 노드는 매칭에서 제외합니다.
+        // 일반 앱(One UI Home 등)의 (0,0) 극소 캐시 영역·크기 0 노드는 매칭에서 제외합니다.
+        // 1.2.14 v6: (0,0)에 붙은 극소 영역([0,0,12,12])만 캐시로 봅니다.
         val stale = node(
-            "손전등", rect(20, 30, 120, 130),
+            "손전등", rect(0, 0, 12, 12),
             clickableLike = true, packageName = "com.sec.android.app.launcher", isStaleBounds = true
         )
         val zero = node(
@@ -617,6 +618,56 @@ class VoiceMatchPolicyTest {
     }
 
     @Test
+    fun v6_topToolbarButtons_areNotStale_andStillMatch() {
+        // 1.2.14 v6 차단 1: 일반 앱 상단 툴바의 뒤로·메뉴·저장 버튼은 캐시로 제외되지 않고 정상 매칭됩니다.
+        val menuBounds = rect(24, 120, 220, 240)
+        val saveBounds = rect(860, 120, 1056, 240)
+        assertFalse(VoiceMatchPolicy.isSuspiciousStaleBounds(menuBounds, 1080, 2400))
+        assertFalse(VoiceMatchPolicy.isSuspiciousStaleBounds(saveBounds, 1080, 2400))
+
+        val menu = node(
+            "메뉴", menuBounds, clickableLike = true, isButtonClass = true,
+            packageName = "com.example.shop",
+            isStaleBounds = VoiceMatchPolicy.isSuspiciousStaleBounds(menuBounds, 1080, 2400)
+        )
+        val save = node(
+            "저장", saveBounds, clickableLike = true, isButtonClass = true,
+            packageName = "com.example.shop",
+            isStaleBounds = VoiceMatchPolicy.isSuspiciousStaleBounds(saveBounds, 1080, 2400)
+        )
+        val menuMatches = VoiceMatchPolicy.rankMatches("메뉴", listOf(menu))
+        assertEquals(1, menuMatches.size)
+        assertEquals(menuBounds, menuMatches[0].node.bounds)
+        val saveMatches = VoiceMatchPolicy.rankMatches("저장", listOf(save))
+        assertEquals(1, saveMatches.size)
+        assertEquals(saveBounds, saveMatches[0].node.bounds)
+    }
+
+    @Test
+    fun v6_onlyTinyTopLeftCacheIsStale_andTouchableButtonNeverExcluded() {
+        // 1.2.14 v6 차단 1: (0,0) 극소 캐시([0,0,12,12])만 제외, 터치 최소 크기(48dp≈120px) 버튼은 절대 제외 안 함.
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(0, 0, 12, 12), 1080, 2400))
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(0, 0, 40, 40), 1080, 2400))
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(8, 8, 48, 48), 1080, 2400))
+        // 48dp(약 120px) 이상의 정상 버튼은 (0,0)에 붙어 있어도 제외하지 않습니다.
+        assertFalse(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(0, 0, 120, 120), 1080, 2400))
+        assertFalse(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(8, 8, 128, 128), 1080, 2400))
+        // 화면 밖 완전 이탈·크기 0은 계속 제외합니다.
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(1080, 10, 1200, 120), 1080, 2400))
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(10, 2400, 120, 2500), 1080, 2400))
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(-50, -50, 0, 0), 1080, 2400))
+        assertTrue(VoiceMatchPolicy.isSuspiciousStaleBounds(rect(300, 300, 300, 400), 1080, 2400))
+
+        // 캐시 판정을 그대로 노드에 넣으면 (0,0) 극소 캐시는 매칭에서 빠집니다.
+        val tiny = rect(0, 0, 12, 12)
+        val cached = node(
+            "저장", tiny, clickableLike = true, packageName = "com.example.shop",
+            isStaleBounds = VoiceMatchPolicy.isSuspiciousStaleBounds(tiny, 1080, 2400)
+        )
+        assertTrue(VoiceMatchPolicy.rankMatches("저장", listOf(cached)).isEmpty())
+    }
+
+    @Test
     fun telemetryDescription_includesPkgTextAndOverlayKind() {
         val overlay = node("손전등", packageName = "app.baro", isOverlayWindow = true)
         val app = node("수락", packageName = "com.eatsomething", isOverlayWindow = false)
@@ -627,14 +678,42 @@ class VoiceMatchPolicyTest {
     // ---- 1.2.14 수정: SystemUI 중복 우선순위 (삼성 상태바 손전등 아이콘 vs 플로팅 버튼) ----
 
     @Test
-    fun isSystemUiPackage_recognizesSystemUiAndAndroidPackages() {
+    fun isSystemUiPackage_onlyRecognizesSystemUiPackages() {
+        // 1.2.14 v6 차단(경미 5): "android" 패키지는 시스템 권한 다이얼로그(허용 버튼)라서 SystemUI 가 아닙니다.
         assertTrue(VoiceMatchPolicy.isSystemUiPackage("com.android.systemui"))
         assertTrue(VoiceMatchPolicy.isSystemUiPackage("com.android.systemui.volume"))
-        assertTrue(VoiceMatchPolicy.isSystemUiPackage("android"))
+        assertFalse(VoiceMatchPolicy.isSystemUiPackage("android"))
         assertFalse(VoiceMatchPolicy.isSystemUiPackage("app.baro.test"))
         assertFalse(VoiceMatchPolicy.isSystemUiPackage("com.baemin.rider"))
         assertFalse(VoiceMatchPolicy.isSystemUiPackage("com.android.systemui2"))
         assertFalse(VoiceMatchPolicy.isSystemUiPackage(""))
+    }
+
+    @Test
+    fun systemUiDrop_doesNotRemoveAndroidPermissionDialogAllowButton() {
+        // "허용" 버튼이 android 패키지(권한 다이얼로그)에 있고 같은 등급의 일반 앱 노드가 같이 있어도
+        // android 를 SystemUI 로 잘못 보아 제거하지 않습니다(둘 다 중복 후보로 남아야 함).
+        val allowDialog = node(
+            "허용", rect(620, 1500, 1000, 1640),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.65f,
+            packageName = "android", isOverlayWindow = false
+        )
+        val allowApp = node(
+            "허용", rect(80, 1500, 460, 1640),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.65f,
+            packageName = "com.example.shop", isOverlayWindow = false
+        )
+        val matches = VoiceMatchPolicy.rankMatches("허용", listOf(allowDialog, allowApp))
+        assertEquals(2, matches.size)
+        assertEquals(
+            setOf("android", "com.example.shop"),
+            matches.map { it.node.packageName }.toSet()
+        )
+        val dups = VoiceMatchPolicy.duplicateChoices(matches)
+        assertEquals(2, dups.size)
+        val r = VoiceMatchPolicy.resolve(listOf("허용"), listOf(allowDialog, allowApp))
+        assertTrue(r is VoiceMatchPolicy.Resolution.Duplicate)
+        assertEquals(2, (r as VoiceMatchPolicy.Resolution.Duplicate).choices.size)
     }
 
     @Test

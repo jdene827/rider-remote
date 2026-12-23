@@ -26,7 +26,7 @@
     <string name="home_voice_mic_needed">마이크 권한 필요</string>
     <string name="home_voice_grant">권한 허용</string>
     <string name="home_voice_listen_summary">인식 시간 %1$d초 · 무음이면 조기 종료 · 음악은 덕킹</string>
-    <string name="home_voice_notice_short">버튼을 누른 뒤 정해진 시간(기본 %1$d초)만 듣고 말한 내용은 저장하지 않습니다. 듣는 동안 상단에 초록 마이크 표시가 뜨며, 음성은 기기 기본 음성 인식(SpeechRecognizer) 엔진이 처리할 수 있습니다.</string>
+    <string name="home_voice_notice_short">버튼을 누른 뒤 정해진 시간(기본 %1$d초)만 듣고 말한 내용은 저장하지 않습니다. 상시 듣기를 켜면 직접 끌 때까지 계속 들을 수 있습니다. 듣는 동안 상단에 초록 마이크 표시가 뜨며, 음성은 기기 기본 음성 인식(SpeechRecognizer) 엔진이 처리할 수 있습니다.</string>
     <string name="home_voice_notice_more">마이크 권한을 허용하지 않아도 기존 리모콘 기능은 그대로 동작합니다.</string>
     <string name="voice_disclosure_title">마이크 사용 안내</string>
     <string name="voice_disclosure_accept">동의하고 마이크 권한 허용</string>
@@ -93,6 +93,15 @@
     <string name="voice_note_choice_start_failed">선택 듣기 시작 실패: %1$s</string>
     <string name="voice_note_test_mode">테스트 모드(외부 앱 누르지 않음)</string>
     <string name="voice_note_choice_test_mode">중복 선택 테스트</string>
+    <!-- 1.2.14 v6: 제스처 시도·완료·실패 피드백 분리 및 커스텀 좌표 화면 검증 -->
+    <string name="voice_overlay_trying">🎤 시도 중…</string>
+    <string name="voice_overlay_gesture_done">완료 · %1$s</string>
+    <string name="voice_overlay_gesture_cancelled">제스처가 취소되었어요 — 다시 시도하세요</string>
+    <string name="voice_overlay_gesture_rejected">제스처 요청이 거부되었어요 — 다시 시도하세요</string>
+    <string name="voice_overlay_back_failed">뒤로가기를 실행하지 못했어요</string>
+    <string name="voice_overlay_custom_screen_changed">화면 방향·크기가 저장할 때와 달라 실행하지 않았어요 — 좌표를 다시 저장하세요</string>
+    <string name="voice_action_custom_blocked">커스텀 명령 (화면 방향·크기 불일치)</string>
+    <string name="voice_note_custom_screen_mismatch">화면 방향·크기 불일치 — 실행하지 않음</string>
 
     <!-- 마이크 알림 서비스 -->
     <string name="voice_mic_channel_name">보이스 터치 · 마이크 사용 중</string>
@@ -187,6 +196,7 @@
     <string name="voice_toggle_off">보이스 터치 OFF</string>
     <string name="voice_toggle_blocked_no_mic">마이크 권한(RECORD_AUDIO)이 필요합니다</string>
     <string name="voice_toggle_blocked_no_service">접근성 서비스를 먼저 켜세요</string>
+    <string name="voice_toggle_failed">보이스 터치를 켜지 못했어요: %1$s</string>
 
     <!-- 리모콘 자체의 플로팅 ON/OFF 버튼 -->
     <string name="home_voice_floating_title">플로팅 ON/OFF 버튼 표시</string>

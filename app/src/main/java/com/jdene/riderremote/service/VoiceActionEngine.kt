@@ -111,6 +111,8 @@ object VoiceActionEngine {
         // 1.2.14: 고정 명령(커스텀 → 내장 방향·시스템 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
         when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, customCommands, nodes)) {
             is VoiceMatchPolicy.FixedCommand.Custom -> {
+                // 1.2.14 v6 수정: 커스텀 좌표 명령은 최종 인식 결과(isFinal)일 때만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
                 VoiceTouchController.stopNow()
                 lastExecuteAt = now
                 lastExecutedNorm = firstNorm
@@ -119,6 +121,8 @@ object VoiceActionEngine {
             }
 
             is VoiceMatchPolicy.FixedCommand.Builtin -> {
+                // 1.2.14 v6 수정: 내장 방향·뒤로 명령은 최종 인식 결과(isFinal)일 때만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
                 VoiceTouchController.stopNow()
                 lastExecuteAt = now
                 lastExecutedNorm = firstNorm
@@ -399,42 +403,20 @@ object VoiceActionEngine {
             notifySlideFailed(service)
             return
         }
+        // 1.2.14 v6 수정: 호출 시점에는 미리보기(시각화)만 보여 주고 성공 진동은 내지 않습니다.
         ExecutionVisual.swipe(
             service, startX, y, endX, y,
             service.getString(R.string.voice_visual_swipe, matchedText)
         )
-        VoiceTouchController.vibrate(service, 45L)
-        val gesture = swipeGesture(startX, y, endX, y, SLIDE_SWIPE_MS)
-        val accepted = runCatching {
-            service.dispatchGesture(
-                gesture,
-                object : AccessibilityService.GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        VoiceTelemetry.publishResult(
-                            heard, matchedText, service.getString(R.string.voice_action_slide),
-                            elapsedMs, true
-                        )
-                    }
-
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        VoiceTelemetry.publishMiss(
-                            heard, service.getString(R.string.voice_action_slide), elapsedMs,
-                            service.getString(R.string.diag_reason_gesture_cancelled)
-                        )
-                        // 1.2.14 검토 수정: 스와이프가 취소·실패하면 진동과 짧은 오버레이 안내를 띄웁니다.
-                        notifySlideFailed(service)
-                    }
-                },
-                null
-            )
-        }.getOrDefault(false)
-        if (!accepted) {
-            VoiceTelemetry.publishMiss(
-                heard, service.getString(R.string.voice_action_slide), elapsedMs,
-                service.getString(R.string.diag_reason_gesture_rejected)
-            )
-            notifySlideFailed(service)
-        }
+        dispatchGestureWithFeedback(
+            service,
+            swipeGesture(startX, y, endX, y, SLIDE_SWIPE_MS),
+            heard,
+            matchedText,
+            service.getString(R.string.voice_action_slide),
+            elapsedMs,
+            ""
+        )
     }
 
     /** 1.2.14: 스와이프 실패(취소·거부·경계 없음) 안내 — 진동 + 짧은 오버레이 문구 */
@@ -476,43 +458,27 @@ object VoiceActionEngine {
         val textBounds = item.node.bounds
         val cx = textBounds.centerX.coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
         val cy = textBounds.centerY.coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
+        val actionText = service.getString(R.string.voice_action_click)
 
+        // 1.2.14 v6 수정: 호출 시점에는 미리보기만 보여 주고, 성공 진동·로그는 실제로 눌린 뒤에만 냅니다.
         ExecutionVisual.tap(service, cx, cy, service.getString(R.string.voice_visual_tap, matchedText))
-        VoiceTouchController.vibrate(service, 45L)
         if (nodeClicked) {
-            VoiceTelemetry.publishResult(
-                heard, matchedText, service.getString(R.string.voice_action_click), elapsedMs, true
-            )
+            // 접근성 노드 클릭은 performAction 반환값이 곧 실제 성공 결과입니다.
+            VoiceTouchController.vibrate(service, 45L)
+            showGestureDone(service, actionText)
+            VoiceTelemetry.publishResult(heard, matchedText, actionText, elapsedMs, true)
             return
         }
-        val gesture = tapGesture(cx, cy)
-        val accepted = runCatching {
-            service.dispatchGesture(
-                gesture,
-                object : AccessibilityService.GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription?) {
-                        VoiceTelemetry.publishResult(
-                            heard, matchedText, service.getString(R.string.voice_action_click),
-                            elapsedMs, true
-                        )
-                    }
-
-                    override fun onCancelled(gestureDescription: GestureDescription?) {
-                        VoiceTelemetry.publishMiss(
-                            heard, service.getString(R.string.voice_action_click), elapsedMs,
-                            service.getString(R.string.diag_reason_gesture_cancelled)
-                        )
-                    }
-                },
-                null
-            )
-        }.getOrDefault(false)
-        if (!accepted) {
-            VoiceTelemetry.publishMiss(
-                heard, service.getString(R.string.voice_action_click), elapsedMs,
-                service.getString(R.string.diag_reason_gesture_rejected)
-            )
-        }
+        // 탭 폴백(제스처): 성공 피드백은 onCompleted 에서만, 실패는 onCancelled/거부에서 즉시 표시합니다.
+        dispatchGestureWithFeedback(
+            service,
+            tapGesture(cx, cy),
+            heard,
+            matchedText,
+            actionText,
+            elapsedMs,
+            ""
+        )
     }
 
     // ------------------------------------------------------------------ 1.2.14: 커스텀·내장 명령 실행
@@ -534,8 +500,30 @@ object VoiceActionEngine {
             return
         }
         val (screenW, screenH) = DisplayGeometry.sizeOf(service)
-        val start = command.start.perMilleToPx(screenW, screenH)
         val label = command.phrase.trim().ifBlank { heard }
+
+        // 1.2.14 v6 수정: 저장 당시 화면 방향·크기와 지금 화면이 크게 다르면 실행하지 않고 안내합니다.
+        // (예전 저장분처럼 화면 크기가 0 이면 호환을 위해 그대로 실행합니다.)
+        val screenCheck = VoiceMatchPolicy.checkCustomCommandScreen(
+            command.screenWidth, command.screenHeight, screenW, screenH
+        )
+        if (!VoiceMatchPolicy.isCustomScreenCheckAllowed(screenCheck)) {
+            val actionText = service.getString(R.string.voice_action_custom_blocked)
+            VoiceTelemetry.publishMiss(
+                heard, actionText, elapsedMs,
+                service.getString(R.string.voice_note_custom_screen_mismatch)
+            )
+            VoiceTouchController.vibrate(service, 90L)
+            VoiceOverlay.showNotice(
+                service,
+                service.getString(R.string.voice_overlay_custom_screen_changed),
+                2600L,
+                VoiceOverlay.NoticeStyle.ERROR
+            )
+            return
+        }
+
+        val start = command.start.perMilleToPx(screenW, screenH)
         val maxX = (screenW - 1f).coerceAtLeast(0f)
         val maxY = (screenH - 1f).coerceAtLeast(0f)
         val sx = start.x.coerceIn(0f, maxX)
@@ -544,15 +532,15 @@ object VoiceActionEngine {
 
         when (command.kind) {
             VoiceCommandKind.TAP -> {
+                // 1.2.14 v6 수정: 호출 시점엔 미리보기만, 성공 진동·로그·알약은 onCompleted 에서만.
                 ExecutionVisual.tap(
                     service, sx, sy,
                     service.getString(R.string.voice_visual_custom_tap, label)
                 )
-                VoiceTouchController.vibrate(service, 45L)
                 val action = service.getString(
                     R.string.voice_action_custom_tap, sx.roundToInt(), sy.roundToInt()
                 )
-                dispatchGestureWithTelemetry(
+                dispatchGestureWithFeedback(
                     service, tapGesture(sx, sy), heard, label, action, elapsedMs, note
                 )
             }
@@ -573,12 +561,11 @@ object VoiceActionEngine {
                     service, sx, sy, ex, ey,
                     service.getString(R.string.voice_visual_custom_swipe, label)
                 )
-                VoiceTouchController.vibrate(service, 45L)
                 val action = service.getString(
                     R.string.voice_action_custom_swipe,
                     sx.roundToInt(), sy.roundToInt(), ex.roundToInt(), ey.roundToInt()
                 )
-                dispatchGestureWithTelemetry(
+                dispatchGestureWithFeedback(
                     service, swipeGesture(sx, sy, ex, ey, SLIDE_SWIPE_MS),
                     heard, label, action, elapsedMs, note
                 )
@@ -609,14 +596,23 @@ object VoiceActionEngine {
             val ok = runCatching {
                 service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             }.getOrDefault(false)
-            VoiceTouchController.vibrate(service, if (ok) 45L else 90L)
             val actionText = service.getString(R.string.voice_action_builtin_back)
             if (ok) {
+                // performGlobalAction 반환값이 곧 실제 결과이므로 성공했을 때만 성공 피드백을 냅니다.
+                VoiceTouchController.vibrate(service, 45L)
+                showGestureDone(service, actionText)
                 VoiceTelemetry.publishResult(heard, label, actionText, elapsedMs, true, note)
             } else {
                 VoiceTelemetry.publishMiss(
                     heard, actionText, elapsedMs,
                     service.getString(R.string.diag_reason_gesture_rejected)
+                )
+                VoiceTouchController.vibrate(service, 90L)
+                VoiceOverlay.showNotice(
+                    service,
+                    service.getString(R.string.voice_overlay_back_failed),
+                    2200L,
+                    VoiceOverlay.NoticeStyle.ERROR
                 )
             }
             return
@@ -644,22 +640,30 @@ object VoiceActionEngine {
             notifySlideFailed(service)
             return
         }
+        // 1.2.14 v6 수정: 호출 시점엔 미리보기만, 성공 진동·로그·알약은 onCompleted 에서만.
         ExecutionVisual.swipe(
             service, sx, sy, ex, ey,
             service.getString(R.string.voice_visual_builtin, label)
         )
-        VoiceTouchController.vibrate(service, 45L)
         val actionText = service.getString(
             R.string.voice_action_builtin_swipe,
             label, sx.roundToInt(), sy.roundToInt(), ex.roundToInt(), ey.roundToInt()
         )
-        dispatchGestureWithTelemetry(
+        dispatchGestureWithFeedback(
             service, swipeGesture(sx, sy, ex, ey, SLIDE_SWIPE_MS),
             heard, label, actionText, elapsedMs, note
         )
     }
 
-    private fun dispatchGestureWithTelemetry(
+    /**
+     * 1.2.14 v6 수정: 제스처 실행과 피드백을 실제 결과에 묶습니다.
+     *
+     * - `dispatchGesture` 호출 시점: `시도 중` 안내만 띄우고 성공 진동·성공 로그는 내지 않습니다.
+     * - `onCompleted`: 성공 진동(45ms) · `완료` 알약 · 성공 로그를 여기서만 실행합니다.
+     * - `onCancelled` 또는 `dispatchGesture == false`: 실패 사유(취소/거부)를 오버레이 알약 ·
+     *   진동(90ms) · 로그에 즉시 구분해 표시합니다.
+     */
+    private fun dispatchGestureWithFeedback(
         service: AccessibilityService,
         gesture: GestureDescription,
         heard: String,
@@ -668,20 +672,30 @@ object VoiceActionEngine {
         elapsedMs: Long,
         note: String
     ) {
+        VoiceOverlay.showNotice(
+            service,
+            service.getString(R.string.voice_overlay_trying),
+            900L,
+            VoiceOverlay.NoticeStyle.OFF
+        )
         val accepted = runCatching {
             service.dispatchGesture(
                 gesture,
                 object : AccessibilityService.GestureResultCallback() {
                     override fun onCompleted(gestureDescription: GestureDescription?) {
+                        // 1.2.14 v6: 성공 피드백(진동·알약·로그)은 완료 콜백 안에서만 실행합니다.
+                        VoiceTouchController.vibrate(service, 45L)
+                        showGestureDone(service, action)
                         VoiceTelemetry.publishResult(
                             heard, matched, action, elapsedMs, true, note
                         )
                     }
 
                     override fun onCancelled(gestureDescription: GestureDescription?) {
-                        VoiceTelemetry.publishMiss(
-                            heard, action, elapsedMs,
-                            service.getString(R.string.diag_reason_gesture_cancelled)
+                        notifyGestureFailed(
+                            service, heard, action, elapsedMs,
+                            service.getString(R.string.diag_reason_gesture_cancelled),
+                            service.getString(R.string.voice_overlay_gesture_cancelled)
                         )
                     }
                 },
@@ -689,11 +703,41 @@ object VoiceActionEngine {
             )
         }.getOrDefault(false)
         if (!accepted) {
-            VoiceTelemetry.publishMiss(
-                heard, action, elapsedMs,
-                service.getString(R.string.diag_reason_gesture_rejected)
+            notifyGestureFailed(
+                service, heard, action, elapsedMs,
+                service.getString(R.string.diag_reason_gesture_rejected),
+                service.getString(R.string.voice_overlay_gesture_rejected)
             )
         }
+    }
+
+    /** 1.2.14 v6: 제스처 성공(완료) 알약. 실제 완료가 확인된 뒤에만 부릅니다. */
+    private fun showGestureDone(service: AccessibilityService, action: String) {
+        VoiceOverlay.showNotice(
+            service,
+            service.getString(R.string.voice_overlay_gesture_done, action),
+            1100L,
+            VoiceOverlay.NoticeStyle.ON
+        )
+    }
+
+    /** 1.2.14 v6: 제스처 실패(취소/거부) — 사유를 로그와 오버레이 알약에 즉시 구분해 남깁니다. */
+    private fun notifyGestureFailed(
+        service: AccessibilityService,
+        heard: String,
+        action: String,
+        elapsedMs: Long,
+        logReason: String,
+        overlayMessage: String
+    ) {
+        VoiceTelemetry.publishMiss(heard, action, elapsedMs, logReason)
+        VoiceTouchController.vibrate(service, 90L)
+        VoiceOverlay.showNotice(
+            service,
+            overlayMessage,
+            2400L,
+            VoiceOverlay.NoticeStyle.ERROR
+        )
     }
 
     // ------------------------------------------------------------------ 화면 노드 읽기
@@ -794,10 +838,12 @@ object VoiceActionEngine {
         return false
     }
 
+    /**
+     * 1.2.14 v6 수정: `isSystemUiPackage` 는 com.android.systemui / com.android.systemui.* 로만 좁힙니다.
+     * `android` 패키지는 시스템 권한 다이얼로그(`허용` 버튼)라서 SystemUI 로 묶으면 안 됩니다.
+     */
     private fun isSystemUiPackage(packageName: String): Boolean =
-        packageName.isEmpty() ||
-            packageName == "android" ||
-            packageName == "com.android.systemui" ||
+        packageName == "com.android.systemui" ||
             packageName.startsWith("com.android.systemui.")
 
     private fun rootPackage(root: AccessibilityNodeInfo): String =
@@ -1075,6 +1121,8 @@ object VoiceTestEngine {
         val commands = runCatching { MacroStore(context).voiceCommands() }.getOrDefault(emptyList())
         when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, commands, mockNodes)) {
             is VoiceMatchPolicy.FixedCommand.Custom -> {
+                // 1.2.14 v6 수정: 테스트 모드에서도 커스텀·내장 명령은 최종 결과일 때만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
                 VoiceTouchController.stopNow()
                 val cmd = fixed.command
                 val label = cmd.phrase.trim().ifBlank { fixed.heard }
@@ -1092,6 +1140,7 @@ object VoiceTestEngine {
             }
 
             is VoiceMatchPolicy.FixedCommand.Builtin -> {
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
                 VoiceTouchController.stopNow()
                 val action = describeBuiltinTestAction(context, fixed.action)
                 VoiceTouchController.vibrate(context, 45L)

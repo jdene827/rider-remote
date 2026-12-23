@@ -36,7 +36,14 @@ data class VoiceCustomCommand(
     val start: ScreenPoint,
     /** 스와이프 도착 좌표 — 0~1000 천분율 (TAP 이면 start 와 같게 둡니다) */
     val end: ScreenPoint,
-    val enabled: Boolean = true
+    val enabled: Boolean = true,
+    /**
+     * 1.2.14 v6: 저장 당시 화면 너비(px). 0 이하면 화면 크기를 기록하지 않은 예전 저장분으로 보고
+     * 호환 검증 없이 실행합니다([VoiceMatchPolicy.checkCustomCommandScreen]).
+     */
+    val screenWidth: Int = 0,
+    /** 1.2.14 v6: 저장 당시 화면 높이(px). 0 이하면 예전 저장분. */
+    val screenHeight: Int = 0
 ) {
     /** 매칭에 쓰는 정규화 문장 — [VoiceMatchPolicy.normalize] 와 같은 규칙(공백·문장부호 제거, 소문자). */
     val normalizedPhrase: String get() = VoiceMatchPolicy.normalize(phrase)
@@ -50,6 +57,8 @@ data class VoiceCustomCommand(
         put("endX", end.x.toDouble())
         put("endY", end.y.toDouble())
         put("enabled", enabled)
+        put("screenWidth", screenWidth)
+        put("screenHeight", screenHeight)
     }
 
     companion object {
@@ -99,7 +108,10 @@ data class VoiceCustomCommand(
                 kind = kind,
                 start = start,
                 end = end,
-                enabled = json.optBoolean("enabled", true)
+                enabled = json.optBoolean("enabled", true),
+                // 1.2.14 v6: 예전 저장분에는 이 값이 없어 0(호환 실행)으로 읽힙니다.
+                screenWidth = json.optInt("screenWidth", 0).coerceAtLeast(0),
+                screenHeight = json.optInt("screenHeight", 0).coerceAtLeast(0)
             )
         }
     }

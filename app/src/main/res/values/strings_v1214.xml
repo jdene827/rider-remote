@@ -26,7 +26,7 @@
     <string name="home_voice_mic_needed">Microphone permission needed</string>
     <string name="home_voice_grant">Allow</string>
     <string name="home_voice_listen_summary">Listen %1$ds · stops on silence · ducks music</string>
-    <string name="home_voice_notice_short">Listens only for the set time (default %1$ds) after a button press and does not save what you say. While listening, a green microphone indicator appears at the top, and your speech may be processed by the device\'s default speech recognition (SpeechRecognizer) engine.</string>
+    <string name="home_voice_notice_short">Listens only for the set time (default %1$ds) after a button press and does not save what you say. If Always listen is turned on, it keeps listening until you turn it off yourself. While listening, a green microphone indicator appears at the top, and your speech may be processed by the device\'s default speech recognition (SpeechRecognizer) engine.</string>
     <string name="home_voice_notice_more">Existing remote features keep working even if you do not allow the microphone permission.</string>
     <string name="voice_disclosure_title">Microphone use notice</string>
     <string name="voice_disclosure_accept">Agree and allow microphone</string>
@@ -93,6 +93,15 @@
     <string name="voice_note_choice_start_failed">Could not start choice listening: %1$s</string>
     <string name="voice_note_test_mode">Test mode (does not tap other apps)</string>
     <string name="voice_note_choice_test_mode">Duplicate choice test</string>
+    <!-- 1.2.14 v6: gesture trying/done/failed feedback split and custom coordinate screen check -->
+    <string name="voice_overlay_trying">🎤 Trying…</string>
+    <string name="voice_overlay_gesture_done">Done · %1$s</string>
+    <string name="voice_overlay_gesture_cancelled">Gesture cancelled — try again</string>
+    <string name="voice_overlay_gesture_rejected">Gesture request rejected — try again</string>
+    <string name="voice_overlay_back_failed">Could not go back</string>
+    <string name="voice_overlay_custom_screen_changed">Screen orientation or size changed since saving — not executed. Re-save the coordinates.</string>
+    <string name="voice_action_custom_blocked">Custom command (screen orientation/size mismatch)</string>
+    <string name="voice_note_custom_screen_mismatch">Screen orientation/size mismatch — not executed</string>
 
     <!-- Microphone foreground service -->
     <string name="voice_mic_channel_name">Voice Touch · microphone in use</string>
@@ -187,6 +196,7 @@
     <string name="voice_toggle_off">Voice Touch OFF</string>
     <string name="voice_toggle_blocked_no_mic">Microphone permission (RECORD_AUDIO) required</string>
     <string name="voice_toggle_blocked_no_service">Turn on the accessibility service first</string>
+    <string name="voice_toggle_failed">Could not turn on Voice Touch: %1$s</string>
 
     <!-- Floating ON/OFF button of Remote Switch itself -->
     <string name="home_voice_floating_title">Show floating ON/OFF button</string>

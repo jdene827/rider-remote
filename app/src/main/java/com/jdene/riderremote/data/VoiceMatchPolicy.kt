@@ -34,7 +34,7 @@ object VoiceMatchPolicy {
      * 비-SystemUI 노드가 0개일 때(퀵패널을 직접 내린 경우 등)만 SystemUI 노드를 그대로 씁니다.
      */
     fun isSystemUiPackage(pkg: String): Boolean =
-        pkg == "com.android.systemui" || pkg.startsWith("com.android.systemui.") || pkg == "android"
+        pkg == "com.android.systemui" || pkg.startsWith("com.android.systemui.")
 
     /**
      * 같은 매칭 등급(tier) 안에 비-SystemUI 노드가 1개 이상 있으면 그 등급의 SystemUI 노드를 제거합니다.
@@ -104,20 +104,33 @@ object VoiceMatchPolicy {
 
     // ------------------------------------------------------------------ 비정상(캐시 잔여) 영역
 
-    /** 화면 크기를 모를 때 (0,0)에 완전히 붙은 작은 영역을 캐시 잔여로 보는 기준(px). */
-    private const val STALE_TOP_LEFT_TINY_PX = 24
+    /** (0,0) 좌상단 캐시로 볼 수 있는 시작 위치 허용 오차(px). */
+    private const val STALE_ORIGIN_PX = 8
+
+    /** (0,0)에 붙어 있는 캐시 잔여로 보는 최대 크기(px). */
+    private const val STALE_MAX_SIZE_PX = 40
+
+    /** (0,0)에서 시작해 이 좌표 안에 완전히 들어오는 극소 영역도 캐시 잔여로 봅니다(px). */
+    private const val STALE_MAX_EDGE_PX = 48
 
     /**
-     * 1.2.14 수정: 크기가 없거나(width/height <= 0), 화면 밖이거나,
-     * 또는 화면 좌상단 (0,0) 근처에 작게 붙어 있는 **비정상(캐시 잔여) 영역**인지 봅니다.
+     * 실제로 터치할 수 있는 정상 버튼의 최소 크기(px, 48dp ≈ 120px).
+     * 이 크기 이상인 버튼은 좌상단에 있어도 절대 캐시 잔여로 제외하지 않습니다.
+     */
+    private const val MIN_TOUCHABLE_BUTTON_PX = 120
+
+    /**
+     * 1.2.14 v6 수정: 크기가 없거나(width/height <= 0), 화면 밖이거나,
+     * 또는 화면 좌상단 (0,0)에 붙은 **극소 영역**만 비정상(캐시 잔여)으로 봅니다.
+     *
+     * 1.2.14 v5까지는 화면 비율 기준(가로 12%·세로 8% 이내의 좌상단 + 화면의 절반 이하 크기)으로
+     * 판단해서, 일반 앱 상단 툴바의 뒤로·메뉴·저장 버튼까지 캐시로 제외되는 문제가 있었습니다.
+     * 이제는 (0,0)에 붙은 작은 영역(가로·세로 40px 이하 또는 right·bottom 48px 이하)만 캐시로 보고,
+     * 실제 터치 가능한 최소 크기(48dp ≈ 120px 이상)의 버튼은 제외하지 않습니다.
      *
      * 삼성 One UI 접근성 캐시가 오버레이 창의 노드를 엉뚱한 좌상단 좌표로 돌려줄 때가 있어,
      * 일반 앱(One UI Home 등)에서는 이런 노드를 안전하게 제외하고, 오버레이 창 중복에서는
      * "정상 좌표"를 고르는 우선순위에 씁니다.
-     *
-     * [screenWidth]·[screenHeight] 를 주면 화면 비율 기준(가로 12%·세로 8% 이내의 좌상단 +
-     * 화면의 절반 이하 크기)으로 판단합니다. 화면 크기를 모르면 (0,0)에 완전히 붙은 24px 이내의
-     * 작은 영역만 봅니다.
      */
     fun isSuspiciousStaleBounds(
         bounds: IntRect,
@@ -126,18 +139,16 @@ object VoiceMatchPolicy {
     ): Boolean {
         if (bounds.isEmpty) return true
         if (bounds.right <= 0 || bounds.bottom <= 0) return true
-        if (screenWidth <= 0 || screenHeight <= 0) {
-            return bounds.left <= STALE_TOP_LEFT_TINY_PX &&
-                bounds.top <= STALE_TOP_LEFT_TINY_PX &&
-                bounds.right <= 240 && bounds.bottom <= 240
+        if (screenWidth > 0 && bounds.left >= screenWidth) return true
+        if (screenHeight > 0 && bounds.top >= screenHeight) return true
+        // 1.2.14 v6 수정: 정상 크기(48dp ≈ 120px 이상) 버튼은 좌상단에 있어도 제외하지 않습니다.
+        if (bounds.width >= MIN_TOUCHABLE_BUTTON_PX && bounds.height >= MIN_TOUCHABLE_BUTTON_PX) {
+            return false
         }
-        if (bounds.left >= screenWidth || bounds.top >= screenHeight) return true
-        val anchorX = (screenWidth * 0.12f).toInt().coerceAtLeast(STALE_TOP_LEFT_TINY_PX)
-        val anchorY = (screenHeight * 0.08f).toInt().coerceAtLeast(STALE_TOP_LEFT_TINY_PX)
-        val maxRight = (screenWidth * 0.55f).toInt()
-        val maxBottom = (screenHeight * 0.35f).toInt()
-        return bounds.left <= anchorX && bounds.top <= anchorY &&
-            bounds.right <= maxRight && bounds.bottom <= maxBottom
+        if (bounds.left > STALE_ORIGIN_PX || bounds.top > STALE_ORIGIN_PX) return false
+        val tinyBox = bounds.width <= STALE_MAX_SIZE_PX && bounds.height <= STALE_MAX_SIZE_PX
+        val tinyCorner = bounds.right <= STALE_MAX_EDGE_PX && bounds.bottom <= STALE_MAX_EDGE_PX
+        return tinyBox || tinyCorner
     }
 
     // ------------------------------------------------------------------ 글자
@@ -607,6 +618,70 @@ object VoiceMatchPolicy {
         rankMatches(heard, nodes).filter { match ->
             match.tier == Tier.EXACT && (match.node.clickableLike || match.node.isButtonClass)
         }
+
+    // ------------------------------------------------------------------ 1.2.14 v6: 최종 결과 전용 · 커스텀 좌표 화면 검증
+
+    /**
+     * 1.2.14 v6 수정: 중간 인식값(partial, `isFinal == false`)으로 **실행하면 안 되는** 고정 명령인지 봅니다.
+     *
+     * 내장 방향·뒤로 명령과 사용자 커스텀 좌표 명령은 말이 아직 바뀌는 중간 결과에서 실행하면
+     * 인식이 흔들릴 때 엉뚱한 스크롤·뒤로가기·좌표 탭이 나갑니다. 최종 결과(`onResults`)에서만 실행합니다.
+     * 같은 글자의 화면 버튼(ScreenButton)은 기존처럼 중간 결과에서도 누를 수 있습니다.
+     */
+    fun requiresFinalResult(fixed: FixedCommand): Boolean = when (fixed) {
+        is FixedCommand.Custom -> true
+        is FixedCommand.Builtin -> true
+        is FixedCommand.ScreenButton -> false
+    }
+
+    /** 1.2.14 v6: 이 고정 명령을 지금(isFinal) 실행해도 되는지 봅니다. */
+    fun canExecuteFixedCommand(fixed: FixedCommand, isFinal: Boolean): Boolean =
+        isFinal || !requiresFinalResult(fixed)
+
+    /** 커스텀 좌표 명령의 저장 화면 크기와 지금 화면이 맞는지 판정 결과. */
+    enum class CustomScreenCheck {
+        /** 저장 당시 화면 크기와 지금 화면이 같거나 허용 범위 안 */
+        OK,
+        /** 화면 크기를 기록하지 않은 예전 저장분(또는 현재 크기 미상) — 그대로 실행 허용 */
+        LEGACY_UNSPECIFIED,
+        /** 세로↔가로 방향이 바뀜 */
+        ORIENTATION_CHANGED,
+        /** 방향은 같지만 크기가 크게 달라짐 */
+        SIZE_CHANGED
+    }
+
+    /** 저장 화면과 현재 화면의 가로·세로 크기 차이 허용 비율. */
+    const val CUSTOM_SCREEN_SIZE_TOLERANCE = 0.25f
+
+    /**
+     * 1.2.14 v6: 커스텀 좌표 명령을 지금 화면에서 실행해도 되는지 봅니다.
+     *
+     * - 저장 당시 화면 크기(`screenWidth`/`screenHeight`)를 기록하지 않은 예전 저장분(0 이하)은
+     *   호환을 위해 그대로 실행합니다.
+     * - 세로/가로 방향이 바뀌었거나 크기가 25% 넘게 달라지면 실행하지 않고 안내합니다.
+     */
+    fun checkCustomCommandScreen(
+        recordedWidth: Int,
+        recordedHeight: Int,
+        currentWidth: Float,
+        currentHeight: Float
+    ): CustomScreenCheck {
+        if (recordedWidth <= 0 || recordedHeight <= 0) return CustomScreenCheck.LEGACY_UNSPECIFIED
+        if (currentWidth <= 0f || currentHeight <= 0f) return CustomScreenCheck.LEGACY_UNSPECIFIED
+        val recordedLandscape = recordedWidth > recordedHeight
+        val currentLandscape = currentWidth > currentHeight
+        if (recordedLandscape != currentLandscape) return CustomScreenCheck.ORIENTATION_CHANGED
+        val dw = kotlin.math.abs(currentWidth - recordedWidth) / recordedWidth.toFloat()
+        val dh = kotlin.math.abs(currentHeight - recordedHeight) / recordedHeight.toFloat()
+        if (dw > CUSTOM_SCREEN_SIZE_TOLERANCE || dh > CUSTOM_SCREEN_SIZE_TOLERANCE) {
+            return CustomScreenCheck.SIZE_CHANGED
+        }
+        return CustomScreenCheck.OK
+    }
+
+    /** 1.2.14 v6: 화면 검증 결과가 실행 허용인지. */
+    fun isCustomScreenCheckAllowed(check: CustomScreenCheck): Boolean =
+        check == CustomScreenCheck.OK || check == CustomScreenCheck.LEGACY_UNSPECIFIED
 
     /** 고정 명령 판정 결과. */
     sealed interface FixedCommand {
