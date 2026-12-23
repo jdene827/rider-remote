@@ -149,10 +149,14 @@ object VoiceActionEngine {
 
         val scanned = scanScreen(service)
         val nodes = scanned.map { it.node }
-        val customCommands = runCatching { MacroStore(service).voiceCommands() }.getOrDefault(emptyList())
+        val store = runCatching { MacroStore(service) }.getOrNull()
+        val customCommands = runCatching { store?.voiceCommands() }.getOrNull().orEmpty()
+        // 1.2.14 v13: 숨은 이름 별칭 — 말하기 편한 단어로 스캔된 숨은 아이콘 버튼을 누름
+        val hiddenAliases = runCatching { store?.voiceHiddenAliases() }.getOrNull().orEmpty()
+        val activePkg = activeWindowPackage(service).orEmpty()
 
-        // 1.2.14: 고정 명령(커스텀 → 내장 방향·시스템 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
-        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, customCommands, nodes)) {
+        // 1.2.14: 고정 명령(커스텀 → 숨은 이름 별칭 → 내장 방향·시스템 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
+        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, customCommands, nodes, hiddenAliases, activePkg)) {
             is VoiceMatchPolicy.FixedCommand.Custom -> {
                 // 1.2.14 v6 수정: 커스텀 좌표 명령은 최종 인식 결과(isFinal)일 때만 실행합니다.
                 if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
@@ -161,6 +165,62 @@ object VoiceActionEngine {
                 lastExecutedNorm = firstNorm
                 executeCustom(service, fixed.command, fixed.heard, elapsedMs)
                 return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.HiddenAlias -> {
+                // 1.2.14 v13: 숨은 이름 별칭도 최종 인식 결과(isFinal)에서만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
+                when (val res = fixed.resolution) {
+                    is VoiceMatchPolicy.Resolution.Match -> {
+                        val chosen = scanned.getOrNull(res.match.index)
+                        if (chosen != null) {
+                            VoiceTouchController.stopNow()
+                            lastExecuteAt = now
+                            lastExecutedNorm = firstNorm
+                            execute(
+                                service, chosen, res.forceSwipe, fixed.heard,
+                                fixed.alias.targetHiddenName, elapsedMs
+                            )
+                            return true
+                        }
+                    }
+
+                    is VoiceMatchPolicy.Resolution.Duplicate -> {
+                        VoiceTouchController.stopNow()
+                        lastExecuteAt = now
+                        lastExecutedNorm = firstNorm
+                        startChoiceSession(service, scanned, res, elapsedMs)
+                        return true
+                    }
+
+                    is VoiceMatchPolicy.Resolution.NoMatch -> {
+                        // 별칭 단어는 맞았지만 지금 화면에 대상 버튼이 없습니다.
+                        // 엉뚱한 일반 화면 매칭으로 넘기지 않고 바로 안내합니다.
+                        VoiceTouchController.stopNow()
+                        lastExecuteAt = now
+                        lastExecutedNorm = firstNorm
+                        VoiceTelemetry.publishMiss(
+                            heard = fixed.heard,
+                            action = service.getString(R.string.voice_action_hidden_alias),
+                            elapsedMs = elapsedMs,
+                            note = service.getString(
+                                R.string.voice_note_hidden_alias_not_found,
+                                fixed.alias.targetHiddenName
+                            )
+                        )
+                        VoiceTouchController.vibrate(service, 90L)
+                        VoiceOverlay.showNotice(
+                            service,
+                            service.getString(
+                                R.string.voice_overlay_hidden_alias_not_found,
+                                fixed.alias.targetHiddenName
+                            ),
+                            2200L,
+                            VoiceOverlay.NoticeStyle.ERROR
+                        )
+                        return true
+                    }
+                }
             }
 
             is VoiceMatchPolicy.FixedCommand.Builtin -> {
@@ -1232,8 +1292,21 @@ object VoiceTestEngine {
         VoiceMatchPolicy.Node(
             "밀어서 수락", VoiceMatchPolicy.IntRect(60, 2000, 1020, 2120),
             clickableLike = true, isButtonClass = true, bottomRatio = 0.86f, packageName = "mock"
+        ),
+        // 1.2.14 v13: 숨은 이름(contentDescription)만 있는 아이콘 버튼 예시 — 숨은 이름 별칭 데모용
+        VoiceMatchPolicy.Node(
+            "신규배차_켜기버튼", VoiceMatchPolicy.IntRect(900, 80, 1020, 200),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.06f, packageName = "mock",
+            hiddenName = true
+        ),
+        VoiceMatchPolicy.Node(
+            "button-base", VoiceMatchPolicy.IntRect(60, 1800, 180, 1920),
+            clickableLike = true, isButtonClass = true, bottomRatio = 0.78f, packageName = "mock",
+            hiddenName = true
         )
     )
+
+    private const val MOCK_PACKAGE = "mock"
 
     private var pendingChoices: List<VoiceMatchPolicy.NodeMatch> = emptyList()
     private var pendingForceSwipe: Boolean = false
@@ -1255,9 +1328,11 @@ object VoiceTestEngine {
         val cleaned = cleanCandidates(candidates)
         if (cleaned.isEmpty()) return false
 
-        // 1.2.14: 테스트 모드에서도 커스텀 명령 → 내장 명령 → 샘플 화면 글자 순으로 같은 판정을 돌립니다.
-        val commands = runCatching { MacroStore(context).voiceCommands() }.getOrDefault(emptyList())
-        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, commands, mockNodes)) {
+        // 1.2.14: 테스트 모드에서도 커스텀 명령 → 숨은 이름 별칭 → 내장 명령 → 샘플 화면 글자 순으로 같은 판정을 돌립니다.
+        val store = runCatching { MacroStore(context) }.getOrNull()
+        val commands = runCatching { store?.voiceCommands() }.getOrNull().orEmpty()
+        val hiddenAliases = runCatching { store?.voiceHiddenAliases() }.getOrNull().orEmpty()
+        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, commands, mockNodes, hiddenAliases, MOCK_PACKAGE)) {
             is VoiceMatchPolicy.FixedCommand.Custom -> {
                 // 1.2.14 v6 수정: 테스트 모드에서도 커스텀·내장 명령은 최종 결과일 때만 실행합니다.
                 if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
@@ -1275,6 +1350,46 @@ object VoiceTestEngine {
                     note = context.getString(R.string.voice_note_custom_test_mode)
                 )
                 return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.HiddenAlias -> {
+                // 1.2.14 v13: 숨은 이름 별칭도 최종 인식 결과일 때만 실행합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
+                VoiceTouchController.stopNow()
+                when (val res = fixed.resolution) {
+                    is VoiceMatchPolicy.Resolution.Match -> {
+                        val node = res.match.node
+                        val action = describeTestAction(node, res.forceSwipe)
+                        VoiceTouchController.vibrate(context, 45L)
+                        VoiceTelemetry.publishResult(
+                            heard = fixed.heard,
+                            matched = fixed.alias.targetHiddenName,
+                            action = action,
+                            elapsedMs = elapsedMs,
+                            success = true,
+                            note = context.getString(R.string.voice_note_hidden_alias_test_mode)
+                        )
+                        return true
+                    }
+
+                    is VoiceMatchPolicy.Resolution.Duplicate -> {
+                        startChoice(context, res, elapsedMs)
+                        return true
+                    }
+
+                    is VoiceMatchPolicy.Resolution.NoMatch -> {
+                        VoiceTelemetry.publishMiss(
+                            heard = fixed.heard,
+                            action = context.getString(R.string.voice_action_hidden_alias),
+                            elapsedMs = elapsedMs,
+                            note = context.getString(
+                                R.string.voice_note_hidden_alias_not_found,
+                                fixed.alias.targetHiddenName
+                            )
+                        )
+                        return true
+                    }
+                }
             }
 
             is VoiceMatchPolicy.FixedCommand.Builtin -> {

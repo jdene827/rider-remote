@@ -68,6 +68,7 @@ import com.jdene.riderremote.data.VisualStyle
 import com.jdene.riderremote.data.VoiceBuiltinSwipeOverride
 import com.jdene.riderremote.data.VoiceCommandKind
 import com.jdene.riderremote.data.VoiceCustomCommand
+import com.jdene.riderremote.data.VoiceHiddenAlias
 import com.jdene.riderremote.data.VoiceInspectorScan
 import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
@@ -208,6 +209,8 @@ class MainActivity : ComponentActivity() {
     private val voiceCommandsBuiltinOnly = mutableStateOf(false)
     /** 1.2.14 v10: `화면 버튼 이름 보기` 최근 스캔 목록(앱별 최신 1건) */
     private val inspectorScans = mutableStateOf<List<VoiceInspectorScan>>(emptyList())
+    /** 1.2.14 v13: 숨은 이름 → 별칭 연결 목록(`메뉴` → `button-base`) */
+    private val hiddenAliases = mutableStateOf<List<VoiceHiddenAlias>>(emptyList())
 
     /** 1.2.14 검토 수정: 마이크 권한 요청 전 앱 안 안내 창과, 동의 시 스위치를 켤지 여부 */
     private val showVoiceConsent = mutableStateOf(false)
@@ -479,6 +482,7 @@ class MainActivity : ComponentActivity() {
                                     voiceCommandCount = voiceCommands.value.size,
                                     voiceState = voiceUi,
                                     inspectorScans = inspectorScans.value,
+                                    hiddenAliases = hiddenAliases.value,
                                     onToggleVoice = ::handleToggleVoiceMaster,
                                     onToggleAlwaysListen = ::handleToggleAlwaysListen,
                                     onToggleVoiceFloating = ::handleToggleVoiceFloating,
@@ -500,6 +504,29 @@ class MainActivity : ComponentActivity() {
                                     onRemoveInspectorScan = { pkg ->
                                         store.removeInspectorScan(pkg)
                                         inspectorScans.value = store.inspectorScans()
+                                    },
+                                    onAddHiddenAlias = { alias ->
+                                        // 1.2.14 v13: 저장 시 즉시 반영 — 말할 때마다 MacroStore 에서 다시 읽습니다.
+                                        store.upsertVoiceHiddenAlias(alias)
+                                        hiddenAliases.value = store.voiceHiddenAliases()
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            getString(
+                                                R.string.toast_voice_alias_saved,
+                                                alias.spokenPhrase,
+                                                alias.targetHiddenName
+                                            ),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    },
+                                    onRemoveHiddenAlias = { id ->
+                                        store.removeVoiceHiddenAlias(id)
+                                        hiddenAliases.value = store.voiceHiddenAliases()
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            getString(R.string.toast_voice_alias_deleted),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
                                     }
                                 )
                             } else {
@@ -963,6 +990,7 @@ class MainActivity : ComponentActivity() {
         voiceFloatingButton.value = store.voiceFloatingButton
         voiceCommands.value = store.voiceCommands()
         inspectorScans.value = store.inspectorScans()
+        hiddenAliases.value = store.voiceHiddenAliases()
         // 1.2.14 v9: 기본 스와이프 명령 좌표 오버라이드
         builtinSwipeOverrides.value = store.builtinSwipeOverrides()
         // 1.2.10: 보상형 광고로 여는 잠금 해제 상태

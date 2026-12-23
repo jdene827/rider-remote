@@ -7,6 +7,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +32,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.VoiceFloatingPolicy
+import com.jdene.riderremote.data.VoiceHiddenAlias
 import com.jdene.riderremote.data.VoiceInspectorScan
 import com.jdene.riderremote.data.VoiceLogEntry
 import com.jdene.riderremote.data.VoiceUiState
@@ -56,6 +61,7 @@ import com.jdene.riderremote.ui.theme.RiderPalette
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 private val VoiceCardShape = RoundedCornerShape(16.dp)
 private val VoiceButtonShape = RoundedCornerShape(14.dp)
@@ -81,6 +87,7 @@ fun VoiceScreen(
     voiceCommandCount: Int,
     voiceState: VoiceUiState,
     inspectorScans: List<VoiceInspectorScan>,
+    hiddenAliases: List<VoiceHiddenAlias>,
     onToggleVoice: (Boolean) -> Unit,
     onToggleAlwaysListen: (Boolean) -> Unit,
     onToggleVoiceFloating: (Boolean) -> Unit,
@@ -91,7 +98,9 @@ fun VoiceScreen(
     onScanButtonNames: () -> Unit,
     onChangeListenSeconds: (Int) -> Unit,
     onClearHistory: () -> Unit,
-    onRemoveInspectorScan: (String) -> Unit
+    onRemoveInspectorScan: (String) -> Unit,
+    onAddHiddenAlias: (VoiceHiddenAlias) -> Unit,
+    onRemoveHiddenAlias: (String) -> Unit
 ) {
     val status = VoiceFloatingPolicy.ringState(
         voiceEnabled = voiceEnabled,
@@ -112,6 +121,9 @@ fun VoiceScreen(
 
     var showDetails by rememberSaveable { mutableStateOf(false) }
     var showScans by rememberSaveable { mutableStateOf(false) }
+    // 1.2.14 v13: `+ 별칭` 으로 연 입력 다이얼로그 대상 — (스캔 기록, 버튼 숨은 이름)
+    var aliasTargetScan by remember { mutableStateOf<VoiceInspectorScan?>(null) }
+    var aliasTargetButton by remember { mutableStateOf("") }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -290,7 +302,38 @@ fun VoiceScreen(
                 } else {
                     inspectorScans.forEachIndexed { index, scan ->
                         if (index > 0) VoiceTileDivider()
-                        VoiceScanRow(scan = scan, onRemove = { onRemoveInspectorScan(scan.packageName) })
+                        VoiceScanRow(
+                            scan = scan,
+                            onRemove = { onRemoveInspectorScan(scan.packageName) },
+                            onAddAlias = { button ->
+                                aliasTargetScan = scan
+                                aliasTargetButton = button
+                            }
+                        )
+                    }
+                }
+
+                // 1.2.14 v13: 등록된 숨은 이름 별칭 목록 (`메뉴 → button-base` + 삭제)
+                if (hiddenAliases.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(R.string.voice_alias_list_title, hiddenAliases.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    hiddenAliases.forEach { alias ->
+                        VoiceAliasRow(
+                            alias = alias,
+                            appLabel = if (alias.isAllApps) {
+                                stringResource(R.string.voice_alias_all_apps)
+                            } else {
+                                inspectorScans.firstOrNull { it.packageName == alias.packageName }?.appLabel
+                                    ?: alias.packageName
+                            },
+                            onRemove = { onRemoveHiddenAlias(alias.id) }
+                        )
                     }
                 }
             }
@@ -400,6 +443,98 @@ fun VoiceScreen(
             }
         }
     }
+
+    // 1.2.14 v13: `‘button-base’를 어떤 말로 누를까요?` 입력 다이얼로그
+    val aliasScan = aliasTargetScan
+    if (aliasScan != null) {
+        VoiceHiddenAliasDialog(
+            scan = aliasScan,
+            targetName = aliasTargetButton,
+            onSave = { alias ->
+                onAddHiddenAlias(alias)
+                aliasTargetScan = null
+                aliasTargetButton = ""
+            },
+            onDismiss = {
+                aliasTargetScan = null
+                aliasTargetButton = ""
+            }
+        )
+    }
+}
+
+/** 1.2.14 v13: 스캔한 숨은 이름을 말하기 편한 단어(별칭)로 연결하는 입력 다이얼로그. */
+@Composable
+private fun VoiceHiddenAliasDialog(
+    scan: VoiceInspectorScan,
+    targetName: String,
+    onSave: (VoiceHiddenAlias) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var phrase by remember { mutableStateOf("") }
+    var restrictToApp by remember { mutableStateOf(true) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.voice_alias_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.voice_alias_dialog_prompt, targetName))
+                OutlinedTextField(
+                    value = phrase,
+                    onValueChange = { phrase = it.take(20) },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.voice_alias_phrase_label)) },
+                    placeholder = { Text(stringResource(R.string.voice_alias_phrase_placeholder)) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.voice_alias_app_limit_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (restrictToApp) {
+                                stringResource(R.string.voice_alias_app_limit_on, scan.appLabel)
+                            } else {
+                                stringResource(R.string.voice_alias_app_limit_off)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = restrictToApp, onCheckedChange = { restrictToApp = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val trimmed = phrase.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onSave(
+                            VoiceHiddenAlias(
+                                id = UUID.randomUUID().toString(),
+                                packageName = if (restrictToApp) scan.packageName else "",
+                                targetHiddenName = targetName,
+                                spokenPhrase = trimmed,
+                                enabled = true
+                            )
+                        )
+                    }
+                },
+                enabled = phrase.trim().isNotEmpty()
+            ) {
+                Text(stringResource(R.string.common_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -521,7 +656,11 @@ private fun VoiceTileDivider() {
 }
 
 @Composable
-private fun VoiceScanRow(scan: VoiceInspectorScan, onRemove: () -> Unit) {
+private fun VoiceScanRow(
+    scan: VoiceInspectorScan,
+    onRemove: () -> Unit,
+    onAddAlias: (String) -> Unit
+) {
     Column(modifier = Modifier.padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -553,9 +692,66 @@ private fun VoiceScanRow(scan: VoiceInspectorScan, onRemove: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
+            // 1.2.14 v13: 스캔된 각 버튼 이름 옆에 `+ 별칭` 작은 버튼
+            scan.buttons.forEach { button ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = button,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = { onAddAlias(button) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.voice_alias_add),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 1.2.14 v13: 등록된 숨은 이름 별칭 한 줄 — `메뉴 → button-base` + 앱 제한 + 삭제. */
+@Composable
+private fun VoiceAliasRow(
+    alias: VoiceHiddenAlias,
+    appLabel: String,
+    onRemove: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = scan.buttons.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall
+                text = "${alias.spokenPhrase} → ${alias.targetHiddenName}",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = appLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        TextButton(onClick = onRemove) {
+            Text(
+                text = stringResource(R.string.common_delete),
+                style = MaterialTheme.typography.labelSmall
             )
         }
     }

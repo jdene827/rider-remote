@@ -166,6 +166,37 @@ class MacroStore(context: Context) {
         prefs.edit().putString(KEY_VOICE_INSPECTOR_SCANS, array.toString()).apply()
     }
 
+    /**
+     * 1.2.14 v13: 숨은 이름 → 별칭 연결 목록(`spokenPhrase` → 화면의 `targetHiddenName` 버튼).
+     * SharedPreferences JSON 문자열(`voice_hidden_aliases`)로만 저장합니다(외부 전송 없음).
+     */
+    fun voiceHiddenAliases(): List<VoiceHiddenAlias> {
+        val raw = prefs.getString(KEY_VOICE_HIDDEN_ALIASES, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                array.optJSONObject(index)?.let { VoiceHiddenAlias.fromJson(it) }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveVoiceHiddenAliases(list: List<VoiceHiddenAlias>) {
+        val array = JSONArray()
+        list.forEach { array.put(it.toJson()) }
+        prefs.edit().putString(KEY_VOICE_HIDDEN_ALIASES, array.toString()).apply()
+    }
+
+    fun upsertVoiceHiddenAlias(alias: VoiceHiddenAlias) {
+        val list = voiceHiddenAliases().toMutableList()
+        val index = list.indexOfFirst { it.id == alias.id }
+        if (index >= 0) list[index] = alias else list.add(alias)
+        saveVoiceHiddenAliases(list)
+    }
+
+    fun removeVoiceHiddenAlias(id: String) {
+        saveVoiceHiddenAliases(voiceHiddenAliases().filterNot { it.id == id })
+    }
+
     /** 사용자가 고른 리모콘 이름 (비어 있으면 외부 기기 전체를 받습니다) */
     var remoteDeviceName: String
         get() = prefs.getString(KEY_REMOTE_NAME, "").orEmpty()
@@ -944,6 +975,7 @@ class MacroStore(context: Context) {
         const val KEY_VOICE_BUILTIN_SWIPE_OVERRIDES = "voice_builtin_swipe_overrides"
         const val KEY_VOICE_INSPECTOR_SCANS = "voice_button_inspector_scans"
         const val MAX_VOICE_INSPECTOR_SCANS = 8
+        const val KEY_VOICE_HIDDEN_ALIASES = "voice_hidden_aliases"
         const val KEY_REMOTE_NAME = "remote_device_name"
         const val KEY_KEY_FILTER_MODE = "key_filter_mode"
         const val KEY_SHOW_EXECUTION_VISUAL = "show_execution_visual"

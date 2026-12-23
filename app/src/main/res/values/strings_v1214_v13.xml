@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.14 v13: hidden-name → alias connection (say "메뉴" to tap the scanned `button-base` icon) -->
+
+    <!-- Voice tab · Hidden button names section -->
+    <string name="voice_alias_add">+ Alias</string>
+    <string name="voice_alias_list_title">Hidden-name aliases (%1$d)</string>
+    <string name="voice_alias_all_apps">All apps</string>
+
+    <!-- Alias input dialog -->
+    <string name="voice_alias_dialog_title">Hidden-name alias</string>
+    <string name="voice_alias_dialog_prompt">What word should press ‘%1$s’?</string>
+    <string name="voice_alias_phrase_label">Spoken word</string>
+    <string name="voice_alias_phrase_placeholder">e.g. 메뉴</string>
+    <string name="voice_alias_app_limit_title">Only in this app</string>
+    <string name="voice_alias_app_limit_on">Only on %1$s screens</string>
+    <string name="voice_alias_app_limit_off">Used in all apps</string>
+
+    <!-- Telemetry / notices -->
+    <string name="voice_action_hidden_alias">Hidden-name alias</string>
+    <string name="voice_note_hidden_alias_test_mode">Hidden-name alias test</string>
+    <string name="voice_note_hidden_alias_not_found">No ‘%1$s’ button on this screen</string>
+    <string name="voice_overlay_hidden_alias_not_found">Couldn\'t find the ‘%1$s’ button on this screen</string>
+    <string name="toast_voice_alias_saved">Alias saved: %1$s → %2$s</string>
+    <string name="toast_voice_alias_deleted">Alias deleted</string>
+</resources>
