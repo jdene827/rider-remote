@@ -72,48 +72,46 @@ This is NOT a standalone touch app. An external Bluetooth remote, Bluetooth keyb
 
 ---
 
-Control your smartphone effortlessly without touching the screen directly! Remote Switch lets you trigger custom taps, swipes, and shortcuts with a single click of a paired Bluetooth remote.
-
-Perfect for navigation, media control, hands-free work, or controlling your mounted device from a distance.
+Control your smartphone without touching the screen! Remote Switch triggers taps, swipes, and shortcuts with one click of a paired Bluetooth remote. Perfect for navigation, media control, hands-free work, or controlling a mounted device from a distance.
 
 ---
 
 [Key Features]
 
 ✔ Automatic Button Detection & Diagnostics
-• Simply press any button on your remote to automatically detect keycodes and assign macros.
+• Simply press any remote button to auto-detect keycodes and assign macros.
 • Real-time diagnostic cards show trigger status (Passed, Blocked, Unassigned) instantly.
 
 ✔ Precision Screen Gestures
 • Supports Tap (Click), Swipe, System Back, and App Launch actions.
-• Accurately target any screen coordinate with custom visual styles.
+• Target any screen coordinate precisely with custom visual styles.
 
 ✔ Multiple Press Types
 • Assign different actions to Single Tap, Double Tap, and Long Press (0.4s) on the same remote button.
 
 ✔ App-Specific Profiles & Groups
-• Automatically enable specific macros only when designated apps (maps, navigation, etc.) are in the foreground.
+• Enable specific macros only when designated apps (maps, navigation, etc.) are in the foreground.
 
 ✔ One-Tap Battery Optimization Shortcut
-• Quickly access system settings to set battery to "Unrestricted" and keep your remote service responsive.
+• Open system settings to set battery to "Unrestricted" and keep the remote service responsive.
 
 ✔ Voice Touch (VOICE) — control the screen by voice
-• Assign the VOICE action to a remote button, press it and say what you want — the app finds that text on the current screen and taps it.
-• "Slide to accept" items are swiped to the right. When several items share the same text, say one / two / three to choose.
-• Built-in commands: up, down, left, right (direction swipes) and back. You can also create custom commands: a phrase you choose that taps or swipes saved coordinates.
-• Always listen keeps listening without pressing a button and shows a "listening" indicator at the top. It turns on only after you accept the caution notice, and stops immediately when you turn it off or cancel with the VOICE button.
+• Assign VOICE to a remote button, press it and say what you want — the app finds that text on screen and taps it.
+• "Slide to accept" items are swiped right. If several share the same text, say one / two / three.
+• Built-in: up, down, left, right (direction swipes) and back. Custom: a phrase you choose that taps or swipes saved coordinates.
+• Always listen keeps listening without pressing a button and shows a "listening" indicator at the top. It turns on only after you accept the caution notice and stops immediately when you turn it off or cancel with the VOICE button.
 • A Voice Touch test screen lets you check recognition and matching without touching other apps.
 
 ✔ Safe Screen Behavior
-• Macro gestures are not run while the Remote Switch screen is open, to reduce accidental taps while you use the app.
+• Macro gestures do not run while the Remote Switch screen is open, reducing accidental taps while you use the app.
 
 ---
 
 [Accessibility Service API Disclosure]
-Remote Switch uses the AccessibilityService API (1) to perform taps and swipes at coordinates configured by the user, or to find a text button the user has registered in the currently open app and windows and tap or swipe it, when a paired Bluetooth remote or external switch button is pressed; and (2) for Voice Touch voice commands — when you speak after pressing a VOICE button or while user-enabled Always listen is on — to act on the final speech recognition result to tap an on-screen text button, slide a "slide to accept" item to the right, perform a built-in direction swipe (up/down/left/right), go back, or tap/swipe at saved coordinates.
+Remote Switch uses the AccessibilityService API only (1) when you press a paired Bluetooth remote or external switch button, to tap or swipe user-set coordinates or find and tap or swipe a registered text button in the current app and windows; and (2) for Voice Touch — after pressing a VOICE button or with Always listen on — to act on the final speech recognition result: tap an on-screen text button, slide a "slide to accept" item right, direction swipe, go back, or tap/swipe at saved coordinates.
 
 • The Accessibility Service is activated only with explicit user consent in system settings.
-• It reads only the current app's package name and on-screen text (such as button and menu labels) needed to find the text button you registered or the action you spoke, on the device only. What it reads is not stored or transmitted, and the screen is not captured or recorded. It does not collect other screen content such as passwords or messages.
-• When the window changes it checks only the current app's package name to load the assigned button layout. Screen text is read only when you press a button or a Voice Touch speech recognition result arrives. Screen actions (tap, swipe, back) run only when you press a remote button or when a final speech recognition result arrives; the app does not repeat screen actions on its own or act autonomously. While Always listen is on, only recognition repeats until you turn it off in settings.
-• Voice Touch uses the microphone (RECORD_AUDIO) only for the set time (default 6 seconds) after you press a VOICE button or while you have turned on Always listen yourself. Recognition is handled by the device's default SpeechRecognizer engine; the app does not store or transmit recordings, voice or recognized text. The device's default speech recognition engine may send voice to its servers, subject to that engine provider's policy.
+• It reads on the device only the current app's package name and on-screen button and menu text needed to find the registered or spoken text. What it reads is not stored or transmitted, and the screen is not captured or recorded. It does not collect other content such as passwords or messages.
+• On window change it checks only the current app's package name to load its button layout. Screen text is read only when you press a button or a Voice Touch recognition result arrives. Screen actions run only when you press a remote button or a final recognition result arrives; the app does not repeat screen actions on its own. While Always listen is on, only recognition repeats until you turn it off in settings.
+• Voice Touch uses the microphone (RECORD_AUDIO) only for the set time (default 6 seconds) after you press a VOICE button or while you turned on Always listen yourself. Recognition uses the device's default SpeechRecognizer engine; the app does not store or transmit recordings, voice or recognized text. That engine may send voice to its servers under its provider's policy.
 • Data processing for ads (Google AdMob) and crash reporting/analytics (Firebase Analytics/Crashlytics) is described in the privacy policy.
