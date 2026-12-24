@@ -23,7 +23,7 @@
 
 <h1>개인정보처리방침</h1>
 <p class="meta">블루투스 리모콘 스위치 (Remote Switch · com.jdene.riderremote)<br>
-시행일 2026년 12월 18일</p>
+시행일 2026년 12월 24일</p>
 
 <h2>1. 수집하거나 전송되는 정보</h2>
 <p>앱은 계정 가입 없이 사용하며, 이름·연락처·위치 정보를 수집하지 않습니다. 다만 앱에 포함된
@@ -35,50 +35,85 @@ Google 광고·오류 분석·통계 SDK를 통해 아래 정보가 Google로 �
   충돌 로그, 진단 정보, 기기·앱 정보(기기 모델, OS 버전, 앱 버전 등), 앱 사용 이벤트</li>
 </ul>
 <p>이 정보는 광고 게재, 오류 진단·분석, 앱 사용 통계 목적으로 사용됩니다. 사용자가 만든 매크로 설정,
-등록한 글자, 좌표 등 앱 기능 데이터는 개발자 서버로 전송되지 않습니다.</p>
+등록한 글자, 좌표 등 앱 기능 데이터는 개발자 서버로 전송되지 않습니다. 보이스 터치에서 말한 내용과
+음성 인식 문장은 앱이 저장하거나 개발자 서버로 전송하지 않습니다(3항 참고). 음성은 기기의 음성 인식
+엔진이 처리합니다.</p>
 
 <h2>2. 접근성 서비스</h2>
 <p>앱은 접근성 서비스를 <strong>사용자가 리모콘·외부 스위치의 버튼을 눌렀을 때</strong>, 현재 열린 앱 및
 창에서 사용자가 직접 등록한 글자 버튼을 찾아 탭·스와이프하는 동작을 실행하는 데에만 사용합니다.
 창 전환 시에는 현재 앱의 패키지명만 확인해 그 앱에 지정된 버튼 구성을 불러오고, 사용자가 등록한
 글자를 찾기 위한 화면의 버튼·메뉴 글자(접근성 노드의 text·contentDescription 등)는 기기 안에서만
-읽습니다.</p>
+읽습니다. 버튼에 VOICE 동작을 붙인 보이스 터치(음성 명령)에서는 사용자가 VOICE 버튼으로 말하거나
+설정에서 직접 켠 상시 듣기로 말한 <strong>최종 인식 결과</strong>가 있을 때만 같은 방식으로 화면의 글자 버튼
+누르기·"밀어서" 항목 오른쪽 밀기·내장 방향 스와이프(위로/아래로/왼쪽/오른쪽)·뒤로가기·사용자가
+저장한 좌표 탭/스와이프를 실행합니다. 음성 인식 결과가 들어오지 않으면 화면 글자를 읽지 않으며,
+상시 듣기라도 말소리가 없으면 화면을 읽지 않습니다.</p>
 <p>접근성 서비스가 읽은 내용은 저장하지 않으며, 광고·통계·오류 분석을 포함해 외부로 전송하지
 않습니다. 화면을 캡처·녹화하지 않으며, 비밀번호·메시지 등 다른 화면 내용은 수집하지 않습니다.
-접근성 서비스는 사용자가 기기 설정에서 직접 켠 경우에만 동작합니다. 터치 매크로는 사용자가 리모콘
-버튼을 눌렀을 때만 실행되고 자동 반복·자율 클릭은 없으며, 언제든 설정에서 끌 수 있습니다.</p>
+접근성 서비스는 사용자가 기기 설정에서 직접 켠 경우에만 동작합니다. 화면 조작(탭·스와이프·뒤로가기)은
+사용자가 리모콘 버튼을 눌렀을 때 또는 보이스 터치에서 말한 최종 인식 결과가 있을 때만 실행되며,
+화면 조작을 스스로 반복하거나 임의로 실행하지 않습니다. 상시 듣기를 켠 동안에는 인식만 반복되고,
+사용자가 끄거나 VOICE 버튼으로 취소하면 즉시 멈춥니다. 언제든 설정에서 끌 수 있습니다.</p>
 
-<h2>3. 광고</h2>
+<h2>3. 마이크와 음성 인식 (보이스 터치)</h2>
+<p>앱은 버튼에 VOICE 동작을 붙여 쓰는 <strong>보이스 터치</strong> 기능에서만 마이크
+(<code>RECORD_AUDIO</code>)를 사용합니다.</p>
+<ul>
+  <li><strong>사용 시점</strong>: 리모콘의 VOICE 버튼을 누른 뒤 정해진 시간(기본 6초, 설정 3~10초) 동안만
+  듣습니다. 또는 설정 화면의 ‘상시 듣기’ 주의 안내에 동의하고 직접 켠 경우, 직접 끄거나 VOICE 버튼으로
+  취소할 때까지 인식 세션을 반복합니다.</li>
+  <li><strong>처리 방식</strong>: 음성 인식은 안드로이드 기본 음성 인식 API(<code>SpeechRecognizer</code>)와
+  기기의 음성 인식 엔진이 처리합니다. 앱은 녹음 파일을 만들거나 저장하지 않고 음성을 직접 외부로 전송하지
+  않습니다. 다만 기기의 기본 음성 인식 엔진(제조사 또는 Google 음성 인식 서비스 등)이 인식 과정에서 음성·인식
+  텍스트를 해당 서비스 서버로 전송할 수 있으며, 그 처리는 해당 엔진 제공자의 개인정보처리방침을 따릅니다.
+  앱은 오프라인 인식을 강제하지 않습니다.</li>
+  <li><strong>앱 자체 저장·전송 없음</strong>: 인식된 문장 후보와 매칭 결과는 앱이 켜져 있는 동안
+  메모리(최근 20건 진단 기록)에만 일시 보관되고, 앱을 닫거나 ‘기록 지우기’를 누르면 사라집니다.
+  사용자가 등록한 보이스 터치 호출 단어·좌표·저장 당시 화면 크기는 기기 안에만 저장되며, 음성·인식 문장은
+  광고(Google AdMob)·통계/오류 분석(Firebase)·개발자 서버로 전송하지 않습니다.</li>
+  <li><strong>음성 명령 시 화면 글자 읽기</strong>: 음성 인식 결과가 들어오면 말한 글자와 같은 화면
+  버튼·동작을 찾기 위해 현재 열린 앱과 창의 버튼·메뉴 글자(접근성 노드의 text·contentDescription 등)를
+  기기 안에서만 읽습니다. 읽은 내용은 저장하지 않고 외부로 전송하지 않으며, 화면을 캡처·녹화하지 않습니다
+  (2항과 같은 원칙).</li>
+  <li><strong>표시와 끄는 방법</strong>: 듣는 동안 상단에 마이크 표시와 ‘보이스 터치 · 듣는 중’ 알림이
+  뜹니다(Android 14+ 마이크 포그라운드 서비스). 설정 화면에서 보이스 터치 스위치나 상시 듣기 스위치를
+  끄거나, 듣는 중 VOICE 버튼을 다시 눌러 취소하거나, 기기 설정에서 마이크 권한을 회수하거나 접근성 서비스를
+  끄면 즉시 멈춥니다. 상시 듣기는 배터리·발열이 늘고 주변 소리를 잘못 알아들을 수 있습니다.</li>
+</ul>
+
+<h2>4. 광고</h2>
 <p>앱은 홈 화면 상단 배너와 뒤로가기 종료 확인 창의 배너, 설정 작업(백업·그룹 추가·키 등록)이 끝난 뒤
 가끔(최소 5분 간격) 보여 주는 전면 광고, 그리고 사용자가 직접 ‘광고 보고 열기’를
 눌렀을 때만 보여 주는 보상형 광고에서 Google AdMob을 사용합니다. Google의 개인정보 처리
 방식은 <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google 파트너 사이트 정책</a>을
 따릅니다. 기기 설정에서 광고 ID를 재설정하거나 맞춤 광고를 끌 수 있습니다.</p>
 
-<h2>4. 오류 분석 및 통계 (Firebase)</h2>
+<h2>5. 오류 분석 및 통계 (Firebase)</h2>
 <p>앱은 오류 진단과 사용 통계를 위해 Google Firebase Analytics 및 Firebase Crashlytics를 사용하며,
 위 1항에 적은 앱 인스턴스 ID·충돌 로그·진단 정보·기기 및 앱 정보·사용 이벤트가 Google로 전송됩니다.
 이 정보는 개인을 식별하는 데 사용되지 않습니다. 자세한 처리 방식은
 <a href="https://firebase.google.com/support/privacy" rel="noopener">Firebase 개인정보 보호 안내</a>와
 <a href="https://policies.google.com/privacy" rel="noopener">Google 개인정보처리방침</a>을 따릅니다.</p>
 
-<h2>5. 보관 및 삭제</h2>
+<h2>6. 보관 및 삭제</h2>
 <p>앱은 매크로·화면 설정·등록 글자·좌표·접근성 동의 여부 등 사용자 데이터를 <strong>기기 안에만</strong>
 저장하며 개발자 서버에는 저장하지 않습니다. 기기 백업에도 포함되지 않도록 설정되어 있으며
-(<code>android:allowBackup="false"</code>), 앱을 삭제하면 함께 삭제됩니다. 광고·오류 분석·통계를 위해
+(<code>android:allowBackup="false"</code>), 앱을 삭제하면 함께 삭제됩니다. 보이스 터치의 음성 인식
+문장 후보·매칭 결과는 저장하지 않으며 앱이 실행 중일 때 메모리에만 남습니다. 광고·오류 분석·통계를 위해
 Google에 전송된 정보는 Google의 보관·삭제 정책을 따릅니다.</p>
 
-<h2>6. 아동</h2>
+<h2>7. 아동</h2>
 <p>이 앱은 만 13세 미만 아동을 대상으로 하지 않습니다.</p>
 
-<h2>7. 문의</h2>
+<h2>8. 문의</h2>
 <p>개인정보 관련 문의: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a></p>
 
 <hr>
 
 <h1 id="en">Privacy Policy</h1>
 <p class="meta">Remote Switch (com.jdene.riderremote)<br>
-Effective date: December 18, 2026</p>
+Effective date: December 24, 2026</p>
 
 <h2>1. Information collected or transmitted</h2>
 <p>The app needs no account and does not collect your name, contact details or location. However,
@@ -93,7 +128,9 @@ following information to Google.</p>
 </ul>
 <p>This information is used to serve ads, diagnose and analyze errors, and measure app usage.
 Data you create in the app, such as macro settings, registered text and coordinates, is not sent
-to the developer's servers.</p>
+to the developer's servers. What you say with Voice Touch and the speech recognition candidates
+are not stored or sent to the developer's servers by the app (see section 3); speech is handled
+by the device's speech recognition engine.</p>
 
 <h2>2. Accessibility Service</h2>
 <p>The app uses the Accessibility Service <strong>only when you press a button on a paired Bluetooth
@@ -101,14 +138,53 @@ remote or external switch</strong>, to look in the currently open app and window
 text you have registered yourself and tap or swipe it. When the window changes it checks only the
 current app's package name to load the button layout assigned to that app, and it reads on-screen
 button and menu text (such as accessibility node text and contentDescription) on the device only,
-in order to find the text you registered.</p>
+in order to find the text you registered. With Voice Touch voice commands (VOICE mapped to a
+button), only when you speak after pressing a VOICE button or while you have turned on Always
+listen yourself, the app acts on the <strong>final speech recognition result</strong> in the same way: tap an
+on-screen text button, slide a "slide to accept" item to the right, perform a built-in direction
+swipe (up/down/left/right), go back, or tap/swipe at coordinates you saved. It does not read
+screen text unless a speech recognition result arrives, and even with Always listen on it does not
+read the screen when there is no speech.</p>
 <p>What the Accessibility Service reads is not stored and is not transmitted anywhere, including
 for ads, analytics or crash reporting. The screen is not captured or recorded, and other screen
 content such as passwords or messages is not collected. The service runs only after you turn it on
-in the device settings. Touch macros run only when you press a remote button, with no automatic
-repetition or autonomous clicking, and you can turn it off at any time.</p>
+in the device settings. Screen actions (tap, swipe, back) run only when you press a remote button or
+when Voice Touch receives a final speech recognition result; the app does not repeat screen actions
+on its own or act autonomously. While Always listen is on, only recognition repeats, and it stops
+immediately when you turn it off or cancel with the VOICE button. You can turn it off at any time.</p>
 
-<h2>3. Ads</h2>
+<h2>3. Microphone and speech recognition (Voice Touch)</h2>
+<p>The app uses the microphone (<code>RECORD_AUDIO</code>) only for the <strong>Voice Touch</strong>
+feature, which is used when a VOICE action is assigned to a remote button.</p>
+<ul>
+  <li><strong>When</strong>: only for the set time (default 6 seconds, 3–10 seconds in settings) after
+  you press a VOICE button, or while you have consented to the Always listen caution and turned it on
+  yourself — until you turn it off or cancel with the VOICE button.</li>
+  <li><strong>How it is processed</strong>: speech recognition is handled by the Android
+  <code>SpeechRecognizer</code> API and the device's speech recognition engine. The app does not create
+  or save audio recordings and does not transmit voice to external servers itself. However, the device's
+  default speech recognition engine (e.g., the manufacturer's or Google's speech recognition service)
+  may send audio or recognized text to that service's servers during recognition, and that processing
+  is governed by the engine provider's privacy policy. The app does not force offline recognition.</li>
+  <li><strong>No storage or transmission by the app</strong>: recognized candidates and match results
+  stay only in memory while the app is running (the latest 20 diagnostic entries) and disappear when
+  you close the app or tap "Clear history". Voice Touch phrases, coordinates and the saved screen size
+  you register are stored on the device only, and voice or recognized text is not sent to ads
+  (Google AdMob), analytics/crash reporting (Firebase) or the developer's servers.</li>
+  <li><strong>Reading screen text for voice commands</strong>: when a speech recognition result
+  arrives, the app reads button and menu text (accessibility node text, contentDescription, etc.) of
+  the currently open app and windows on the device only, to find on-screen buttons or actions that
+  match what you said. What it reads is not stored, not transmitted anywhere, and the screen is not
+  captured or recorded (same rule as section 2).</li>
+  <li><strong>Indicator and how to stop</strong>: while listening, a microphone indicator and a
+  "Voice Touch · listening" notification appear at the top (Android 14+ microphone foreground
+  service). It stops immediately when you turn off the Voice Touch or Always listen switch in
+  settings, cancel with the VOICE button while listening, revoke the microphone permission in device
+  settings, or turn off the accessibility service. Always listen uses more battery and heat and may
+  mishear surrounding sounds.</li>
+</ul>
+
+<h2>4. Ads</h2>
 <p>The app uses Google AdMob in the banner at the top of the home screen, the banner in the exit confirmation
 dialog, an interstitial shown occasionally (at least 5 minutes apart) after a settings action (backup,
 adding a group, registering a key), and a rewarded ad that is shown only when you choose “Watch ad”. Google's handling of
@@ -116,7 +192,7 @@ data is described at
 <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">Google's partner sites policy</a>.
 You can reset your advertising ID or turn off ad personalization in device settings.</p>
 
-<h2>4. Crash reporting and analytics (Firebase)</h2>
+<h2>5. Crash reporting and analytics (Firebase)</h2>
 <p>The app uses Google Firebase Analytics and Firebase Crashlytics to diagnose errors and measure
 usage. As described in section 1, app instance ID, crash logs, diagnostic information, device and
 app information, and usage events are sent to Google. This information is not used to identify you.
@@ -125,17 +201,18 @@ See the
 page and the <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a>
 for details.</p>
 
-<h2>5. Retention and deletion</h2>
+<h2>6. Retention and deletion</h2>
 <p>The app stores user data such as macros, screen settings, registered text, coordinates and your
 accessibility consent <strong>on the device only</strong> and not on any developer server. It is
 excluded from device backup (<code>android:allowBackup="false"</code>) and is removed when you
-uninstall the app. Information sent to Google for ads, crash reporting and analytics is retained
-and deleted according to Google's policies.</p>
+uninstall the app. Speech recognition candidates and match results from Voice Touch are not stored
+and remain only in memory while the app is running. Information sent to Google for ads, crash
+reporting and analytics is retained and deleted according to Google's policies.</p>
 
-<h2>6. Children</h2>
+<h2>7. Children</h2>
 <p>The app is not directed to children under 13.</p>
 
-<h2>7. Contact</h2>
+<h2>8. Contact</h2>
 <p>Privacy inquiries: <a href="mailto:jdene827@gmail.com">jdene827@gmail.com</a></p>
 
 </body>
