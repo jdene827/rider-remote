@@ -52,7 +52,8 @@ object RiderPalette {
 }
 
 private val DarkColors = darkColorScheme(
-    primary = RiderPalette.Violet,
+    // 주 포인트 바이올렛(#6D5CFF) 계열 유지, 어두운 배경 위 글자·테두리 대비를 위해 한 단계 밝힘
+    primary = Color(0xFF7A6BFF),
     onPrimary = RiderPalette.SoftWhite,
     primaryContainer = Color(0xFF2B2566),
     onPrimaryContainer = Color(0xFFDCD7FF),
