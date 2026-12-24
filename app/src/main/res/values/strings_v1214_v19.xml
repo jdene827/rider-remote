@@ -1,0 +1,13 @@
+<resources>
+    <!-- 1.2.14 v19: Bluetooth headset microphone routing (`Use headset microphone` ON/OFF) -->
+    <string name="voice_bluetooth_mic_title">Use headset microphone</string>
+    <string name="voice_bluetooth_mic_desc">When ON, a connected Bluetooth headset microphone is used first. Call mode (HFP) may lower music quality, and without a connected headset it automatically falls back to the phone microphone.</string>
+    <string name="voice_bluetooth_mic_denied">Bluetooth permission was not granted, so the phone microphone is used.</string>
+    <string name="toast_voice_bluetooth_mic_on">Headset microphone ON — Voice Touch will use the connected headset mic.</string>
+    <string name="toast_voice_bluetooth_mic_off">Headset microphone OFF — using the phone microphone.</string>
+
+    <!-- 1.2.14 v19: remote text-find macro — After the text is found: Auto (swipe if it says slide) -->
+    <string name="macro_text_action_auto">Auto (swipe if it says slide)</string>
+    <string name="macro_text_action_auto_desc">Swipes right when the found text or nearby text says slide/drag, otherwise taps.</string>
+    <string name="diag_autotext_auto_swiped">Text found · slide text detected → swiped right</string>
+</resources>

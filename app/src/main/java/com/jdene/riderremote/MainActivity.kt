@@ -192,12 +192,37 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** 1.2.14 v19: 블루투스 헤드셋 마이크 라우팅(BLUETOOTH_CONNECT, API 31+) 권한 요청 */
+    private val bluetoothConnectPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        bluetoothConnectGranted.value = granted
+        val wanted = pendingBluetoothMicEnable
+        pendingBluetoothMicEnable = false
+        if (wanted && granted) {
+            store.voiceUseBluetoothMic = true
+            voiceUseBluetoothMic.value = true
+            VoiceStateBus.notifyChanged()
+            Toast.makeText(this, getString(R.string.toast_voice_bluetooth_mic_on), Toast.LENGTH_SHORT).show()
+        } else if (wanted) {
+            // 허용하지 않으면 스위치는 OFF 로 두고 폰 마이크를 그대로 사용합니다.
+            store.voiceUseBluetoothMic = false
+            voiceUseBluetoothMic.value = false
+            VoiceStateBus.notifyChanged()
+            Toast.makeText(this, getString(R.string.voice_bluetooth_mic_denied), Toast.LENGTH_LONG).show()
+        }
+    }
+
     /** 1.2.14: 보이스 터치(VOICE) 상태 */
     private val showVoiceTest = mutableStateOf(false)
     private val micPermissionGranted = mutableStateOf(false)
     private val voiceEnabled = mutableStateOf(false)
     private val voiceListenSeconds = mutableStateOf(MacroStore.DEFAULT_VOICE_LISTEN_SECONDS)
     private val voiceAlwaysListen = mutableStateOf(false)
+    /** 1.2.14 v19: `헤드셋 마이크 사용` 스위치 상태와 BLUETOOTH_CONNECT 허용 여부 */
+    private val voiceUseBluetoothMic = mutableStateOf(false)
+    private val bluetoothConnectGranted = mutableStateOf(false)
+    private var pendingBluetoothMicEnable = false
     private val voiceFloatingButton = mutableStateOf(false)
     private val showAlwaysListenNotice = mutableStateOf(false)
     private var pendingAlwaysListen = false
@@ -475,6 +500,7 @@ class MainActivity : ComponentActivity() {
                                     voiceAlwaysListen = voiceAlwaysListen.value,
                                     voiceAlwaysActive = VoiceStateBus.alwaysActive,
                                     voiceFloatingButton = voiceFloatingButton.value,
+                                    voiceUseBluetoothMic = voiceUseBluetoothMic.value,
                                     voiceListenSeconds = voiceListenSeconds.value,
                                     voiceCommandCount = voiceCommands.value.size,
                                     // 1.2.14 v17: 매크로 음성 명령어 목록 — 보드에서 편집하면 bindings.value 가 바뀌며 바로 반영됩니다.
@@ -488,6 +514,7 @@ class MainActivity : ComponentActivity() {
                                     onToggleVoice = ::handleToggleVoiceMaster,
                                     onToggleAlwaysListen = ::handleToggleAlwaysListen,
                                     onToggleVoiceFloating = ::handleToggleVoiceFloating,
+                                    onToggleUseBluetoothMic = ::handleToggleUseBluetoothMic,
                                     onRequestMicPermission = ::requestVoiceMicWithConsent,
                                     onOpenVoiceTest = {
                                         // 테스트 화면에서는 상시 듣기 루프를 잠시 멈춥니다(저장 값은 그대로).
@@ -961,6 +988,11 @@ class MainActivity : ComponentActivity() {
         voiceListenSeconds.value = store.voiceListenSeconds
         voiceAlwaysListen.value = store.voiceAlwaysListen
         voiceFloatingButton.value = store.voiceFloatingButton
+        // 1.2.14 v19: 헤드셋 마이크 사용 설정·BLUETOOTH_CONNECT 권한 상태
+        voiceUseBluetoothMic.value = store.voiceUseBluetoothMic
+        bluetoothConnectGranted.value = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) ==
+            PackageManager.PERMISSION_GRANTED
         voiceCommands.value = store.voiceCommands()
         inspectorScans.value = store.inspectorScans()
         hiddenAliases.value = store.voiceHiddenAliases()
@@ -1392,6 +1424,41 @@ class MainActivity : ComponentActivity() {
         if (!store.voiceAlwaysAutoResumeAllowed) return
         val service = RiderAccessibilityService.instance ?: return
         runCatching { service.startAlwaysListen() }
+    }
+
+    /**
+     * 1.2.14 v19: `헤드셋 마이크 사용` 스위치.
+     * ON: API 31+ 에서 BLUETOOTH_CONNECT 가 없으면 시스템 권한을 먼저 요청하고, 허용되면 ON 으로 저장합니다.
+     * OFF: 즉시 저장하고 이미 잡힌 통화 모드(HFP)·통화 장치를 바로 원복합니다.
+     */
+    private fun handleToggleUseBluetoothMic(enabled: Boolean) {
+        if (!enabled) {
+            pendingBluetoothMicEnable = false
+            store.voiceUseBluetoothMic = false
+            voiceUseBluetoothMic.value = false
+            VoiceTouchController.clearBluetoothRouting(this)
+            VoiceStateBus.notifyChanged()
+            Toast.makeText(this, getString(R.string.toast_voice_bluetooth_mic_off), Toast.LENGTH_SHORT).show()
+            return
+        }
+        val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingBluetoothMicEnable = true
+            val launched = runCatching {
+                bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+            }.isSuccess
+            if (!launched) {
+                pendingBluetoothMicEnable = false
+                Toast.makeText(this, getString(R.string.voice_bluetooth_mic_denied), Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        store.voiceUseBluetoothMic = true
+        voiceUseBluetoothMic.value = true
+        VoiceStateBus.notifyChanged()
+        Toast.makeText(this, getString(R.string.toast_voice_bluetooth_mic_on), Toast.LENGTH_SHORT).show()
     }
 
     /** 1.2.14: 리모콘 자체의 플로팅 ON/OFF 버튼 표시 스위치. */

@@ -309,6 +309,33 @@ object VoiceTelemetry {
         }
     }
 
+    /**
+     * 1.2.14 v19: 실행 결과가 아닌 짧은 진단 안내(예: 헤드셋 마이크 라우팅)를 최근 기록에만 남깁니다.
+     * 상시 듣기처럼 짧은 간격으로 세션이 다시 시작될 때 같은 줄이 쌓이지 않도록,
+     * 바로 위 기록과 동작·안내가 같으면 새 항목을 만들지 않고 시각만 갱신합니다.
+     */
+    fun publishInfo(action: String, note: String) = _state.update { current ->
+        val now = System.currentTimeMillis()
+        val top = current.logs.firstOrNull()
+        if (top != null && top.info && top.action == action && top.note == note) {
+            current.copy(logs = listOf(top.copy(atMillis = now)) + current.logs.drop(1))
+        } else {
+            val entry = VoiceLogEntry(
+                atMillis = now,
+                heard = "-",
+                matched = "-",
+                action = action,
+                elapsedMs = 0L,
+                success = true,
+                note = note,
+                candidates = emptyList(),
+                stateText = current.stateText,
+                info = true
+            )
+            current.copy(logs = (listOf(entry) + current.logs).take(MAX_LOGS))
+        }
+    }
+
     fun resetIdle() = _state.update {
         it.copy(
             kind = KIND_IDLE,

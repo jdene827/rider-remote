@@ -132,12 +132,31 @@ object GestureRunner {
             if (swipeDirection != null) {
                 return runAutoTextSwipe(service, binding, swipeDirection, visualLabel, onResult)
             }
-            val clickStatus = runCatching {
-                TextButtonClicker.clickWithResult(service, binding.keywords) { x, y ->
-                    // 글자를 찾아 누르는 자리도 시각화합니다(실제로 누른 노드의 중심).
-                    ExecutionVisual.tap(service, x, y, visualLabel)
+            // 1.2.14 v19: `자동(밀어서면 밀기)` — 찾은 글자·주변에 밀기 문구가 있으면 오른쪽 드래그(약 420ms),
+            // 없으면 기존과 똑같이 탭합니다.
+            val clickStatus = if (binding.autoTextSwipeAuto) {
+                val auto = runCatching {
+                    TextButtonClicker.autoAction(
+                        service,
+                        binding.keywords,
+                        onTap = { x, y -> ExecutionVisual.tap(service, x, y, visualLabel) },
+                        onSwipe = { fromX, fromY, toX, toY ->
+                            ExecutionVisual.swipe(service, fromX, fromY, toX, toY, visualLabel)
+                        }
+                    )
+                }.getOrNull()
+                if (auto?.swiped == true) {
+                    return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_auto_swiped))
                 }
-            }.getOrDefault(TextButtonClicker.ClickStatus.TEXT_NOT_FOUND)
+                auto?.clickStatus ?: TextButtonClicker.ClickStatus.TEXT_NOT_FOUND
+            } else {
+                runCatching {
+                    TextButtonClicker.clickWithResult(service, binding.keywords) { x, y ->
+                        // 글자를 찾아 누르는 자리도 시각화합니다(실제로 누른 노드의 중심).
+                        ExecutionVisual.tap(service, x, y, visualLabel)
+                    }
+                }.getOrDefault(TextButtonClicker.ClickStatus.TEXT_NOT_FOUND)
+            }
             when (clickStatus) {
                 TextButtonClicker.ClickStatus.CLICKED_PRIMARY ->
                     return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_clicked))

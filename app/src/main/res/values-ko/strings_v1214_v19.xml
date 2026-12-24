@@ -1,0 +1,13 @@
+<resources>
+    <!-- 1.2.14 v19: 블루투스 헤드셋 마이크 라우팅 (`헤드셋 마이크 사용` ON/OFF) -->
+    <string name="voice_bluetooth_mic_title">헤드셋 마이크 사용</string>
+    <string name="voice_bluetooth_mic_desc">ON이면 연결된 블루투스 헤드셋 마이크를 우선 사용해요. 통화 모드(HFP) 전환으로 음악 음질이 낮아지거나 연결이 없으면 폰 마이크로 자동 대체됩니다.</string>
+    <string name="voice_bluetooth_mic_denied">블루투스 권한을 허용하지 않아 폰 마이크를 사용합니다.</string>
+    <string name="toast_voice_bluetooth_mic_on">헤드셋 마이크 사용 ON — 듣기를 시작하면 연결된 헤드셋 마이크를 씁니다.</string>
+    <string name="toast_voice_bluetooth_mic_off">헤드셋 마이크 사용 OFF — 폰 마이크를 씁니다.</string>
+
+    <!-- 1.2.14 v19: 리모콘 글자 찾기 매크로 — 글자 찾은 뒤 동작 「자동(밀어서면 밀기)」 -->
+    <string name="macro_text_action_auto">자동(밀어서면 밀기)</string>
+    <string name="macro_text_action_auto_desc">찾은 글자나 주변에 "밀어서·슬라이드·밀기" 문구가 있으면 오른쪽으로 밀고, 없으면 누릅니다.</string>
+    <string name="diag_autotext_auto_swiped">글자 찾음 · 밀어서 문구 감지 → 오른쪽으로 밈</string>
+</resources>

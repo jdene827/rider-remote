@@ -24,6 +24,7 @@ import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.VoiceAlwaysPolicy
 import com.jdene.riderremote.data.VoiceBeepMutePolicy
+import com.jdene.riderremote.data.VoiceBluetoothMicPolicy
 import com.jdene.riderremote.data.VoiceFailureStage
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoicePartialCommitPolicy
@@ -144,6 +145,9 @@ object VoiceTouchController {
     /** 1.2.14 v11: 안전 최대치(12초) 원복 타이머 — 어떤 이유로 원복 예약을 놓쳐도 무조건 원복합니다. */
     private var beepSafetyRunnable: Runnable? = null
 
+    /** 1.2.14 v19: 이번 세션에서 블루투스 헤드셋 마이크로 라우팅했는지 (원복 판단용) */
+    private var bluetoothMicActive = false
+
     val isListening: Boolean get() = listening
 
     /** 1.2.14: 상시 듣기 루프가 돌고 있는지 */
@@ -246,6 +250,8 @@ object VoiceTouchController {
     private fun stopAlwaysInternal() {
         val wasActive = alwaysOn || restartScheduled
         alwaysOn = false
+        // 1.2.14 v19: 상시 듣기 종료 — 통화 모드(HFP)를 원복합니다.
+        clearBluetoothMicRouting()
         cancelRestartSchedule()
         consecutiveErrors = 0
         alwaysListener = null
@@ -445,6 +451,9 @@ object VoiceTouchController {
             val rec = SpeechRecognizer.createSpeechRecognizer(ctx)
             recognizer = rec
             rec.setRecognitionListener(listenerFor(mySession))
+            // 1.2.14 v19: 헤드셋 마이크 사용 ON 이면 `startListening()` 전에 블루투스 헤드셋 마이크로
+            // 라우팅합니다(상시 듣기 자동 재시작 포함). 실패·미연결·권한 없음이면 조용히 폰 마이크로 대체합니다.
+            applyBluetoothMicRouting(ctx)
             // 1.2.14 v9: 현재 `STREAM_SYSTEM`·`STREAM_NOTIFICATION` 중 허용된 스트림만 아주 짧게 음소거합니다.
             // (RING·ALARM·MUSIC 은 절대 건드리지 않습니다)
             muteBeepStreams(ctx)
@@ -628,6 +637,8 @@ object VoiceTouchController {
                         stopRequested = true
                         stopRequestedAt = now
                         runCatching { recognizer?.stopListening() }
+                        // 1.2.14 v19: 듣기 중지를 요청한 순간에도 통화 모드(HFP)가 남지 않도록 바로 원복합니다.
+                        clearBluetoothMicRouting()
                         // 1.2.14 v11: stopListening() 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
                         scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.STOP_LISTENING)
                         VoiceTelemetry.setKind(VoiceTelemetry.KIND_PROCESSING, "무음 조기 종료 · 인식 중…")
@@ -662,6 +673,7 @@ object VoiceTouchController {
     /** 사용자가 중지(또는 두 번 눌러 취소): 리스너에 onFinished 를 알립니다. 상시 듣기 루프도 즉시 멈춥니다. */
     fun cancel() {
         runOnMain {
+            clearBluetoothMicRouting()
             if (alwaysOn || restartScheduled) {
                 // 1.2.14 v6 수정: 일시 정지는 상시 듣기 루프만 멈추고 저장값(voiceAlwaysListen)은 유지합니다.
                 // 저장값을 끄는 것은 사용자가 상시 듣기 스위치를 OFF 할 때뿐입니다.
@@ -709,10 +721,13 @@ object VoiceTouchController {
             // 1.2.14 v11: 접근성 서비스 해제·앱 종료 시에는 누수 방지를 위해 예약(450ms)을 기다리지 않고
             // 즉시 원복합니다. (사용자가 원래 음소거해 둔 스트림은 restoreBeepStreams 가 풀지 않습니다)
             restoreBeepStreams()
+            // 1.2.14 v19: 접근성 서비스 해제·앱 종료 시에도 통화 모드(HFP)를 반드시 원복합니다.
+            clearBluetoothMicRouting()
         }
     }
 
     private fun cancelInternal(reason: String) {
+        clearBluetoothMicRouting()
         if (alwaysOn || restartScheduled) {
             // 1.2.14 v6 수정: 상시 듣기 중 VOICE 버튼을 눌러 취소해도(일시 정지)
             // 저장값(voiceAlwaysListen)을 영구히 false 로 덮어쓰지 않습니다.
@@ -862,6 +877,8 @@ object VoiceTouchController {
             runCatching { rec.cancel() }
             runCatching { rec.destroy() }
         }
+        // 1.2.14 v19: 세션 정리 때는 반드시 통화 모드(HFP)·통화 장치를 원복합니다.
+        clearBluetoothMicRouting()
         // 1.2.14 v11: 오디오 포커스는 요청하지 않았으므로 반납할 것도 없습니다.
         // 세션 정리 때도 즉시 풀지 않고 450ms 뒤 원복을 예약해 종료 비프음을 덮습니다.
         // (접근성 서비스 해제·앱 종료 경로는 [release] 가 즉시 원복합니다.)
@@ -942,6 +959,134 @@ object VoiceTouchController {
     }
 
     // ------------------------------------------------------------------ 진동·마이크 서비스
+
+    // ------------------------------------------------------------------ 1.2.14 v19: 블루투스 헤드셋 마이크 라우팅
+
+    private fun bluetoothConnectGranted(ctx: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            // API 30 이하의 BLUETOOTH 는 설치 시 부여되는 일반 권한입니다.
+            true
+        }
+
+    /**
+     * 1.2.14 v19: `헤드셋 마이크 사용` ON 이면 `startListening()` 전에 연결된 블루투스 헤드셋 마이크로
+     * 라우팅합니다(상시 듣기 자동 재시작 포함). 권한 없음·미연결·실패는 모두 조용히 폰 마이크로 대체합니다.
+     */
+    @SuppressLint("MissingPermission")
+    private fun applyBluetoothMicRouting(ctx: Context) {
+        val useBluetoothMic = runCatching { MacroStore(ctx).voiceUseBluetoothMic }.getOrDefault(false)
+        val granted = bluetoothConnectGranted(ctx)
+        val mode = VoiceBluetoothMicPolicy.routingMode(useBluetoothMic, Build.VERSION.SDK_INT, granted)
+        if (mode == VoiceBluetoothMicPolicy.RoutingMode.NONE) {
+            if (useBluetoothMic) {
+                reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.NO_PERMISSION)
+            }
+            return
+        }
+        val am = try {
+            ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        } catch (_: Throwable) {
+            null
+        }
+        if (am == null) {
+            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.FAILED)
+            return
+        }
+        try {
+            when (mode) {
+                VoiceBluetoothMicPolicy.RoutingMode.COMMUNICATION_DEVICE -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val devices = am.availableCommunicationDevices
+                        val candidates = devices.map {
+                            VoiceBluetoothMicPolicy.Device(type = it.type, id = it.id)
+                        }
+                        val picked = VoiceBluetoothMicPolicy.selectDevice(candidates)
+                        if (picked == null) {
+                            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.NO_DEVICE)
+                            return
+                        }
+                        val device = devices.firstOrNull { it.id == picked.id }
+                            ?: devices.firstOrNull { it.type == picked.type }
+                        if (device == null) {
+                            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.NO_DEVICE)
+                            return
+                        }
+                        if (am.setCommunicationDevice(device)) {
+                            bluetoothMicActive = true
+                            reportBluetoothMicOutcome(
+                                VoiceBluetoothMicPolicy.routedOutcome(device.type),
+                                runCatching { device.productName?.toString() }.getOrNull()
+                            )
+                        } else {
+                            bluetoothMicActive = false
+                            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.FAILED)
+                        }
+                    }
+                }
+                VoiceBluetoothMicPolicy.RoutingMode.LEGACY_SCO -> {
+                    @Suppress("DEPRECATION")
+                    am.startBluetoothSco()
+                    @Suppress("DEPRECATION")
+                    am.isBluetoothScoOn = true
+                    bluetoothMicActive = true
+                    reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.ROUTED_SCO)
+                }
+                else -> {}
+            }
+        } catch (t: Throwable) {
+            bluetoothMicActive = false
+            Log.i(TAG, "bluetooth mic routing skipped: ${t.javaClass.simpleName}: ${t.message}")
+            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.FAILED)
+        }
+    }
+
+    private fun reportBluetoothMicOutcome(
+        outcome: VoiceBluetoothMicPolicy.RouteOutcome,
+        deviceName: String? = null
+    ) {
+        VoiceTelemetry.publishInfo(
+            VoiceBluetoothMicPolicy.LOG_ACTION,
+            VoiceBluetoothMicPolicy.logNote(outcome, deviceName)
+        )
+    }
+
+    /**
+     * 1.2.14 v19: 블루투스 헤드셋 마이크 라우팅을 원복합니다.
+     * API 31+ 는 `clearCommunicationDevice()`, 이하는 `stopBluetoothSco()` + `isBluetoothScoOn = false`.
+     * 모든 호출을 try/catch 로 감싸 앱이 절대 죽지 않게 합니다.
+     */
+    private fun clearBluetoothMicRouting(context: Context? = null) {
+        val ctx = appCtx ?: context?.applicationContext ?: return
+        try {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            if (am != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching { am.clearCommunicationDevice() }
+                } else {
+                    @Suppress("DEPRECATION")
+                    runCatching { am.stopBluetoothSco() }
+                    @Suppress("DEPRECATION")
+                    runCatching { am.isBluetoothScoOn = false }
+                }
+            }
+        } catch (t: Throwable) {
+            Log.i(TAG, "bluetooth mic clear skipped: ${t.javaClass.simpleName}: ${t.message}")
+        }
+        if (bluetoothMicActive) Log.i(TAG, "bluetooth mic routing cleared")
+        bluetoothMicActive = false
+    }
+
+    /** 1.2.14 v19: 설정을 OFF 로 바꿈 등 외부에서 즉시 라우팅을 원복할 때 부릅니다. */
+    fun clearBluetoothRouting(context: Context? = null) {
+        val ctx = context?.applicationContext
+        runOnMain {
+            if (appCtx == null && ctx != null) appCtx = ctx
+            clearBluetoothMicRouting(ctx)
+        }
+    }
 
     // ------------------------------------------------------------------ 1.2.14 v10 → v11: "띠링" 비프음 항상 자동 음소거
 

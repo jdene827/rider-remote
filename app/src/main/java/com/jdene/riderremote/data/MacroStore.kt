@@ -65,6 +65,15 @@ class MacroStore(context: Context) {
         get() = prefs.getBoolean(KEY_VOICE_FLOATING, false)
         set(value) = prefs.edit().putBoolean(KEY_VOICE_FLOATING, value).apply()
 
+    /**
+     * 1.2.14 v19: 보이스 터치 `헤드셋 마이크 사용` — 기본값 OFF.
+     * ON 이면 듣기 시작 전에 연결된 블루투스 헤드셋 마이크로 라우팅하고,
+     * 없으면 폰 마이크로 조용히 대체합니다. 세션 종료·중지 때 통화 모드(HFP)를 원복합니다.
+     */
+    var voiceUseBluetoothMic: Boolean
+        get() = prefs.getBoolean(KEY_VOICE_USE_BLUETOOTH_MIC, false)
+        set(value) = prefs.edit().putBoolean(KEY_VOICE_USE_BLUETOOTH_MIC, value).apply()
+
     /** 플로팅 ON/OFF 버튼의 마지막 화면 위치(px). -1 이면 아직 정하지 않음(기본 위치 사용). */
     var voiceFloatingX: Int
         get() = prefs.getInt(KEY_VOICE_FLOATING_X, -1)
@@ -955,6 +964,7 @@ class MacroStore(context: Context) {
         const val KEY_VOICE_ALWAYS_LISTEN = "voice_always_listen"
         const val KEY_VOICE_ALWAYS_AUTO_RESUME_ALLOWED = "voice_always_auto_resume_allowed"
         const val KEY_VOICE_FLOATING = "voice_floating_button"
+        const val KEY_VOICE_USE_BLUETOOTH_MIC = "voice_use_bluetooth_mic"
         const val KEY_VOICE_FLOATING_X = "voice_floating_x"
         const val KEY_VOICE_FLOATING_Y = "voice_floating_y"
         const val KEY_VOICE_COMMANDS = "voice_custom_commands"

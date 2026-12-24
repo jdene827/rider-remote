@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import com.jdene.riderremote.data.AutoTextSlidePolicy
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.ScreenPoint
@@ -75,6 +76,14 @@ object TextButtonClicker {
         /** 탐색할 수 있는 창 루트가 없습니다. */
         NO_ROOTS
     }
+
+    /** 1.2.14 v19: `자동(밀어서면 밀기)` 실행 결과 */
+    data class AutoActionOutcome(
+        /** 밀어서 문구를 찾아 오른쪽 드래그를 보냈으면 true */
+        val swiped: Boolean,
+        /** 탭 경로로 처리했을 때의 결과 (밀기로 처리했으면 null) */
+        val clickStatus: ClickStatus? = null
+    )
 
     private class RootEntry(
         val root: AccessibilityNodeInfo,
@@ -299,6 +308,138 @@ object TextButtonClicker {
         val (from, to) = AutoTextSwipe.path(bounds, direction, screenWidth, screenHeight)
         runCatching { onPath?.invoke(from.x, from.y, to.x, to.y) }
         return swipeAt(service, from, to, AutoTextSwipe.durationMs(direction))
+    }
+
+    /**
+     * 1.2.14 v19: 글자를 찾은 뒤 `자동(밀어서면 밀기)`.
+     *
+     * 찾은 글자 자체 · 부모 최대 4단계 · 같은 행 형제 글자에 `밀어서`·`슬라이드`·`밀기` 문구가 있으면
+     * `AutoTextSwipe.path(bounds, RIGHT, …)` 로 약 420ms 오른쪽으로 밀고, 없으면 기존처럼 누릅니다.
+     * 판정은 [AutoTextSlidePolicy] · 문구는 [com.jdene.riderremote.data.VoiceMatchPolicy.hasSlideKeyword] 를 재사용합니다.
+     */
+    fun autoAction(
+        service: AccessibilityService,
+        keywords: List<String>,
+        onTap: ((Float, Float) -> Unit)? = null,
+        onSwipe: ((Float, Float, Float, Float) -> Unit)? = null
+    ): AutoActionOutcome {
+        val node = findMatchNode(service, keywords)
+        val bounds = node?.let { usableBounds(it) }
+        if (node != null && bounds != null && hasSlideCueAround(node, bounds)) {
+            val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+            val (from, to) = AutoTextSwipe.path(bounds, SwipeDirection.RIGHT, screenWidth, screenHeight)
+            runCatching { onSwipe?.invoke(from.x, from.y, to.x, to.y) }
+            val swiped = swipeAt(service, from, to, AutoTextSwipe.durationMs(SwipeDirection.RIGHT))
+            if (swiped) {
+                return AutoActionOutcome(swiped = true)
+            }
+            // 오른쪽 드래그 제스처 전달이 실패했으면 기존 탭 경로로 이어서 시도합니다.
+        }
+        val status = clickWithResult(service, keywords, onTap)
+        return AutoActionOutcome(swiped = false, clickStatus = status)
+    }
+
+    /** 찾은 글자 주변(자체 · 부모 최대 [AutoTextSlidePolicy.MAX_PARENT_LEVELS]단계 · 같은 행 형제)에 밀기 문구가 있는지. */
+    private fun hasSlideCueAround(node: AccessibilityNodeInfo, anchorBounds: Rect): Boolean {
+        val ownTexts = nodeTexts(node)
+        val parentTexts = ArrayList<String>()
+        val siblingTexts = ArrayList<String>()
+        val ay = anchorBounds.exactCenterY()
+        val ah = anchorBounds.height().toFloat()
+
+        var current: AccessibilityNodeInfo? = node
+        var levels = 0
+        while (current != null && levels < AutoTextSlidePolicy.MAX_PARENT_LEVELS) {
+            val child = current
+            val parent = runCatching { child.parent }.getOrNull() ?: break
+            parentTexts.addAll(nodeTexts(parent))
+            val count = runCatching { parent.childCount }.getOrDefault(0)
+            for (i in 0 until count) {
+                val sibling = runCatching { parent.getChild(i) }.getOrNull() ?: continue
+                if (sibling == child) continue
+                val sb = Rect()
+                runCatching { sibling.getBoundsInScreen(sb) }
+                if (sb.width() <= 0 || sb.height() <= 0) continue
+                if (!AutoTextSlidePolicy.isSameRow(ay, ah, sb.exactCenterY(), sb.height().toFloat())) continue
+                collectTextsBounded(sibling, siblingTexts)
+            }
+            current = parent
+            levels++
+        }
+        return AutoTextSlidePolicy.shouldSwipeRight(ownTexts, parentTexts, siblingTexts)
+    }
+
+    /** 형제 노드 안쪽 글자를 짧게(깊이 2 · 최대 24개 노드) 모읍니다. */
+    private fun collectTextsBounded(root: AccessibilityNodeInfo, out: MutableList<String>) {
+        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Int>>()
+        stack.addFirst(root to 0)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 24) {
+            val (node, depth) = stack.removeFirst()
+            visited++
+            out.addAll(nodeTexts(node))
+            if (depth >= 2) continue
+            val count = runCatching { node.childCount }.getOrDefault(0)
+            for (i in 0 until count) {
+                val c = runCatching { node.getChild(i) }.getOrNull() ?: continue
+                stack.addFirst(c to depth + 1)
+            }
+        }
+    }
+
+    /**
+     * 1.2.14 v19: [findBounds] 와 같은 순서(플랫폼 API → 버튼 모양 DFS → 전체 DFS)로
+     * 매칭되는 글자 노드 자체를 찾습니다. 주변 문구를 읽기 위해 노드가 필요할 때 씁니다.
+     */
+    private fun findMatchNode(service: AccessibilityService, keywords: List<String>): AccessibilityNodeInfo? {
+        val cleaned = TextClickPolicy.cleanedKeywords(keywords)
+        if (cleaned.isEmpty()) return null
+        val roots = collectRootEntries(service).map { it.root }
+        if (roots.isEmpty()) return null
+        val ownPackage = runCatching { service.packageName?.toString() }.getOrNull()
+
+        for (root in roots) {
+            for (keyword in cleaned) {
+                val hits = runCatching { root.findAccessibilityNodeInfosByText(keyword) }.getOrNull().orEmpty()
+                val visible = hits.filter { it.isVisibleToUser && !isOwnPackage(it, ownPackage) }
+                val ordered = visible.filter { isButtonLike(it, primaryAncestors(it)) } +
+                    visible.filterNot { isButtonLike(it, primaryAncestors(it)) }
+                for (node in ordered) {
+                    if (matchesKeyword(node, cleaned, requireButtonLike = false) && usableBounds(node) != null) {
+                        return node
+                    }
+                }
+            }
+        }
+        findMatchNodeDfs(roots, cleaned, ownPackage, requireButtonLike = true)?.let { return it }
+        return findMatchNodeDfs(roots, cleaned, ownPackage, requireButtonLike = false)
+    }
+
+    private fun findMatchNodeDfs(
+        roots: List<AccessibilityNodeInfo>,
+        keywords: List<String>,
+        ownPackage: String?,
+        requireButtonLike: Boolean
+    ): AccessibilityNodeInfo? {
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in roots.indices.reversed()) {
+            stack.addFirst(roots[i])
+        }
+        var visited = 0
+        while (stack.isNotEmpty() && visited < MAX_VISITED_NODES) {
+            val node = stack.removeFirst()
+            visited++
+            if (node.isVisibleToUser && !isOwnPackage(node, ownPackage) &&
+                matchesKeyword(node, keywords, requireButtonLike) && usableBounds(node) != null
+            ) {
+                return node
+            }
+            val childCount = node.childCount
+            for (i in (childCount - 1) downTo 0) {
+                node.getChild(i)?.let { stack.addFirst(it) }
+            }
+        }
+        return null
     }
 
     private fun findBoundsByPlatformApi(

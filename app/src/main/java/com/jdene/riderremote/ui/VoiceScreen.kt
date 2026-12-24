@@ -83,6 +83,8 @@ fun VoiceScreen(
     voiceAlwaysListen: Boolean,
     voiceAlwaysActive: Boolean,
     voiceFloatingButton: Boolean,
+    /** 1.2.14 v19: 블루투스 헤드셋 마이크 우선 사용(`헤드셋 마이크 사용`) — 기본 OFF */
+    voiceUseBluetoothMic: Boolean = false,
     voiceListenSeconds: Int,
     voiceCommandCount: Int,
     /** 1.2.14 v17: 보드 매크로에 붙인 음성 명령어 별칭 목록(예: `지도`, `배민켜`) */
@@ -93,6 +95,8 @@ fun VoiceScreen(
     onToggleVoice: (Boolean) -> Unit,
     onToggleAlwaysListen: (Boolean) -> Unit,
     onToggleVoiceFloating: (Boolean) -> Unit,
+    /** 1.2.14 v19: 헤드셋 마이크 사용 스위치 — ON 시 BLUETOOTH_CONNECT 권한 요청을 거칩니다 */
+    onToggleUseBluetoothMic: (Boolean) -> Unit = {},
     onRequestMicPermission: () -> Unit,
     onOpenVoiceTest: () -> Unit,
     onOpenVoiceCommands: () -> Unit,
@@ -248,6 +252,14 @@ fun VoiceScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                    )
+                    VoiceTileDivider()
+                    // 1.2.14 v19: 블루투스 헤드셋 마이크 라우팅 스위치 (기본 OFF)
+                    VoiceSwitchTile(
+                        title = stringResource(R.string.voice_bluetooth_mic_title),
+                        description = stringResource(R.string.voice_bluetooth_mic_desc),
+                        checked = voiceUseBluetoothMic,
+                        onCheckedChange = onToggleUseBluetoothMic
                     )
                 }
             }

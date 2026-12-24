@@ -167,10 +167,15 @@ fun MacroEditDialog(
     var fallbackToCoordinate by rememberSaveable {
         mutableStateOf(initialBinding?.fallbackToCoordinate ?: true)
     }
-    /** 1.2.5: 글자 인식 뒤 동작 — 빈 문자열이면 `누르기(기본)` */
+    /** 1.2.5: 글자 인식 뒤 동작 — 빈 문자열이면 `누르기(기본)`, `AUTO` 면 `자동(밀어서면 밀기)` */
     var autoTextSwipeName by rememberSaveable {
-        mutableStateOf(initialBinding?.autoTextSwipeDirection?.name.orEmpty())
+        mutableStateOf(
+            if (initialBinding?.autoTextSwipeAuto == true) AUTO_TEXT_SWIPE_AUTO
+            else initialBinding?.autoTextSwipeDirection?.name.orEmpty()
+        )
     }
+    /** 1.2.14 v19: 글자 찾은 뒤 `자동(밀어서면 밀기)` 선택 여부 */
+    val autoTextAuto: Boolean = autoTextSwipeName == AUTO_TEXT_SWIPE_AUTO
     /** 1.2.14 v17: 매크로를 말로 실행하는 음성 명령어(선택) — 예: `지도, 네이버` */
     var voiceTriggerText by rememberSaveable {
         mutableStateOf(initialBinding?.voiceTrigger.orEmpty())
@@ -705,9 +710,15 @@ fun MacroEditDialog(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 FilterChip(
-                                    selected = autoTextSwipe == null,
+                                    selected = autoTextSwipe == null && !autoTextAuto,
                                     onClick = { autoTextSwipeName = "" },
                                     label = { Text(stringResource(R.string.macro_text_action_tap)) }
+                                )
+                                // 1.2.14 v19: 자동(밀어서면 밀기) — 주변에 밀기 문구가 있으면 오른쪽 드래그, 없으면 탭
+                                FilterChip(
+                                    selected = autoTextAuto,
+                                    onClick = { autoTextSwipeName = AUTO_TEXT_SWIPE_AUTO },
+                                    label = { Text(stringResource(R.string.macro_text_action_auto)) }
                                 )
                                 TEXT_SWIPE_CHOICES.forEach { direction ->
                                     FilterChip(
@@ -718,10 +729,10 @@ fun MacroEditDialog(
                                 }
                             }
                             Text(
-                                text = if (autoTextSwipe == null) {
-                                    stringResource(R.string.macro_text_action_tap_desc)
-                                } else {
-                                    stringResource(R.string.macro_text_action_swipe_desc)
+                                text = when {
+                                    autoTextAuto -> stringResource(R.string.macro_text_action_auto_desc)
+                                    autoTextSwipe == null -> stringResource(R.string.macro_text_action_tap_desc)
+                                    else -> stringResource(R.string.macro_text_action_swipe_desc)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1188,6 +1199,8 @@ fun MacroEditDialog(
                                 fallbackToCoordinate = if (actionType == ActionType.AUTO_TEXT) fallbackToCoordinate else true,
                                 // 1.2.5: 글자를 찾은 뒤 미는 방향 (누르기면 null)
                                 autoTextSwipeDirection = if (actionType == ActionType.AUTO_TEXT) autoTextSwipe else null,
+                                // 1.2.14 v19: 자동(밀어서면 밀기)
+                                autoTextSwipeAuto = if (actionType == ActionType.AUTO_TEXT) autoTextAuto else false,
                                 // 1.2.4: 프리셋을 고르지 않았으면 `직접설정`으로 남겨 보드에 그대로 보이게 합니다.
                                 preset = (preset ?: DeliveryPreset.CUSTOM).name,
                                 launchPackage = if (isLaunch) launchPackage.takeIf { it.isNotBlank() } else null,
@@ -1269,3 +1282,6 @@ private val TEXT_SWIPE_CHOICES = listOf(
     SwipeDirection.UP,
     SwipeDirection.DOWN
 )
+
+/** 1.2.14 v19: 글자 찾은 뒤 동작 `자동(밀어서면 밀기)` 선택 값(방향 enum이 아님) */
+private const val AUTO_TEXT_SWIPE_AUTO = "AUTO"

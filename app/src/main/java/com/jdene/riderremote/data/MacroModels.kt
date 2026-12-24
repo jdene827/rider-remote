@@ -100,6 +100,14 @@ data class MacroBinding(
      */
     val autoTextSwipeDirection: SwipeDirection? = null,
     /**
+     * 1.2.14 v19: `글자 찾은 뒤 동작 = 자동(밀어서면 밀기)`.
+     *
+     * true 이면 글자를 찾은 뒤 주변(자기 글자·부모 최대 4단계·같은 행 형제)에
+     * `밀어서`·`슬라이드`·`밀기` 문구가 있을 때만 오른쪽으로 밀고, 없으면 누릅니다.
+     * 예전 저장 매크로에는 이 값이 없어 `false` → 그대로 탭/방향 스와이프로 동작합니다(하위 호환).
+     */
+    val autoTextSwipeAuto: Boolean = false,
+    /**
      * 1.2.14 v17: 이 매크로를 말로 실행하는 음성 명령어(선택).
      *
      * 쉼표(,)로 별칭을 여러 개 넣을 수 있습니다(예: `"지도, 네이버"`).
@@ -153,6 +161,8 @@ data class MacroBinding(
         put("launchLabel", launchLabel ?: JSONObject.NULL)
         put("groupId", groupId)
         put("autoTextSwipeDirection", autoTextSwipeDirection?.name ?: JSONObject.NULL)
+        // 1.2.14 v19: 자동(밀어서면 밀기) — 예전 저장 JSON에는 없어 false 로 읽힙니다.
+        put("autoTextSwipeAuto", autoTextSwipeAuto)
         // 1.2.14 v17: 매크로 음성 명령어 — 없으면 null 로 저장해 예전 JSON과 같은 모양을 유지합니다.
         put("voiceTrigger", voiceTrigger ?: JSONObject.NULL)
         if (extraTargetPackages.isNotEmpty()) {
@@ -235,6 +245,8 @@ data class MacroBinding(
                 autoTextSwipeDirection = json.optString("autoTextSwipeDirection")
                     .takeIf { it.isNotBlank() && it != "null" }
                     ?.let { raw -> runCatching { SwipeDirection.valueOf(raw) }.getOrNull() },
+                // 1.2.14 v19: 이 값이 없는 예전 매크로는 false → 기존처럼 누르기/방향 스와이프.
+                autoTextSwipeAuto = json.optBoolean("autoTextSwipeAuto", false),
                 // 1.2.14 v17: 예전 저장 JSON·백업에는 이 값이 없어 `optString("voiceTrigger", "")` → null 로 읽힙니다.
                 // `ActionType.VOICE` 는 음성 명령어를 보관하지 않습니다(재귀 실행 방지).
                 voiceTrigger = if (actionType == ActionType.VOICE) {
