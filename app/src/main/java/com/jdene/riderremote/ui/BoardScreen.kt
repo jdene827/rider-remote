@@ -1337,6 +1337,17 @@ private fun PressActionRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                // 1.2.14 v17: 이 매크로의 음성 명령어 배지(예: `🎙 지도, 네이버`)
+                macroVoiceBadge(binding)?.let { voiceBadge ->
+                    Text(
+                        text = voiceBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 // 1.2.5: 이 앱 전용이 아니라 앱미지정(공통)에서 물려받은 동작임을 표시합니다.
                 if (commonBadge != null) {
                     Surface(
@@ -1508,7 +1519,9 @@ private fun BoardSlotView(
             val scope = if (isCommonMacro(macro)) commonScope else appScope
             val pressText = pressLabel(macro.pressType)
             val actionText = macroActionSummary(macro)
-            parts.add("$pressText $actionText($scope)")
+            // 1.2.14 v17: 음성 명령어가 있으면 스크린리더 설명에도 함께 읽어 줍니다.
+            val voiceText = macroVoiceBadge(macro)?.let { " $it" }.orEmpty()
+            parts.add("$pressText $actionText$voiceText($scope)")
         }
         "$keyText · " + parts.joinToString(", ")
     }
@@ -1678,8 +1691,13 @@ private fun BoardSlotView(
                                     }
                                 }
                                 // 자리가 좁으면 어떤 누름 방식이 들어 있는지만 보여 줍니다.
+                                // 1.2.14 v17: 음성 명령어가 있으면 좁은 슬롯에서도 `🎙 지도` 를 함께 보여 줍니다.
+                                val compactVoices = ArrayList<String>(macros.size)
+                                macros.forEach { macro -> macroVoiceBadge(macro)?.let { compactVoices.add(it) } }
+                                val compactText = pressNames.joinToString(" · ") +
+                                    if (compactVoices.isNotEmpty()) " · " + compactVoices.distinct().joinToString(", ") else ""
                                 Text(
-                                    text = pressNames.joinToString(" · "),
+                                    text = compactText,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
@@ -1714,8 +1732,12 @@ private fun BoardSlotView(
                                         Spacer(Modifier.width(3.dp))
                                         // 1.2.4: `한 번 · 직접설정`, `두 번 · 수락`, `길게 · 앱실행(배달의민족)`
                                         // 1.2.7: 공통 여부는 앞의 점 색으로 구분하므로 `· 공통` 글자는 뺍니다.
+                                        // 1.2.14 v17: 음성 명령어가 있으면 한 줄 뒤에 ` · 🎙 지도` 배지를 붙입니다.
+                                        val voiceBadge = macroVoiceBadge(macro)
+                                        val lineText = pressLabel(macro.pressType) + " · " + macroActionSummary(macro) +
+                                            if (voiceBadge != null) " · $voiceBadge" else ""
                                         Text(
-                                            text = pressLabel(macro.pressType) + " · " + macroActionSummary(macro),
+                                            text = lineText,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,

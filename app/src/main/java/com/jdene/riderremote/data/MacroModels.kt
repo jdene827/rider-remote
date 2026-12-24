@@ -98,7 +98,15 @@ data class MacroBinding(
      * null 이면 예전처럼 찾은 글자를 누르고(탭), 값이 있으면 글자 노드의 위치를 기준으로
      * 그 방향으로 스와이프합니다(예: 쿠팡이츠 `수락` 슬라이더를 오른쪽으로 밀기).
      */
-    val autoTextSwipeDirection: SwipeDirection? = null
+    val autoTextSwipeDirection: SwipeDirection? = null,
+    /**
+     * 1.2.14 v17: 이 매크로를 말로 실행하는 음성 명령어(선택).
+     *
+     * 쉼표(,)로 별칭을 여러 개 넣을 수 있습니다(예: `"지도, 네이버"`).
+     * 공백·대소문자는 정규화해 비교하며(`MacroVoiceTriggerPolicy`), `ActionType.VOICE`
+     * 매크로에는 붙이지 않습니다(음성 명령이 다시 듣기를 시작하는 재귀 실행 방지).
+     */
+    val voiceTrigger: String? = null
 ) {
     val launchDisplayName: String
         get() = launchLabel?.takeIf { it.isNotBlank() }
@@ -145,6 +153,8 @@ data class MacroBinding(
         put("launchLabel", launchLabel ?: JSONObject.NULL)
         put("groupId", groupId)
         put("autoTextSwipeDirection", autoTextSwipeDirection?.name ?: JSONObject.NULL)
+        // 1.2.14 v17: 매크로 음성 명령어 — 없으면 null 로 저장해 예전 JSON과 같은 모양을 유지합니다.
+        put("voiceTrigger", voiceTrigger ?: JSONObject.NULL)
         if (extraTargetPackages.isNotEmpty()) {
             put("extraTargetPackages", JSONArray(extraTargetPackages))
         }
@@ -185,6 +195,8 @@ data class MacroBinding(
             }
             val extraPackages = rawExtraPackages.take(pairedCount)
             val extraLabels = if (hasExtraLabels) rawExtraLabels.take(pairedCount) else emptyList()
+            val actionType = runCatching { ActionType.valueOf(json.optString("actionType")) }
+                .getOrDefault(ActionType.TAP)
 
             return MacroBinding(
                 id = json.optString("id"),
@@ -195,8 +207,7 @@ data class MacroBinding(
                     .takeIf { it.isNotBlank() && it != "null" },
                 targetLabel = json.optString("targetLabel")
                     .takeIf { it.isNotBlank() && it != "null" },
-                actionType = runCatching { ActionType.valueOf(json.optString("actionType")) }
-                    .getOrDefault(ActionType.TAP),
+                actionType = actionType,
                 start = ScreenPoint(
                     json.optDouble("startX", 0.0).toFloat(),
                     json.optDouble("startY", 0.0).toFloat()
@@ -223,7 +234,14 @@ data class MacroBinding(
                 // 1.2.5: 이 값이 없는 예전 매크로는 그대로 `누르기`로 읽습니다.
                 autoTextSwipeDirection = json.optString("autoTextSwipeDirection")
                     .takeIf { it.isNotBlank() && it != "null" }
-                    ?.let { raw -> runCatching { SwipeDirection.valueOf(raw) }.getOrNull() }
+                    ?.let { raw -> runCatching { SwipeDirection.valueOf(raw) }.getOrNull() },
+                // 1.2.14 v17: 예전 저장 JSON·백업에는 이 값이 없어 `optString("voiceTrigger", "")` → null 로 읽힙니다.
+                // `ActionType.VOICE` 는 음성 명령어를 보관하지 않습니다(재귀 실행 방지).
+                voiceTrigger = if (actionType == ActionType.VOICE) {
+                    null
+                } else {
+                    MacroVoiceTriggerPolicy.fromJsonField(json.optString("voiceTrigger", ""))
+                }
             )
         }
 

@@ -11,7 +11,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import com.jdene.riderremote.R
+import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.DisplayGeometry
+import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.VoiceCommandKind
@@ -20,6 +22,7 @@ import com.jdene.riderremote.data.VoiceFailureStage
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoiceTelemetry
 import com.jdene.riderremote.data.perMilleToPx
+import com.jdene.riderremote.ui.macroVoiceName
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -154,10 +157,14 @@ object VoiceActionEngine {
         val customCommands = runCatching { store?.voiceCommands() }.getOrNull().orEmpty()
         // 1.2.14 v13: 숨은 이름 별칭 — 말하기 편한 단어로 스캔된 숨은 아이콘 버튼을 누름
         val hiddenAliases = runCatching { store?.voiceHiddenAliases() }.getOrNull().orEmpty()
+        // 1.2.14 v17: 음성 명령어(`voiceTrigger`)가 붙은 보드 매크로 — 커스텀 명령 다음 우선순위
+        val voiceMacros = runCatching { store?.voiceMacroBindings() }.getOrNull().orEmpty()
         val activePkg = activeWindowPackage(service).orEmpty()
 
-        // 1.2.14: 고정 명령(커스텀 → 숨은 이름 별칭 → 내장 방향·시스템 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
-        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, customCommands, nodes, hiddenAliases, activePkg)) {
+        // 1.2.14: 고정 명령(커스텀 → 매크로 음성 명령 → 숨은 이름 별칭 → 내장 방향·시스템 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
+        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(
+                cleaned, customCommands, nodes, hiddenAliases, activePkg, voiceMacros
+            )) {
             is VoiceMatchPolicy.FixedCommand.Custom -> {
                 // 1.2.14 v6 수정: 커스텀 좌표 명령은 최종 인식 결과(isFinal)일 때만 실행합니다.
                 if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
@@ -165,6 +172,16 @@ object VoiceActionEngine {
                 lastExecuteAt = now
                 lastExecutedNorm = firstNorm
                 executeCustom(service, fixed.command, fixed.heard, elapsedMs)
+                return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.MacroVoice -> {
+                // 1.2.14 v17: 매크로 음성 명령도 최종 인식 결과(isFinal)일 때만 실행합니다(v12/v16 가드 유지).
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
+                VoiceTouchController.stopNow()
+                lastExecuteAt = now
+                lastExecutedNorm = firstNorm
+                executeVoiceMacro(service, fixed.binding, fixed.alias, fixed.heard, elapsedMs)
                 return true
             }
 
@@ -723,6 +740,130 @@ object VoiceActionEngine {
                 )
             }
         }
+    }
+
+    /**
+     * 1.2.14 v17: 매크로 음성 명령 실행 — 
+     * 물리 리모콘 버튼과 **같은 기존 매크로 실행 경로**([GestureRunner.run])를 그대로 호출합니다.
+     * `TAP`·`SWIPE`·`AUTO_TEXT`·`LAUNCH_APP`·`BACK` 이 그대로 동작합니다.
+     *
+     *  - `ActionType.VOICE` 는 음성으로 다시 부를 수 없습니다(재귀 실행 금지 — 정책에서도 제외하지만 방어).
+     *  - 성공하면 `매크로: <이름>` 으로 최근 기록에 남깁니다.
+     *  - 다른 음성 제스처처럼 마이크 세션이 정리될 틈을 주려고 [DISPATCH_SETTLE_DELAY_MS] 뒤에 실행합니다.
+     */
+    private fun executeVoiceMacro(
+        service: RiderAccessibilityService,
+        binding: MacroBinding,
+        alias: String,
+        heard: String,
+        elapsedMs: Long
+    ) {
+        if (isOwnAppActive(service)) {
+            VoiceTelemetry.publishMiss(
+                heard = heard,
+                action = service.getString(R.string.voice_action_none),
+                elapsedMs = elapsedMs,
+                note = ownAppBlockNote(service)
+            )
+            return
+        }
+        if (binding.actionType == ActionType.VOICE) {
+            VoiceTelemetry.publishMiss(
+                heard = heard,
+                action = service.getString(R.string.voice_action_none),
+                elapsedMs = elapsedMs,
+                note = service.getString(R.string.voice_note_macro_voice_blocked)
+            )
+            return
+        }
+        val macroName = macroVoiceName(service, binding)
+        val action = service.getString(R.string.voice_action_macro, macroName)
+        val note = service.getString(R.string.voice_note_macro) + " · " + alias
+        mainHandler.postDelayed({
+            val result = runCatching {
+                GestureRunner.run(service, binding) { asyncResult ->
+                    publishVoiceMacroResult(service, heard, macroName, action, elapsedMs, note, asyncResult)
+                }
+            }.getOrElse { error ->
+                GestureRunner.ExecutionResult(
+                    status = GestureRunner.Status.FAILED,
+                    reason = error.message ?: error.javaClass.simpleName
+                )
+            }
+            when (result.status) {
+                GestureRunner.Status.EXECUTED ->
+                    publishVoiceMacroResult(service, heard, macroName, action, elapsedMs, note, result)
+                GestureRunner.Status.CANCELLED -> notifyVoiceMacroFailed(
+                    service, heard, action, elapsedMs,
+                    VoiceFailureStage.GESTURE_CANCELLED,
+                    macroFailureDetail(service, result),
+                    service.getString(R.string.voice_overlay_gesture_cancelled)
+                )
+                GestureRunner.Status.FAILED -> notifyVoiceMacroFailed(
+                    service, heard, action, elapsedMs,
+                    VoiceFailureStage.GESTURE_REJECTED,
+                    macroFailureDetail(service, result),
+                    service.getString(R.string.voice_overlay_gesture_rejected)
+                )
+                GestureRunner.Status.PENDING -> Unit
+            }
+        }, DISPATCH_SETTLE_DELAY_MS)
+    }
+
+    /** 1.2.14 v17: 매크로 실행 결과(완료/취소/거부)를 음성 피드백·최근 기록으로 남깁니다. */
+    private fun publishVoiceMacroResult(
+        service: RiderAccessibilityService,
+        heard: String,
+        macroName: String,
+        action: String,
+        elapsedMs: Long,
+        note: String,
+        result: GestureRunner.ExecutionResult
+    ) {
+        when (result.status) {
+            GestureRunner.Status.EXECUTED -> {
+                VoiceTouchController.vibrate(service, 45L)
+                showGestureDone()
+                VoiceTelemetry.publishResult(heard, macroName, action, elapsedMs, true, note)
+            }
+            GestureRunner.Status.CANCELLED -> notifyVoiceMacroFailed(
+                service, heard, action, elapsedMs,
+                VoiceFailureStage.GESTURE_CANCELLED,
+                macroFailureDetail(service, result),
+                service.getString(R.string.voice_overlay_gesture_cancelled)
+            )
+            GestureRunner.Status.FAILED -> notifyVoiceMacroFailed(
+                service, heard, action, elapsedMs,
+                VoiceFailureStage.GESTURE_REJECTED,
+                macroFailureDetail(service, result),
+                service.getString(R.string.voice_overlay_gesture_rejected)
+            )
+            GestureRunner.Status.PENDING -> Unit
+        }
+    }
+
+    private fun macroFailureDetail(service: AccessibilityService, result: GestureRunner.ExecutionResult): String =
+        result.reason ?: result.note ?: service.getString(R.string.diag_reason_unknown)
+
+    private fun notifyVoiceMacroFailed(
+        service: RiderAccessibilityService,
+        heard: String,
+        action: String,
+        elapsedMs: Long,
+        stage: VoiceFailureStage,
+        detail: String,
+        overlayMessage: String
+    ) {
+        notifyFailureStage(
+            context = service,
+            service = service,
+            heard = heard,
+            action = action,
+            elapsedMs = elapsedMs,
+            stage = stage,
+            detail = detail,
+            overlayMessage = overlayMessage
+        )
     }
 
     /** 내장 방향·시스템 명령 — 화면 72%↔28% 스와이프 또는 뒤로가기. */
@@ -1393,11 +1534,15 @@ object VoiceTestEngine {
         val cleaned = cleanCandidates(candidates)
         if (cleaned.isEmpty()) return false
 
-        // 1.2.14: 테스트 모드에서도 커스텀 명령 → 숨은 이름 별칭 → 내장 명령 → 샘플 화면 글자 순으로 같은 판정을 돌립니다.
+        // 1.2.14: 테스트 모드에서도 커스텀 명령 → 매크로 음성 명령 → 숨은 이름 별칭 → 내장 명령 → 샘플 화면 글자 순으로 같은 판정을 돌립니다.
         val store = runCatching { MacroStore(context) }.getOrNull()
         val commands = runCatching { store?.voiceCommands() }.getOrNull().orEmpty()
         val hiddenAliases = runCatching { store?.voiceHiddenAliases() }.getOrNull().orEmpty()
-        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(cleaned, commands, mockNodes, hiddenAliases, MOCK_PACKAGE)) {
+        // 1.2.14 v17: 테스트 모드에서는 매크로를 실제로 실행하지 않고 판정 결과만 보여 줍니다.
+        val voiceMacros = runCatching { store?.voiceMacroBindings() }.getOrNull().orEmpty()
+        when (val fixed = VoiceMatchPolicy.resolveFixedCommand(
+                cleaned, commands, mockNodes, hiddenAliases, MOCK_PACKAGE, voiceMacros
+            )) {
             is VoiceMatchPolicy.FixedCommand.Custom -> {
                 // 1.2.14 v6 수정: 테스트 모드에서도 커스텀·내장 명령은 최종 결과일 때만 실행합니다.
                 if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
@@ -1413,6 +1558,23 @@ object VoiceTestEngine {
                     elapsedMs = elapsedMs,
                     success = true,
                     note = context.getString(R.string.voice_note_custom_test_mode)
+                )
+                return true
+            }
+
+            is VoiceMatchPolicy.FixedCommand.MacroVoice -> {
+                // 1.2.14 v17: 테스트 모드 — 외부 앱을 건드리지 않고 `매크로: <이름> (테스트)` 만 기록합니다.
+                if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
+                VoiceTouchController.stopNow()
+                val name = macroVoiceName(context, fixed.binding)
+                VoiceTouchController.vibrate(context, 45L)
+                VoiceTelemetry.publishResult(
+                    heard = fixed.heard,
+                    matched = name,
+                    action = context.getString(R.string.voice_action_macro_test, name),
+                    elapsedMs = elapsedMs,
+                    success = true,
+                    note = context.getString(R.string.voice_note_macro_test_mode)
                 )
                 return true
             }

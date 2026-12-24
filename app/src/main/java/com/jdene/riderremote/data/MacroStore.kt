@@ -75,6 +75,23 @@ class MacroStore(context: Context) {
         set(value) = prefs.edit().putInt(KEY_VOICE_FLOATING_Y, value).apply()
 
     /**
+     * 1.2.14 v17: 음성 명령어(`voiceTrigger`)가 붙은 매크로만 추립니다.
+     *
+     * 접근성 서비스의 보이스 터치 엔진이 말할 때마다 읽습니다(저장 시점이 아니라 실행 시점에 읽어
+     * 편집 화면에서 바꾼 음성 명령어가 바로 반영됩니다). 꺼 둔 매크로·꺼 둔 그룹·`ActionType.VOICE`
+     * 매크로는 제외합니다.
+     */
+    fun voiceMacroBindings(): List<MacroBinding> {
+        val groupEnabled = groupEnabledLookup()
+        return bindings().filter {
+            it.enabled &&
+                groupEnabled(it.groupId) &&
+                it.actionType != ActionType.VOICE &&
+                !it.voiceTrigger.isNullOrBlank()
+        }
+    }
+
+    /**
      * 1.2.14: 사용자가 등록한 커스텀 음성 명령(단어 → 좌표 탭 / 좌표 스와이프) 목록.
      * SharedPreferences JSON 문자열로만 저장합니다(인식 문장 로그·외부 전송 없음).
      */

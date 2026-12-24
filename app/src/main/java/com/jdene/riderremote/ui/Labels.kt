@@ -12,6 +12,7 @@ import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.KeyFilterMode
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
+import com.jdene.riderremote.data.MacroVoiceTriggerPolicy
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.TriggerButton
@@ -232,6 +233,52 @@ fun macroDetailSummary(binding: MacroBinding): String {
         ActionType.BACK -> stringResource(R.string.macro_detail_back)
         ActionType.VOICE -> stringResource(R.string.macro_detail_voice)
     }
+}
+
+/**
+ * 1.2.14 v17: 보이스 터치 기록(`매크로: <이름>`)에 넣을 매크로 이름 — Compose 밖에서 쓰는 버전.
+ *
+ * 보드 카드의 [macroActionSummary] 와 같은 기준(프리셋 이름 → 글자 인식 키워드 → 동작 이름)입니다.
+ */
+fun macroVoiceName(context: Context, binding: MacroBinding): String {
+    if (binding.actionType == ActionType.VOICE) return context.getString(R.string.action_voice)
+    if (binding.actionType == ActionType.LAUNCH_APP) {
+        val appName = binding.launchLabel?.trim()?.takeIf { it.isNotEmpty() }
+            ?: binding.launchPackage?.trim()?.takeIf { it.isNotEmpty() }
+            ?: binding.launchDisplayName
+        return appName
+    }
+    val presetText = presetLabelRes(DeliveryPreset.fromName(binding.preset)).let { resId ->
+        if (resId != 0) context.getString(resId) else ""
+    }
+    val textSwipe = binding.autoTextSwipeDirection
+    if (textSwipe != null) {
+        val firstWord = binding.keywords.firstOrNull()
+        val base = when {
+            presetText.isNotEmpty() -> presetText
+            firstWord != null -> context.getString(R.string.macro_summary_text, firstWord)
+            else -> context.getString(actionLabelRes(binding.actionType))
+        }
+        return context.getString(R.string.macro_summary_text_swipe, base, context.getString(swipeDirectionLabelRes(textSwipe)))
+    }
+    if (presetText.isNotEmpty()) return presetText
+    if (binding.actionType == ActionType.AUTO_TEXT) {
+        val firstWord = binding.keywords.firstOrNull()
+        if (firstWord != null) return context.getString(R.string.macro_summary_text, firstWord)
+    }
+    return context.getString(actionLabelRes(binding.actionType))
+}
+
+/**
+ * 1.2.14 v17: 보드 카드에 붙는 작은 음성 명령 배지(예: `🎙 지도`, 별칭 여러 개면 `🎙 지도, 네이버`).
+ * 음성 명령어가 없거나 `VOICE` 동작이면 `null`.
+ */
+@Composable
+fun macroVoiceBadge(binding: MacroBinding): String? {
+    if (binding.actionType == ActionType.VOICE) return null
+    val aliases = MacroVoiceTriggerPolicy.rawAliases(binding.voiceTrigger)
+    if (aliases.isEmpty()) return null
+    return "🎙 " + aliases.joinToString(", ")
 }
 
 @Composable

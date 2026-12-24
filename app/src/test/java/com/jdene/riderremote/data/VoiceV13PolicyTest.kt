@@ -321,10 +321,11 @@ class VoiceV13PolicyTest {
         val handleNormal = engineSrc.substringAfter("fun handleNormal(", "").substringBefore("fun onSessionFinished")
         assertTrue(handleNormal.isNotEmpty())
         // MacroStore 에서 숨은 이름 별칭을 읽어 resolveFixedCommand 에 넘겨야 합니다.
+        // (1.2.14 v17: 매크로 음성 명령 인자 `voiceMacros` 가 뒤에 붙었습니다.)
         assertTrue(handleNormal.contains("voiceHiddenAliases()"))
         assertTrue(
             handleNormal.contains(
-                "resolveFixedCommand(cleaned, customCommands, nodes, hiddenAliases, activePkg)"
+                "cleaned, customCommands, nodes, hiddenAliases, activePkg, voiceMacros"
             )
         )
         // HiddenAlias 분기에도 최종 인식 결과 가드가 있어야 합니다.

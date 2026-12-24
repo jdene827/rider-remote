@@ -63,6 +63,7 @@ import com.jdene.riderremote.data.LaunchApps
 import com.jdene.riderremote.data.LearnedKey
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
+import com.jdene.riderremote.data.MacroVoiceTriggerPolicy
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RegisteredKey
 import com.jdene.riderremote.data.ScreenPoint
@@ -169,6 +170,10 @@ fun MacroEditDialog(
     /** 1.2.5: 글자 인식 뒤 동작 — 빈 문자열이면 `누르기(기본)` */
     var autoTextSwipeName by rememberSaveable {
         mutableStateOf(initialBinding?.autoTextSwipeDirection?.name.orEmpty())
+    }
+    /** 1.2.14 v17: 매크로를 말로 실행하는 음성 명령어(선택) — 예: `지도, 네이버` */
+    var voiceTriggerText by rememberSaveable {
+        mutableStateOf(initialBinding?.voiceTrigger.orEmpty())
     }
     val autoTextSwipe: SwipeDirection? = remember(autoTextSwipeName) {
         if (autoTextSwipeName.isBlank()) null else runCatching { SwipeDirection.valueOf(autoTextSwipeName) }.getOrNull()
@@ -571,6 +576,29 @@ fun MacroEditDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+
+                    // 3.5. 1.2.14 v17: 매크로 음성 명령어(선택) — VOICE 동작에는 붙이지 않음(재귀 실행 방지)
+                    if (actionType != ActionType.VOICE) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.macro_voice_trigger_label),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            OutlinedTextField(
+                                value = voiceTriggerText,
+                                onValueChange = { voiceTriggerText = it },
+                                placeholder = { Text(stringResource(R.string.macro_voice_trigger_hint)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Text(
+                                text = stringResource(R.string.macro_voice_trigger_desc),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     // 4. 스와이프 시간
@@ -1174,6 +1202,12 @@ fun MacroEditDialog(
                                     effectiveTargets.drop(1).map { it.second }
                                 } else {
                                     emptyList()
+                                },
+                                // 1.2.14 v17: 음성 명령어(선택) — VOICE 동작에는 저장하지 않음
+                                voiceTrigger = if (actionType == ActionType.VOICE) {
+                                    null
+                                } else {
+                                    MacroVoiceTriggerPolicy.sanitize(voiceTriggerText)
                                 }
                             )
 

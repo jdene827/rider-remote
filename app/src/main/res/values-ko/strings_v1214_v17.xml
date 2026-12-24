@@ -1,0 +1,14 @@
+<resources>
+    <!-- 1.2.14 v17: 매크로 음성 명령어(voiceTrigger) -->
+    <string name="macro_voice_trigger_label">음성 명령어 (선택)</string>
+    <string name="macro_voice_trigger_hint">예: 지도, 네이버</string>
+    <string name="macro_voice_trigger_desc">보이스 터치가 듣는 동안 이 말을 하면 매크로가 실행됩니다. 별칭 여러 개는 쉼표(,)로 구분하세요.</string>
+    <string name="voice_action_macro">매크로: %1$s</string>
+    <string name="voice_action_macro_test">매크로: %1$s (테스트)</string>
+    <string name="voice_note_macro">매크로 음성 명령</string>
+    <string name="voice_note_macro_test_mode">테스트 모드 — 매크로 실행 안 함</string>
+    <string name="voice_note_macro_voice_blocked">보이스 터치 동작은 음성 명령으로 실행하지 않음</string>
+    <string name="voice_tab_macro_triggers_title">매크로 음성 명령 (%1$d개)</string>
+    <string name="voice_tab_macro_triggers_empty">보드 매크로 편집의 음성 명령어 칸에 말을 넣으면 보이스 터치로 매크로를 실행할 수 있어요.</string>
+    <string name="voice_tab_macro_triggers_list">🎙 %1$s</string>
+</resources>

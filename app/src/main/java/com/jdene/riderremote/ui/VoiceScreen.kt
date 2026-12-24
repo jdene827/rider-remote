@@ -85,6 +85,8 @@ fun VoiceScreen(
     voiceFloatingButton: Boolean,
     voiceListenSeconds: Int,
     voiceCommandCount: Int,
+    /** 1.2.14 v17: 보드 매크로에 붙인 음성 명령어 별칭 목록(예: `지도`, `배민켜`) */
+    macroVoiceTriggers: List<String> = emptyList(),
     voiceState: VoiceUiState,
     inspectorScans: List<VoiceInspectorScan>,
     hiddenAliases: List<VoiceHiddenAlias>,
@@ -277,6 +279,32 @@ fun VoiceScreen(
                         buttonLabel = stringResource(R.string.home_voice_commands_open),
                         onClick = onOpenVoiceCommands
                     )
+                    VoiceTileDivider()
+                    // 1.2.14 v17: 보드 매크로에 붙인 음성 명령어를 한 줄로 확인합니다.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.voice_tab_macro_triggers_title, macroVoiceTriggers.size),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = if (macroVoiceTriggers.isEmpty()) {
+                                stringResource(R.string.voice_tab_macro_triggers_empty)
+                            } else {
+                                stringResource(
+                                    R.string.voice_tab_macro_triggers_list,
+                                    macroVoiceTriggers.joinToString(", ")
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     VoiceTileDivider()
                     VoiceSettingsRow(
                         title = stringResource(R.string.voice_tab_inspector_title),

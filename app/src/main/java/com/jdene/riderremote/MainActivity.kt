@@ -42,6 +42,7 @@ import androidx.core.content.ContextCompat
 import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.ads.InterstitialAdManager
 import com.jdene.riderremote.ads.RewardedAdManager
+import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
@@ -57,6 +58,7 @@ import com.jdene.riderremote.data.MacroBackup
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
 import com.jdene.riderremote.data.MacroStore
+import com.jdene.riderremote.data.MacroVoiceTriggerPolicy
 import com.jdene.riderremote.data.PressType
 import com.jdene.riderremote.data.RegisteredKey
 import com.jdene.riderremote.data.RewardStore
@@ -480,6 +482,11 @@ class MainActivity : ComponentActivity() {
                                     voiceFloatingButton = voiceFloatingButton.value,
                                     voiceListenSeconds = voiceListenSeconds.value,
                                     voiceCommandCount = voiceCommands.value.size,
+                                    // 1.2.14 v17: 매크로 음성 명령어 목록 — 보드에서 편집하면 bindings.value 가 바뀌며 바로 반영됩니다.
+                                    macroVoiceTriggers = bindings.value
+                                        .filter { it.enabled && it.actionType != ActionType.VOICE }
+                                        .flatMap { MacroVoiceTriggerPolicy.rawAliases(it.voiceTrigger) }
+                                        .distinct(),
                                     voiceState = voiceUi,
                                     inspectorScans = inspectorScans.value,
                                     hiddenAliases = hiddenAliases.value,

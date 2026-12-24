@@ -803,6 +803,7 @@ object VoiceMatchPolicy {
      */
     fun requiresFinalResult(fixed: FixedCommand): Boolean = when (fixed) {
         is FixedCommand.Custom -> true
+        is FixedCommand.MacroVoice -> true
         is FixedCommand.HiddenAlias -> true
         is FixedCommand.Builtin -> true
         is FixedCommand.ScreenButton -> true
@@ -1027,6 +1028,15 @@ object VoiceMatchPolicy {
     sealed interface FixedCommand {
         /** 사용자 커스텀 명령(최우선) */
         data class Custom(val command: VoiceCustomCommand, val heard: String) : FixedCommand
+        /**
+         * 1.2.14 v17: 음성 명령어(`voiceTrigger`)가 붙은 보드 매크로 — 커스텀 명령 다음 우선.
+         * 매칭되면 [com.jdene.riderremote.service.GestureRunner] 의 기존 매크로 실행 경로를 그대로 탑니다.
+         */
+        data class MacroVoice(
+            val binding: MacroBinding,
+            val alias: String,
+            val heard: String
+        ) : FixedCommand
         /** 1.2.14 v13: 숨은 이름 별칭 — 말한 단어(`spokenPhrase`)로 화면의 `targetHiddenName` 버튼을 누름 */
         data class HiddenAlias(
             val alias: VoiceHiddenAlias,
@@ -1043,6 +1053,9 @@ object VoiceMatchPolicy {
      * 우선순위대로 고정 명령을 판정합니다.
      *
      *  1. 사용자 커스텀 음성 명령 — 후보를 순서대로 보며 정확 토큰 일치.
+     *  1.5. 1.2.14 v17: 매크로 음성 명령([MacroBinding.voiceTrigger]) — 커스텀 명령 다음,
+     *     숨은 이름 별칭·내장 명령·화면 글자 매칭보다 우선합니다. 지금 앱이 대상인 매크로를 먼저,
+     *     없으면 모든 앱 공통 매크로를 씁니다(`MacroVoiceTriggerPolicy.match`). `VOICE` 매크로는 제외.
      *  2. 1.2.14 v13: 숨은 이름 별칭([VoiceHiddenAlias]) — 지금 화면 패키지와 일치(또는 모든 앱 공통)하고
      *     말한 단어(`spokenPhrase`)가 정규화 정확 일치하면 그 별칭의 `targetHiddenName` 노드를 찾습니다.
      *  3. 내장 방향·시스템 명령 — 후보를 순서대로 보며 정확 토큰 일치.
@@ -1059,7 +1072,8 @@ object VoiceMatchPolicy {
         commands: List<VoiceCustomCommand>,
         nodes: List<Node>,
         hiddenAliases: List<VoiceHiddenAlias> = emptyList(),
-        activePackage: String? = ""
+        activePackage: String? = "",
+        voiceMacroBindings: List<MacroBinding> = emptyList()
     ): FixedCommand? {
         val cleaned = candidates.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { normalize(it) }
         if (cleaned.isEmpty()) return null
@@ -1067,6 +1081,15 @@ object VoiceMatchPolicy {
         // 1) 사용자 커스텀 명령
         for (c in cleaned) {
             matchCustomCommand(c, commands)?.let { return FixedCommand.Custom(it, c) }
+        }
+
+        // 1.5) 1.2.14 v17: 매크로 음성 명령 — 정확 일치(공백 제거·소문자)만, 지금 앱 대상 매크로 우선
+        if (voiceMacroBindings.isNotEmpty()) {
+            for (c in cleaned) {
+                MacroVoiceTriggerPolicy.match(c, voiceMacroBindings, activePackage)?.let { matched ->
+                    return FixedCommand.MacroVoice(matched.binding, matched.alias, c)
+                }
+            }
         }
 
         // 2) 1.2.14 v13: 숨은 이름 별칭 (앱 패키지 일치 + 말한 단어 정규화 정확 일치)

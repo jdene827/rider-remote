@@ -1,0 +1,14 @@
+<resources>
+    <!-- 1.2.14 v17: 매크로 음성 명령어(voiceTrigger) -->
+    <string name="macro_voice_trigger_label">Voice command (optional)</string>
+    <string name="macro_voice_trigger_hint">e.g. map, naver</string>
+    <string name="macro_voice_trigger_desc">Say this while Voice Touch is listening to run this macro. Separate several aliases with commas (,).</string>
+    <string name="voice_action_macro">Macro: %1$s</string>
+    <string name="voice_action_macro_test">Macro: %1$s (test)</string>
+    <string name="voice_note_macro">Macro voice command</string>
+    <string name="voice_note_macro_test_mode">Test mode — macro not run</string>
+    <string name="voice_note_macro_voice_blocked">Voice action cannot be triggered by voice</string>
+    <string name="voice_tab_macro_triggers_title">Macro voice commands (%1$d)</string>
+    <string name="voice_tab_macro_triggers_empty">Add a voice command in a board macro edit to run it by voice.</string>
+    <string name="voice_tab_macro_triggers_list">🎙 %1$s</string>
+</resources>
