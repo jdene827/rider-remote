@@ -45,8 +45,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,21 +58,48 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.ui.theme.RiderAccentTile
+import com.jdene.riderremote.ui.theme.RiderIcons
 import com.jdene.riderremote.ui.theme.RiderPalette
 
 private val PillShape = RoundedCornerShape(999.dp)
 private val CardShape = RoundedCornerShape(20.dp)
 private val ButtonShape = RoundedCornerShape(16.dp)
 
-/** 1.2.14 v10: 바로(Baro) 앱 — 플로팅 앱에서도 보이스 터치 ON/OFF 를 제어할 수 있습니다. */
-private const val BARO_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=app.baro"
+/**
+ * 1.2.16: 함께 쓰기 좋은 앱 — 바로(Baro).
+ * 바로의 화면 위 플로팅 버튼에서 보이스 터치 ON/OFF 를 바로 토글할 수 있어 설정 탭 하단에서 이어 줍니다.
+ */
+private const val BARO_PACKAGE = "app.baro"
+private const val BARO_MARKET_URL = "market://details?id=$BARO_PACKAGE"
+private const val BARO_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=$BARO_PACKAGE"
 
-/** 바로 앱의 Play 스토어 설치 화면을 기본 브라우저/스토어 앱으로 엽니다. */
+/** 바로 앱이 설치돼 있고 열 수 있는 화면이 있는지 확인합니다(Android 11+ 는 <queries> 의 app.baro 선언으로 조회). */
+private fun baroLaunchIntent(context: Context): Intent? =
+    runCatching { context.packageManager.getLaunchIntentForPackage(BARO_PACKAGE) }.getOrNull()
+
+private fun isBaroInstalled(context: Context): Boolean = baroLaunchIntent(context) != null
+
+/** 바로 앱을 엽니다. 설치돼 있지 않거나 열지 못하면 Play 스토어 설치 화면으로 넘어갑니다. */
+private fun openBaroApp(context: Context) {
+    val launchIntent = baroLaunchIntent(context)
+    val opened = launchIntent != null && runCatching {
+        context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+    if (!opened) openBaroPlayStore(context)
+}
+
+/** Play 스토어 앱(market://)을 먼저 열고, 없으면 웹 주소로 Play 스토어 설치 화면을 엽니다. */
 private fun openBaroPlayStore(context: Context) {
+    val market = Intent(Intent.ACTION_VIEW, Uri.parse(BARO_MARKET_URL))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (runCatching { context.startActivity(market) }.isSuccess) return
     runCatching {
         context.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(BARO_PLAY_STORE_URL))
@@ -84,9 +113,9 @@ private fun openBaroPlayStore(context: Context) {
  *
  * `보이스` 탭을 따로 떼어 내고, 설정에는 **필수 것만** 남겼습니다.
  *  - 권한 (접근성 · 오버레이 · 마이크 · 배터리 최적화)
- *  - `바로` 연동 안내
  *  - 백업 / 복원
  *  - 리모콘 키 입력 진단 (기본 접힘)
+ *  - 함께 쓰기 좋은 앱 · 바로 (하단)
  *  - 앱 정보
  *
  * 리모콘 동작 설정(리모콘 켜기·시각화·기기 지정·키 필터)은 `보드` 탭 상단 `리모콘 설정` 으로 옮겼고,
@@ -113,6 +142,19 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     var showKeyDiag by rememberSaveable { mutableStateOf(false) }
+
+    // 1.2.16: 바로 앱 설치 여부 — Play 스토어에서 설치하고 돌아오면 '바로 열기' 로 바뀌도록 onResume 마다 다시 확인합니다.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var baroInstalled by remember { mutableStateOf(isBaroInstalled(context)) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                baroInstalled = isBaroInstalled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -236,32 +278,6 @@ fun HomeScreen(
                 onOpenSettings = onOpenBatterySettings
             )
 
-            // 1.2.14 v10: 바로(Baro) 플로팅 앱 연동 안내 — 탭하면 Play 스토어의 바로 설치 화면을 엽니다.
-            Card(
-                shape = CardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { openBaroPlayStore(context) }
-                        .padding(16.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_baro_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.home_voice_baro_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-
             BackupCard(
                 macroCount = macroCount,
                 lastBackupAtMillis = lastBackupAtMillis,
@@ -300,6 +316,13 @@ fun HomeScreen(
                     }
                 }
             }
+
+            // 1.2.16: 설정 탭 하단 — 함께 쓰기 좋은 앱 · 바로 (앱 정보 바로 위)
+            CompanionAppBaroCard(
+                baroInstalled = baroInstalled,
+                onOpenBaro = { openBaroApp(context) },
+                onOpenPlayStore = { openBaroPlayStore(context) }
+            )
 
             // 앱 정보
             Card(
@@ -357,6 +380,73 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp)
             )
+        }
+    }
+}
+
+/**
+ * 1.2.16: 설정 탭 하단 '함께 쓰기 좋은 앱 · 바로' 카드 (C안 테마).
+ *
+ * 바로의 화면 위 플로팅 버튼으로 보이스 터치를 켜고 끌 수 있다는 안내와 함께,
+ * 설치돼 있으면 '바로 열기', 설치돼 있지 않으면 'Play 스토어에서 보기' 버튼을 보여 줍니다.
+ */
+@Composable
+private fun CompanionAppBaroCard(
+    baroInstalled: Boolean,
+    onOpenBaro: () -> Unit,
+    onOpenPlayStore: () -> Unit
+) {
+    Card(
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RiderAccentTile(size = 34.dp, corner = 10.dp) {
+                    Icon(
+                        imageVector = RiderIcons.FloatingDot,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = stringResource(R.string.settings_companion_baro_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_companion_baro_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FilledTonalButton(
+                onClick = if (baroInstalled) onOpenBaro else onOpenPlayStore,
+                shape = ButtonShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        if (baroInstalled) {
+                            R.string.settings_companion_baro_open
+                        } else {
+                            R.string.settings_companion_baro_store
+                        }
+                    ),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }

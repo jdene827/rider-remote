@@ -43,6 +43,8 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- 1.2.16: 설정 탭 '함께 쓰기 좋은 앱 · 바로' 카드 — 바로(app.baro) 설치 여부 확인과 '바로 열기'에 필요 -->
+        <package android:name="app.baro" />
         <!-- '앱 켜기' 매크로 빠른 선택용 내비·지도 앱. LAUNCHER 조회와 함께 패키지 이름을 적어 둡니다. -->
         <package android:name="com.skt.tmap.ku" />
         <package android:name="com.locnall.KimGiSa" />

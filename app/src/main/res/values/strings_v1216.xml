@@ -1,0 +1,7 @@
+<resources>
+    <!-- 1.2.16: Settings tab bottom "Great apps to use together" card — Baro app link -->
+    <string name="settings_companion_baro_title">Great apps to use together · Baro</string>
+    <string name="settings_companion_baro_desc">Toggle Voice Touch ON/OFF right from the floating button on screen.</string>
+    <string name="settings_companion_baro_open">Open Baro</string>
+    <string name="settings_companion_baro_store">View on Play Store</string>
+</resources>

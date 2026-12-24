@@ -1,0 +1,7 @@
+<resources>
+    <!-- 1.2.16: 설정 탭 하단 '함께 쓰기 좋은 앱' 카드 — 바로(Baro) 앱 연동 -->
+    <string name="settings_companion_baro_title">함께 쓰기 좋은 앱 · 바로</string>
+    <string name="settings_companion_baro_desc">화면 위 플로팅 버튼에서 보이스 터치 ON/OFF를 바로 토글할 수 있어요.</string>
+    <string name="settings_companion_baro_open">바로 열기</string>
+    <string name="settings_companion_baro_store">Play 스토어에서 보기</string>
+</resources>
