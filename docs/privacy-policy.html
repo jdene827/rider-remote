@@ -46,8 +46,9 @@ Google 광고·오류 분석·통계 SDK를 통해 아래 정보가 Google로 �
 글자를 찾기 위한 화면의 버튼·메뉴 글자(접근성 노드의 text·contentDescription 등)는 기기 안에서만
 읽습니다. 버튼에 VOICE 동작을 붙인 보이스 터치(음성 명령)에서는 사용자가 VOICE 버튼으로 말하거나
 설정에서 직접 켠 상시 듣기로 말한 <strong>최종 인식 결과</strong>가 있을 때만 같은 방식으로 화면의 글자 버튼
-누르기·"밀어서" 항목 오른쪽 밀기·내장 방향 스와이프(위로/아래로/왼쪽/오른쪽)·뒤로가기·사용자가
-저장한 좌표 탭/스와이프를 실행합니다. 음성 인식 결과가 들어오지 않으면 화면 글자를 읽지 않으며,
+누르기·"밀어서" 항목 오른쪽 밀기·숨은 이름 별칭으로 지정한 버튼 누르기·매크로별 음성 명령어로 매크로
+실행·전역 명령(뒤로·홈으로·최근 앱·알림창·버튼 이름)·음성 커스텀 명령(사용자가 저장한 좌표
+탭/스와이프)을 실행합니다. 음성 인식 결과가 들어오지 않으면 화면 글자를 읽지 않으며,
 상시 듣기라도 말소리가 없으면 화면을 읽지 않습니다.</p>
 <p>접근성 서비스가 읽은 내용은 저장하지 않으며, 광고·통계·오류 분석을 포함해 외부로 전송하지
 않습니다. 화면을 캡처·녹화하지 않으며, 비밀번호·메시지 등 다른 화면 내용은 수집하지 않습니다.
@@ -141,8 +142,10 @@ button and menu text (such as accessibility node text and contentDescription) on
 in order to find the text you registered. With Voice Touch voice commands (VOICE mapped to a
 button), only when you speak after pressing a VOICE button or while you have turned on Always
 listen yourself, the app acts on the <strong>final speech recognition result</strong> in the same way: tap an
-on-screen text button, slide a "slide to accept" item to the right, perform a built-in direction
-swipe (up/down/left/right), go back, or tap/swipe at coordinates you saved. It does not read
+on-screen text button, slide a "slide to accept" item to the right, tap a button assigned a
+hidden-name alias, run a macro with its own voice command phrase, run a global command (back, home,
+recent apps, notifications, button names), or tap/swipe at coordinates you saved with a voice
+custom command. It does not read
 screen text unless a speech recognition result arrives, and even with Always listen on it does not
 read the screen when there is no speech.</p>
 <p>What the Accessibility Service reads is not stored and is not transmitted anywhere, including
