@@ -48,11 +48,12 @@ class VoiceV15PolicyTest {
                 VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf(p))
             )
         }
-        // 후보 목록 중 하나라도 내장 명령이면 예약합니다.
-        assertTrue(
+        // 1.2.14 v16: 후보 목록 전체가 아니라 **1순위**(첫 비어 있지 않은 후보)만 판정합니다.
+        // 2순위 이하에 우연히 내장 명령이 섞여 있어도 예약하지 않습니다.
+        assertFalse(
             VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("위로 가는 길", "위로"))
         )
-        assertTrue(
+        assertFalse(
             VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("신규배차", "위로"))
         )
         assertTrue(
@@ -138,7 +139,7 @@ class VoiceV15PolicyTest {
         val partialBody = src.substringAfter("override fun onPartialResults(", "")
             .substringBefore("override fun onResults(")
         assertTrue(partialBody.isNotEmpty())
-        val cancelIdx = partialBody.indexOf("cancelPartialCommit()")
+        val cancelIdx = partialBody.indexOf("cancelPartialCommit(")
         val shouldIdx = partialBody.indexOf("VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(cands)")
         val scheduleIdx = partialBody.indexOf("schedulePartialCommit(mySession, cands)")
         assertTrue("onPartialResults 에서 이전 타이머를 먼저 취소해야 합니다", cancelIdx >= 0)
@@ -152,20 +153,20 @@ class VoiceV15PolicyTest {
         // onResults·onError: 최종 결과/오류가 먼저 오면 타이머 취소(중복 실행 0%)
         val resultsBody = src.substringAfter("override fun onResults(", "")
             .substringBefore("override fun onError(")
-        assertTrue(resultsBody.contains("cancelPartialCommit()"))
+        assertTrue(resultsBody.contains("cancelPartialCommit("))
         val errorBody = src.substringAfter("override fun onError(", "")
             .substringBefore("private fun allCandidates(")
-        assertTrue(errorBody.contains("cancelPartialCommit()"))
+        assertTrue(errorBody.contains("cancelPartialCommit("))
 
         // cleanupResources: stopNow()·cancel()·release()·onError 등 모든 정리 경로에서 취소
         val cleanup = src.substringAfter("private fun cleanupResources(", "")
             .substringBefore("// ------------------------------------------------------------------ 1.2.14 v15")
-        assertTrue("cleanupResources 에서 타이머를 무조건 취소해야 합니다", cleanup.contains("cancelPartialCommit()"))
+        assertTrue("cleanupResources 에서 타이머를 무조건 취소해야 합니다", cleanup.contains("cancelPartialCommit("))
 
         // 타임아웃: 대기 중 타이머 취소 후 종료
         val timeoutBlock = src.substringAfter("val timeout = Runnable {", "")
             .substringBefore("timeoutRunnable = timeout")
-        assertTrue("타임아웃 시점에도 대기 중 타이머를 취소해야 합니다", timeoutBlock.contains("cancelPartialCommit()"))
+        assertTrue("타임아웃 시점에도 대기 중 타이머를 취소해야 합니다", timeoutBlock.contains("cancelPartialCommit("))
 
         // schedulePartialCommit: 정책 상수(400ms)로 예약 · 세션 번호·듣기 상태 재검사 · 1회성 Runnable
         val schedule = src.substringAfter("private fun schedulePartialCommit(", "")
@@ -173,7 +174,7 @@ class VoiceV15PolicyTest {
         assertTrue(schedule.contains("main.postDelayed(r, VoicePartialCommitPolicy.PARTIAL_BUILTIN_COMMIT_MS)"))
         assertTrue(schedule.contains("if (!listening || sessionId != mySession) return@Runnable"))
         assertTrue(schedule.contains("partialCommitRunnable = null"))
-        assertTrue(schedule.contains("cancelPartialCommit()"))
+        assertTrue(schedule.contains("cancelPartialCommit("))
 
         // commitPartialBuiltin: isFinal=true 로 1회만 호출 · 호출 직후 세션 소비 여부를 다시 검사
         val commit = src.substringAfter("private fun commitPartialBuiltin(", "")

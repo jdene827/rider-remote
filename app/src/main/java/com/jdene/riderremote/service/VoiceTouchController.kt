@@ -24,10 +24,12 @@ import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.VoiceAlwaysPolicy
 import com.jdene.riderremote.data.VoiceBeepMutePolicy
+import com.jdene.riderremote.data.VoiceFailureStage
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoicePartialCommitPolicy
 import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
+import com.jdene.riderremote.data.VoiceV16Policy
 
 /**
  * 1.2.14: 보이스 터치(VOICE) — 한 번의 "듣기 세션"을 관리합니다.
@@ -106,6 +108,9 @@ object VoiceTouchController {
     private var watchdogRunnable: Runnable? = null
     /** 1.2.14 v15: 내장 명령 중간 인식 뒤 `0.4초` 침묵 확정 실행 타이머 */
     private var partialCommitRunnable: Runnable? = null
+    /** 1.2.14 v16: 대기 중인 0.4초 확정 예약의 단어와 후보 전체(취소 로그용) */
+    private var pendingCommitWord: String = ""
+    private var pendingCommitCandidates: List<String> = emptyList()
     private var pendingStartRunnable: Runnable? = null
     private var pendingStartSession = -1
     private var micServiceReady = false
@@ -358,7 +363,8 @@ object VoiceTouchController {
         val timeout = Runnable {
             if (listening && sessionId == mySession) {
                 // 1.2.14 v15: 타임아웃 시점에도 침묵 확정 타이머가 대기 중이었다면 취소 후 종료합니다.
-                cancelPartialCommit()
+                // 1.2.14 v16: 취소 사유(`타임아웃`)를 최근 기록에 남깁니다.
+                cancelPartialCommit(VoiceV16Policy.CANCEL_REASON_TIMEOUT)
                 finishWith(mySession, "⏱ ${seconds}초 동안 듣고 종료(일치 없음)", notifyListener = true)
             }
         }
@@ -521,7 +527,8 @@ object VoiceTouchController {
             VoiceTelemetry.setHeard(cands.first(), cands)
             // 1.2.14 v15: 새 중간 인식이 오면 이전 0.4초 침묵 확정 타이머를 취소합니다.
             // ("위로" → "위로 가는 길" 로 이어지면 자동 취소 — 오작동 0%)
-            cancelPartialCommit()
+            // 1.2.14 v16: 취소 사유(`새 인식 도착`)를 최근 기록에 남깁니다(대기 중이었을 때만).
+            cancelPartialCommit(VoiceV16Policy.CANCEL_REASON_NEW_PARTIAL)
             val consumed = runCatching { activeListener?.onHeard(cands, false) == true }.getOrDefault(false)
             if (!alive()) return
             if (consumed) {
@@ -539,7 +546,8 @@ object VoiceTouchController {
             if (!alive()) return
             // 1.2.14 v15: 최종 결과가 0.4초보다 먼저 오면 침묵 확정 타이머를 취소하고
             // 기존 isFinal=true 경로로 즉시 실행합니다(중복 실행 0%).
-            cancelPartialCommit()
+            // 1.2.14 v16: 취소 사유(`최종 결과 도착`)를 최근 기록에 남깁니다.
+            cancelPartialCommit(VoiceV16Policy.CANCEL_REASON_FINAL_RESULT)
             // 1.2.14 v11: 인식 결과 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
             scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.RESULTS)
             val cands = allCandidates(results)
@@ -562,13 +570,15 @@ object VoiceTouchController {
         override fun onError(error: Int) {
             if (!alive()) return
             // 1.2.14 v15: 오류로 세션이 끝나므로 침묵 확정 타이머를 취소합니다.
-            cancelPartialCommit()
+            // 1.2.14 v16: 취소 사유에 `onError(<코드>): <라벨>` 을 남깁니다.
+            val label = errorLabel(error)
+            cancelPartialCommit(VoiceV16Policy.cancelReasonOnError(error, label))
             // 1.2.14 v11: 오류 종료 비프음을 덮기 위해 450ms 뒤 원복을 예약합니다.
             scheduleBeepRestoreAfterEvent(VoiceBeepMutePolicy.BeepEvent.ERROR)
-            val label = errorLabel(error)
             // 1.2.14 v8: 상시 듣기의 반복 무음 종료(ERROR_SPEECH_TIMEOUT/ERROR_NO_MATCH)는
             // 로그를 도배하지 않도록 첫 번째와 10회마다만 남깁니다. 실제 오류는 그대로 매번 남깁니다.
             val silentError = !VoiceAlwaysPolicy.countsAsError(error)
+            val silentAlwaysError = VoiceAlwaysPolicy.isSilentAlwaysError(alwaysOn, error)
             if (alwaysOn && silentError) {
                 silentAlwaysCycles++
                 if (VoiceAlwaysPolicy.shouldLogSilentAlwaysCycle(silentAlwaysCycles)) {
@@ -581,9 +591,11 @@ object VoiceTouchController {
             finishWith(
                 mySession,
                 "음성인식 종료: $label",
-                notifyListener = true,
+                notifyListener = VoiceAlwaysPolicy.shouldNotifyMiss(alwaysOn, error),
                 countAsError = VoiceAlwaysPolicy.countsAsError(error)
             )
+            // 1.2.14 v16: 상시 듣기 중 무음 종료는 publishMiss 대신 횟수를 합쳐 한 줄로 남깁니다.
+            if (silentAlwaysError) VoiceTelemetry.publishSilentAlways()
         }
     }
 
@@ -641,6 +653,8 @@ object VoiceTouchController {
                 return@runOnMain
             }
             val my = sessionId
+            // 1.2.14 v16: stopNow 로 0.4초 확정 예약이 취소되면 사유(`stopNow`)를 최근 기록에 남깁니다.
+            cancelPartialCommit(VoiceV16Policy.CANCEL_REASON_STOP_NOW)
             finishWith(my, "정리", notifyListener = false)
         }
     }
@@ -834,7 +848,8 @@ object VoiceTouchController {
         watchdogRunnable = null
         // 1.2.14 v15: stopNow() · cancel() · onError · release() 등 모든 세션 정리 경로에서
         // 침묵 확정 타이머를 무조건 취소합니다.
-        cancelPartialCommit()
+        // 1.2.14 v16: 정리 경로에서 취소되면 사유(`cleanup`)를 최근 기록에 남깁니다.
+        cancelPartialCommit(VoiceV16Policy.CANCEL_REASON_CLEANUP)
         pendingStartRunnable?.let { main.removeCallbacks(it) }
         pendingStartRunnable = null
         pendingStartSession = -1
@@ -862,11 +877,19 @@ object VoiceTouchController {
      * 1.2.14 v15: 정확 일치 내장 명령의 중간 인식 뒤 [VoicePartialCommitPolicy.PARTIAL_BUILTIN_COMMIT_MS]
      * (400ms) 타이머를 예약합니다. 새 중간 인식·최종 결과·오류·세션 정리 중 하나라도 먼저 오면
      * [cancelPartialCommit] 으로 취소되어 중복 실행이 없습니다.
+     *
+     * 1.2.14 v16: 예약할 때 최근 기록에 `<단어> → (0.4초 확정 대기)` + 후보 전체를 남깁니다.
      */
     private fun schedulePartialCommit(mySession: Int, cands: List<String>) {
-        cancelPartialCommit()
+        cancelPartialCommit(null)
+        val word = VoicePartialCommitPolicy.firstCommitCandidate(cands) ?: cands.first()
+        pendingCommitWord = word
+        pendingCommitCandidates = cands.toList()
+        VoiceTelemetry.publishCommitPending(word, cands)
         val r = Runnable {
             partialCommitRunnable = null
+            pendingCommitWord = ""
+            pendingCommitCandidates = emptyList()
             if (!listening || sessionId != mySession) return@Runnable
             commitPartialBuiltin(mySession, cands)
         }
@@ -874,10 +897,20 @@ object VoiceTouchController {
         main.postDelayed(r, VoicePartialCommitPolicy.PARTIAL_BUILTIN_COMMIT_MS)
     }
 
-    /** 1.2.14 v15: 대기 중인 침묵 확정 타이머를 취소합니다. 여러 번 불러도 안전합니다. */
-    private fun cancelPartialCommit() {
-        partialCommitRunnable?.let { main.removeCallbacks(it) }
+    /**
+     * 1.2.14 v15: 대기 중인 침묵 확정 타이머를 취소합니다. 여러 번 불러도 안전합니다.
+     * 1.2.14 v16: [reason] 이 있으면 대기 중이던 예약의 취소 사유를 최근 기록에
+     * `확정 취소: <사유>` 로 남깁니다. 대기 중인 타이머가 없으면 아무것도 남기지 않습니다.
+     */
+    private fun cancelPartialCommit(reason: String?) {
+        val r = partialCommitRunnable ?: return
+        main.removeCallbacks(r)
         partialCommitRunnable = null
+        if (reason != null) {
+            VoiceTelemetry.publishCommitCancelled(pendingCommitWord, reason, pendingCommitCandidates)
+        }
+        pendingCommitWord = ""
+        pendingCommitCandidates = emptyList()
     }
 
     /**
@@ -1017,6 +1050,26 @@ object VoiceTouchController {
                 // 원복 실패 — 플래그를 남겨 다음 세션 시작·종료에서 다시 시도합니다. 앱은 계속 동작합니다.
                 Log.i(TAG, "beep unmute skipped stream=$stream: ${t.javaClass.simpleName}: ${t.message}")
             }
+        }
+    }
+
+    /**
+     * 1.2.14 v16: 실패 3단계 진동 패턴 — 인식 실패(1번) · 제스처 거부(2번) · 제스처 취소(3번).
+     * 파형을 지원하지 않는 기기·권한 오류면 90ms 1회 진동으로 대체합니다.
+     */
+    @SuppressLint("MissingPermission")
+    fun vibrateFailure(ctx: Context, stage: VoiceFailureStage) {
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator == null) return
+            vibrator.vibrate(VibrationEffect.createWaveform(stage.vibratePatternMs, -1))
+        } catch (_: Throwable) {
+            runCatching { vibrate(ctx, 90L) }
         }
     }
 

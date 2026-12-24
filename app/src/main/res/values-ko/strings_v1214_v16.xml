@@ -1,0 +1,12 @@
+<resources>
+    <!-- 1.2.14 v16: 보이스 탭 최근 기록에 인식 상태·후보 전체 표시 -->
+    <string name="voice_log_state">상태</string>
+    <string name="voice_log_candidates">인식 후보</string>
+    <!-- 1.2.14 v16: 진단 기록(확정 예약/취소·상시 듣기 무음 종료) 구분 배지 -->
+    <string name="voice_test_info">정보</string>
+    <!-- 1.2.14 v16: 실패 3단계 라벨 — 인식 실패 / 제스처 거부 / 제스처 취소 -->
+    <string name="voice_fail_stage_recognition">인식 실패</string>
+    <string name="voice_fail_stage_gesture_rejected">제스처 거부</string>
+    <string name="voice_fail_stage_gesture_cancelled">제스처 취소</string>
+    <string name="voice_overlay_recognition_failed">인식 실패 · 다시 말해 주세요</string>
+</resources>

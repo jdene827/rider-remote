@@ -454,6 +454,13 @@ private val historyTimeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
 
 @Composable
 private fun HistoryRow(entry: VoiceLogEntry) {
+    val stateLabel = stringResource(R.string.voice_log_state)
+    val candidatesLabel = stringResource(R.string.voice_log_candidates)
+    val badgeColor = when {
+        entry.info -> MaterialTheme.colorScheme.onSurfaceVariant
+        entry.success -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.error
+    }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -463,18 +470,14 @@ private fun HistoryRow(entry: VoiceLogEntry) {
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = if (entry.success) {
-                    stringResource(R.string.voice_test_ok)
-                } else {
-                    stringResource(R.string.voice_test_fail)
+                text = when {
+                    entry.info -> stringResource(R.string.voice_test_info)
+                    entry.success -> stringResource(R.string.voice_test_ok)
+                    else -> stringResource(R.string.voice_test_fail)
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = if (entry.success) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.error
-                }
+                color = badgeColor
             )
             Spacer(Modifier.width(8.dp))
             Text(
@@ -488,6 +491,21 @@ private fun HistoryRow(entry: VoiceLogEntry) {
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold
         )
+        // 1.2.14 v16: 인식 상태와 후보 목록 전체를 기록마다 남깁니다.
+        if (entry.stateText.isNotBlank()) {
+            Text(
+                text = "$stateLabel · ${entry.stateText}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (entry.candidates.isNotEmpty()) {
+            Text(
+                text = "$candidatesLabel · ${entry.candidates.joinToString(" / ")}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         if (entry.note.isNotBlank()) {
             Text(
                 text = entry.note,

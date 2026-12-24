@@ -16,6 +16,7 @@ import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.VoiceCommandKind
 import com.jdene.riderremote.data.VoiceCustomCommand
+import com.jdene.riderremote.data.VoiceFailureStage
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoiceTelemetry
 import com.jdene.riderremote.data.perMilleToPx
@@ -304,11 +305,16 @@ object VoiceActionEngine {
 
     fun onSessionFinished(service: AccessibilityService, reason: String, lastHeard: String) {
         VoiceTelemetry.clearDuplicates()
-        VoiceTelemetry.publishMiss(
+        // 1.2.14 v16: 후보 없음·일치 없음·듣기 시간 초과·인식기 오류로 세션이 끝나면 `인식 실패` 단계다.
+        notifyFailureStage(
+            context = service,
+            service = service,
             heard = lastHeard,
             action = service.getString(R.string.voice_action_none),
             elapsedMs = VoiceTouchController.elapsedMs(),
-            note = reason
+            stage = VoiceFailureStage.RECOGNITION_FAILED,
+            detail = reason,
+            overlayMessage = service.getString(R.string.voice_overlay_recognition_failed)
         )
     }
 
@@ -440,11 +446,16 @@ object VoiceActionEngine {
                 override fun onFinished(reason: String, lastHeard: String) {
                     VoiceOverlay.hide()
                     VoiceTelemetry.clearDuplicates()
-                    VoiceTelemetry.publishMiss(
+                    // 1.2.14 v16: 중복 선택 대기 중 시간 초과·오류로 끝난 것도 `인식 실패` 단계다.
+                    notifyFailureStage(
+                        context = service,
+                        service = service,
                         heard = lastHeard,
                         action = service.getString(R.string.voice_action_choose),
                         elapsedMs = pendingElapsedMs,
-                        note = reason
+                        stage = VoiceFailureStage.RECOGNITION_FAILED,
+                        detail = reason,
+                        overlayMessage = service.getString(R.string.voice_overlay_recognition_failed)
                     )
                 }
             }
@@ -782,11 +793,6 @@ object VoiceActionEngine {
                 showGestureDone()
                 VoiceTelemetry.publishResult(heard, label, actionText, elapsedMs, true, note)
             } else {
-                VoiceTelemetry.publishMiss(
-                    heard, actionText, elapsedMs,
-                    service.getString(R.string.diag_reason_gesture_rejected)
-                )
-                VoiceTouchController.vibrate(service, 90L)
                 val failedText = service.getString(
                     when (globalAction) {
                         VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_overlay_back_failed
@@ -795,11 +801,16 @@ object VoiceActionEngine {
                         VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_overlay_notifications_failed
                     }
                 )
-                VoiceOverlay.showNotice(
-                    service,
-                    failedText,
-                    2200L,
-                    VoiceOverlay.NoticeStyle.ERROR
+                // 1.2.14 v16: 시스템 전역 동작 거부 → `제스처 거부` 단계
+                notifyFailureStage(
+                    context = service,
+                    service = service,
+                    heard = heard,
+                    action = actionText,
+                    elapsedMs = elapsedMs,
+                    stage = VoiceFailureStage.GESTURE_REJECTED,
+                    detail = service.getString(R.string.diag_reason_gesture_rejected),
+                    overlayMessage = "${failureStageLabel(service, VoiceFailureStage.GESTURE_REJECTED)} · $failedText"
                 )
             }
             return
@@ -892,8 +903,10 @@ object VoiceActionEngine {
                         }
 
                         override fun onCancelled(gestureDescription: GestureDescription?) {
+                            // 1.2.14 v16: 시스템이 제스처를 취소 → `제스처 취소` 단계
                             notifyGestureFailed(
                                 service, heard, action, elapsedMs,
+                                VoiceFailureStage.GESTURE_CANCELLED,
                                 withDebug(service.getString(R.string.diag_reason_gesture_cancelled), debug),
                                 service.getString(R.string.voice_overlay_gesture_cancelled)
                             )
@@ -903,8 +916,10 @@ object VoiceActionEngine {
                 )
             }.getOrDefault(false)
             if (!accepted) {
+                // 1.2.14 v16: dispatchGesture false·권한/접근성 미연결 → `제스처 거부` 단계
                 notifyGestureFailed(
                     service, heard, action, elapsedMs,
+                    VoiceFailureStage.GESTURE_REJECTED,
                     withDebug(service.getString(R.string.diag_reason_gesture_rejected), debug),
                     service.getString(R.string.voice_overlay_gesture_rejected)
                 )
@@ -920,22 +935,25 @@ object VoiceActionEngine {
         VoiceFloatingButton.flashDone()
     }
 
-    /** 1.2.14 v6: 제스처 실패(취소/거부) — 사유를 로그와 오버레이 알약에 즉시 구분해 남깁니다. */
+    /** 1.2.14 v16: 제스처 실패(취소/거부) — 단계별 라벨·메모·진동 패턴·오버레이로 구분해 남깁니다. */
     private fun notifyGestureFailed(
         service: AccessibilityService,
         heard: String,
         action: String,
         elapsedMs: Long,
-        logReason: String,
+        stage: VoiceFailureStage,
+        logDetail: String,
         overlayMessage: String
     ) {
-        VoiceTelemetry.publishMiss(heard, action, elapsedMs, logReason)
-        VoiceTouchController.vibrate(service, 90L)
-        VoiceOverlay.showNotice(
-            service,
-            overlayMessage,
-            2400L,
-            VoiceOverlay.NoticeStyle.ERROR
+        notifyFailureStage(
+            context = service,
+            service = service,
+            heard = heard,
+            action = action,
+            elapsedMs = elapsedMs,
+            stage = stage,
+            detail = logDetail,
+            overlayMessage = overlayMessage
         )
     }
 
@@ -1235,6 +1253,53 @@ object VoiceActionEngine {
     }
 }
 
+// ====================================================================== 1.2.14 v16: 실패 3단계 피드백
+
+/** 1.2.14 v16: 실패 3단계의 지역화 단계 라벨 — 오버레이 알약 문구의 앞부분. */
+private fun failureStageLabel(context: Context, stage: VoiceFailureStage): String =
+    context.getString(
+        when (stage) {
+            VoiceFailureStage.RECOGNITION_FAILED -> R.string.voice_fail_stage_recognition
+            VoiceFailureStage.GESTURE_REJECTED -> R.string.voice_fail_stage_gesture_rejected
+            VoiceFailureStage.GESTURE_CANCELLED -> R.string.voice_fail_stage_gesture_cancelled
+        }
+    )
+
+/**
+ * 1.2.14 v16: 실패 3단계 공통 기록 — 라벨·메모(`<단계>: <사유>`)·진동 패턴·오버레이를 단계별로 구분합니다.
+ *  - [VoiceTelemetry.publishMiss] 에 [VoiceFailureStage] 를 넘겨 note 를 `인식 실패: …` 처럼 남기고
+ *    상태 문구를 `실패 · <단계>` 로 표시합니다.
+ *  - [VoiceTouchController.vibrateFailure] 로 단계별 진동 패턴을 냅니다(1번 / 2번 / 3번).
+ *  - 오버레이 알약은 단계 라벨로 시작하는 문구를 보여 줍니다.
+ */
+private fun notifyFailureStage(
+    context: Context?,
+    service: AccessibilityService?,
+    heard: String,
+    action: String,
+    elapsedMs: Long,
+    stage: VoiceFailureStage,
+    detail: String,
+    overlayMessage: String
+) {
+    VoiceTelemetry.publishMiss(
+        heard = heard,
+        action = action,
+        elapsedMs = elapsedMs,
+        note = detail,
+        failureStage = stage
+    )
+    if (context != null) VoiceTouchController.vibrateFailure(context, stage)
+    if (service != null) {
+        VoiceOverlay.showNotice(
+            service,
+            overlayMessage,
+            2400L,
+            VoiceOverlay.NoticeStyle.ERROR
+        )
+    }
+}
+
 // ====================================================================== 테스트 모드
 
 /** 내장 방향 명령의 표시 이름(리소스). */
@@ -1522,11 +1587,16 @@ object VoiceTestEngine {
     fun onFinished(context: Context, reason: String, lastHeard: String) {
         VoiceOverlay.hide()
         VoiceTelemetry.clearDuplicates()
-        VoiceTelemetry.publishMiss(
+        // 1.2.14 v16: 테스트 모드도 후보 없음·일치 없음·시간 초과는 `인식 실패` 단계로 남깁니다.
+        notifyFailureStage(
+            context = context,
+            service = RiderAccessibilityService.instance,
             heard = lastHeard,
             action = context.getString(R.string.voice_action_none),
             elapsedMs = VoiceTouchController.elapsedMs(),
-            note = reason
+            stage = VoiceFailureStage.RECOGNITION_FAILED,
+            detail = reason,
+            overlayMessage = context.getString(R.string.voice_overlay_recognition_failed)
         )
     }
 
@@ -1620,11 +1690,16 @@ object VoiceTestEngine {
                 override fun onFinished(reason: String, lastHeard: String) {
                     VoiceOverlay.hide()
                     VoiceTelemetry.clearDuplicates()
-                    VoiceTelemetry.publishMiss(
+                    // 1.2.14 v16: 테스트 모드 중복 선택 시간 초과·오류도 `인식 실패` 단계
+                    notifyFailureStage(
+                        context = context,
+                        service = service,
                         heard = lastHeard,
                         action = context.getString(R.string.voice_action_choose),
                         elapsedMs = baseElapsedMs,
-                        note = reason
+                        stage = VoiceFailureStage.RECOGNITION_FAILED,
+                        detail = reason,
+                        overlayMessage = context.getString(R.string.voice_overlay_recognition_failed)
                     )
                 }
             }

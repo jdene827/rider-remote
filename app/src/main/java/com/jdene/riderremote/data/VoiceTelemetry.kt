@@ -19,7 +19,13 @@ data class VoiceLogEntry(
     val action: String,
     val elapsedMs: Long,
     val success: Boolean,
-    val note: String = ""
+    val note: String = "",
+    /** 1.2.14 v16: 이 기록을 남긴 인식의 후보 목록 전체(최대 5개). */
+    val candidates: List<String> = emptyList(),
+    /** 1.2.14 v16: 이 기록을 남길 때의 인식 상태 문구(`stateText`). */
+    val stateText: String = "",
+    /** 1.2.14 v16: 실행 결과가 아닌 진단 기록(확정 예약/취소·상시 듣기 무음 종료). */
+    val info: Boolean = false
 )
 
 data class VoiceUiState(
@@ -56,7 +62,7 @@ object VoiceTelemetry {
     const val KIND_RESULT = "result"
     const val KIND_ERROR = "error"
 
-    private const val MAX_LOGS = 20
+    private const val MAX_LOGS = 30
 
     private val _state = MutableStateFlow(VoiceUiState())
     val state: StateFlow<VoiceUiState> = _state.asStateFlow()
@@ -117,7 +123,9 @@ object VoiceTelemetry {
                 action = "중복 선택",
                 elapsedMs = 0L,
                 success = true,
-                note = note
+                note = note,
+                candidates = current.candidates,
+                stateText = text
             )
         } else null
         current.copy(
@@ -148,7 +156,9 @@ object VoiceTelemetry {
             action = action,
             elapsedMs = elapsedMs,
             success = success,
-            note = note
+            note = note,
+            candidates = current.candidates,
+            stateText = current.stateText
         )
         current.copy(
             kind = if (success) KIND_RESULT else KIND_ERROR,
@@ -165,13 +175,20 @@ object VoiceTelemetry {
         )
     }
 
-    /** 매칭 없음·취소·오류처럼 실행하지 못하고 끝난 경우를 기록합니다. */
+    /**
+     * 매칭 없음·취소·오류처럼 실행하지 못하고 끝난 경우를 기록합니다.
+     *
+     * 1.2.14 v16: [failureStage] 를 주면 실패 3단계(인식 실패/제스처 거부/제스처 취소) 라벨을
+     * note 앞에 붙이고(`인식 실패: <사유>`) 상태 문구를 `실패 · <단계>` 로 남깁니다.
+     */
     fun publishMiss(
         heard: String,
         action: String,
         elapsedMs: Long,
-        note: String
+        note: String,
+        failureStage: VoiceFailureStage? = null
     ) = _state.update { current ->
+        val finalNote = failureStage?.note(note) ?: note
         val entry = VoiceLogEntry(
             atMillis = System.currentTimeMillis(),
             heard = heard,
@@ -179,11 +196,13 @@ object VoiceTelemetry {
             action = action,
             elapsedMs = elapsedMs,
             success = false,
-            note = note
+            note = finalNote,
+            candidates = current.candidates,
+            stateText = current.stateText
         )
         current.copy(
-            kind = KIND_IDLE,
-            stateText = note,
+            kind = if (failureStage != null) KIND_ERROR else KIND_IDLE,
+            stateText = if (failureStage != null) "실패 · ${failureStage.label}" else finalNote,
             lastHeard = heard.ifBlank { current.lastHeard },
             lastMatched = "-",
             lastAction = action,
@@ -192,6 +211,102 @@ object VoiceTelemetry {
             duplicateNote = "",
             logs = (listOf(entry) + current.logs).take(MAX_LOGS)
         )
+    }
+
+    /**
+     * 1.2.14 v16: 400ms 침묵 확정 **예약** 기록 — `<단어> → (0.4초 확정 대기)` + 후보 전체.
+     * 실행 결과가 아닌 진단 기록이라 현재 상태(`kind`/`stateText`/`lastAction`)는 건드리지 않고
+     * 최근 기록에만 남깁니다.
+     */
+    fun publishCommitPending(word: String, candidates: List<String>) = _state.update { current ->
+        val entry = VoiceLogEntry(
+            atMillis = System.currentTimeMillis(),
+            heard = word,
+            matched = VoiceV16Policy.COMMIT_PENDING_LABEL,
+            action = "확정 예약",
+            elapsedMs = 0L,
+            success = true,
+            note = "",
+            candidates = candidates.take(VoiceMatchPolicy.MAX_CANDIDATES),
+            stateText = current.stateText,
+            info = true
+        )
+        current.copy(logs = (listOf(entry) + current.logs).take(MAX_LOGS))
+    }
+
+    /**
+     * 1.2.14 v16: 400ms 침묵 확정 **취소** 기록 — `확정 취소: <사유>`.
+     * 사유는 `새 인식 도착`·`최종 결과 도착`·`타임아웃`·`cleanup`·`stopNow`·`onError(<코드>): <라벨>`
+     * 등으로 구분합니다.
+     */
+    fun publishCommitCancelled(
+        word: String,
+        reason: String,
+        candidates: List<String> = emptyList()
+    ) = _state.update { current ->
+        val entry = VoiceLogEntry(
+            atMillis = System.currentTimeMillis(),
+            heard = word,
+            matched = VoiceV16Policy.COMMIT_CANCEL_LABEL,
+            action = VoiceV16Policy.COMMIT_CANCEL_LABEL,
+            elapsedMs = 0L,
+            success = false,
+            note = VoiceV16Policy.commitCancelLine(reason),
+            candidates = candidates.take(VoiceMatchPolicy.MAX_CANDIDATES).ifEmpty { current.candidates },
+            stateText = current.stateText,
+            info = true
+        )
+        current.copy(logs = (listOf(entry) + current.logs).take(MAX_LOGS))
+    }
+
+    /**
+     * 1.2.14 v16: 상시 듣기 중 무음 종료(`ERROR_NO_MATCH`·`ERROR_SPEECH_TIMEOUT`).
+     * `publishMiss` 를 부르지 않고 이 함수로만 기록합니다. 바로 위 기록이 같은 상시 듣기 무음 종료면
+     * 새 항목을 쌓지 않고 횟수를 합쳐 `무음 종료 x3` 처럼 한 줄로 유지합니다.
+     */
+    fun publishSilentAlways() = _state.update { current ->
+        val now = System.currentTimeMillis()
+        val top = current.logs.firstOrNull()
+        if (top != null && VoiceV16Policy.shouldMergeSilentAlways(top.action, top.note)) {
+            val count = VoiceV16Policy.silentAlwaysCount(top.note) + 1
+            val merged = top.copy(
+                atMillis = now,
+                note = VoiceV16Policy.silentAlwaysNote(count),
+                candidates = current.candidates,
+                stateText = current.stateText
+            )
+            current.copy(
+                stateText = merged.note,
+                lastAction = VoiceV16Policy.SILENT_ALWAYS_ACTION,
+                lastMatched = "-",
+                lastElapsedMs = 0L,
+                duplicateLabels = emptyList(),
+                duplicateNote = "",
+                logs = listOf(merged) + current.logs.drop(1)
+            )
+        } else {
+            val entry = VoiceLogEntry(
+                atMillis = now,
+                heard = "-",
+                matched = "-",
+                action = VoiceV16Policy.SILENT_ALWAYS_ACTION,
+                elapsedMs = 0L,
+                success = true,
+                note = VoiceV16Policy.silentAlwaysNote(1),
+                candidates = current.candidates,
+                stateText = current.stateText,
+                info = true
+            )
+            current.copy(
+                stateText = entry.note,
+                lastAction = VoiceV16Policy.SILENT_ALWAYS_ACTION,
+                lastMatched = "-",
+                lastElapsedMs = 0L,
+                duplicateLabels = emptyList(),
+                duplicateNote = "",
+                logs = (listOf(entry) + current.logs).take(MAX_LOGS)
+            )
+        }
     }
 
     fun resetIdle() = _state.update {

@@ -52,6 +52,20 @@ object VoiceAlwaysPolicy {
         errorCode != SPEECH_TIMEOUT_CODE && errorCode != NO_MATCH_CODE
 
     /**
+     * 1.2.14 v16: 상시 듣기 중 **무음 종료**(`ERROR_NO_MATCH`·`ERROR_SPEECH_TIMEOUT`)인지 봅니다.
+     *
+     * 이 경우는 최근 기록에 `publishMiss` 를 남기지 않고 [VoiceTelemetry.publishSilentAlways] 로
+     * 같은 note 를 연속 합칩니다(`무음 종료 x3`). 상시 듣기가 아닐 때의 무음 종료는 그대로
+     * `인식 실패` 로 남깁니다.
+     */
+    fun isSilentAlwaysError(alwaysOn: Boolean, errorCode: Int): Boolean =
+        alwaysOn && !countsAsError(errorCode)
+
+    /** 1.2.14 v16: 이 인식기 오류를 세션 종료 리스너(`onFinished` → `publishMiss`)로 알릴지. */
+    fun shouldNotifyMiss(alwaysOn: Boolean, errorCode: Int): Boolean =
+        !isSilentAlwaysError(alwaysOn, errorCode)
+
+    /**
      * 1.2.14 v8: 세션 시작 때 `듣는 중` 알약·진동 같은 시작 피드백을 띄울지 봅니다.
      *
      * 상시 듣기의 **자동 재시작**(`alwaysOn && isRestart`)에서는 화면 위 알약·진동·토스트를

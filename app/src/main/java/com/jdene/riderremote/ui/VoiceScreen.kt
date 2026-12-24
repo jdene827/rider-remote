@@ -435,7 +435,7 @@ fun VoiceScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    voiceState.logs.take(10).forEach { entry ->
+                    voiceState.logs.take(15).forEach { entry ->
                         VoiceLogRow(entry)
                         Spacer(Modifier.height(4.dp))
                     }
@@ -759,19 +759,50 @@ private fun VoiceAliasRow(
 
 @Composable
 private fun VoiceLogRow(entry: VoiceLogEntry) {
-    val color = if (entry.success) RiderPalette.Mint else MaterialTheme.colorScheme.error
+    // 1.2.14 v16: 진단 기록(확정 예약/취소·상시 듣기 무음 종료)은 중립색, 성공은 민트, 실패는 빨강.
+    val color = when {
+        entry.info -> MaterialTheme.colorScheme.onSurfaceVariant
+        entry.success -> RiderPalette.Mint
+        else -> MaterialTheme.colorScheme.error
+    }
+    val time = voiceLogTime(entry.atMillis)
+    val hasWord = entry.heard.isNotBlank() && entry.heard != "-"
+    val hasMatch = entry.matched.isNotBlank() && entry.matched != "-"
+    val headline = when {
+        hasWord -> "$time · ${entry.heard} → ${if (hasMatch) entry.matched else "-"}"
+        hasMatch -> "$time · ${entry.matched}"
+        else -> "$time · ${entry.action}"
+    }
+    val stateLabel = stringResource(R.string.voice_log_state)
+    val candidatesLabel = stringResource(R.string.voice_log_candidates)
     Column {
         Text(
-            text = "${voiceLogTime(entry.atMillis)} · ${entry.heard.ifBlank { "-" }} → ${entry.matched.ifBlank { "-" }}",
+            text = headline,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             color = color
         )
         Text(
             text = buildString {
-                append(entry.action)
-                if (entry.elapsedMs > 0) append(" · ${entry.elapsedMs}ms")
-                if (entry.note.isNotBlank()) append("\n${entry.note}")
+                if (hasWord || hasMatch) {
+                    append(entry.action)
+                    if (entry.elapsedMs > 0) append(" · ${entry.elapsedMs}ms")
+                } else if (entry.elapsedMs > 0) {
+                    append("${entry.elapsedMs}ms")
+                }
+                // 1.2.14 v16: 테스트 화면에만 있던 인식 상태와 후보 목록 전체를 최근 기록에도 보여 줍니다.
+                if (entry.stateText.isNotBlank()) {
+                    if (isNotEmpty()) append("\n")
+                    append("$stateLabel · ${entry.stateText}")
+                }
+                if (entry.candidates.isNotEmpty()) {
+                    if (isNotEmpty()) append("\n")
+                    append("$candidatesLabel · ${entry.candidates.joinToString(" / ")}")
+                }
+                if (entry.note.isNotBlank()) {
+                    if (isNotEmpty()) append("\n")
+                    append(entry.note)
+                }
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant

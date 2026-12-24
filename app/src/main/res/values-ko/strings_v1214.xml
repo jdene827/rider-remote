@@ -96,8 +96,8 @@
     <!-- 1.2.14 v6: 제스처 시도·완료·실패 피드백 분리 및 커스텀 좌표 화면 검증 -->
     <string name="voice_overlay_trying">🎤 시도 중…</string>
     <string name="voice_overlay_gesture_done">완료 · %1$s</string>
-    <string name="voice_overlay_gesture_cancelled">제스처가 취소되었어요 — 다시 시도하세요</string>
-    <string name="voice_overlay_gesture_rejected">제스처 요청이 거부되었어요 — 다시 시도하세요</string>
+    <string name="voice_overlay_gesture_cancelled">제스처 취소 · 다시 시도하세요</string>
+    <string name="voice_overlay_gesture_rejected">제스처 거부 · 다시 시도하세요</string>
     <string name="voice_overlay_back_failed">뒤로가기를 실행하지 못했어요</string>
     <!-- 1.2.14 v8: 전역 동작 실패 알약 (홈/최근 앱/알림창) -->
     <string name="voice_overlay_home_failed">홈으로 이동하지 못했어요</string>
