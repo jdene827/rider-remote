@@ -5,7 +5,7 @@
 ## 🇰🇷 한국어 (ko-KR)
 
 ### 앱 이름 (최대 30자)
-퀵터치 - 리모콘·보이스 매크로
+퀵터치 - 리모트키 앤 보이스터치 매크로
 
 ### 간단한 설명 (최대 80자)
 블루투스 리모콘 스위치 · 버튼 터치·스와이프, 말로 화면 조작
@@ -71,7 +71,7 @@ Remote Switch는 ① 사용자가 페어링한 블루투스 리모콘·외부 �
 ## 🇺🇸 영어 (en-US)
 
 ### App Name (Max 30 chars)
-RemoteKey & Voice: BT Macro
+RemoteKey & VoiceTouch Macro
 
 ### Short Description (Max 80 chars)
 Bluetooth remote macro tool · Tap, swipe and voice control on screen
