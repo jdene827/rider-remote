@@ -1,6 +1,7 @@
 package com.jdene.riderremote.ui.theme
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,6 +87,36 @@ fun RiderAccentTile(
                     listOf(RiderPalette.Violet, Color(0xFF8F7BFF))
                 )
             ),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
+    }
+}
+
+/**
+ * 1.2.16: 원본 비트맵 아이콘용 제목 타일 — 딥 네이비 그라데이션 + 바이올렛 1dp 테두리.
+ * 9번 앱 아이콘 왼쪽의 연보라 리모콘(`ic_board_remote_v9`)을 **원래 색 그대로** 올리기 때문에
+ * 밝은 바이올렛 그라데이션 타일 위에서는 연보라 몸통·테두리가 묻힙니다. 어두운 타일 위에
+ * 올려 몸통·십자 방향키·동그란 버튼·보라 테두리·글로우가 또렷하게 보이도록 받칩니다.
+ */
+@Composable
+fun RiderRemoteTitleTile(
+    modifier: Modifier = Modifier,
+    size: Dp = 30.dp,
+    corner: Dp = 9.dp,
+    content: @Composable () -> Unit
+) {
+    val shape = RoundedCornerShape(corner)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0xFF1A1445), Color(0xFF2B2170))
+                )
+            )
+            .border(1.dp, RiderPalette.Violet, shape),
         contentAlignment = Alignment.Center
     ) {
         content()

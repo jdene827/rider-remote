@@ -96,8 +96,7 @@ import com.jdene.riderremote.data.SlotKeyChoice
 import com.jdene.riderremote.data.SlotShape
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.VisualStyle
-import com.jdene.riderremote.ui.theme.RiderAccentTile
-import com.jdene.riderremote.ui.theme.RiderIcons
+import com.jdene.riderremote.ui.theme.RiderRemoteTitleTile
 import com.jdene.riderremote.ui.theme.RiderSwitch
 import com.jdene.riderremote.ui.theme.RiderPalette
 import kotlin.math.roundToInt
@@ -271,13 +270,13 @@ fun BoardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // C안: 바이올렛 그라데이션 타일 + 세로 리모콘(D-pad) 아이콘 + 제목
-                        RiderAccentTile(size = 30.dp, corner = 9.dp) {
+                        // 1.2.16: 딥 네이비·바이올렛 테두리 타일 + 9번 앱 아이콘 원본 리모콘 이미지(원본 색 그대로)
+                        RiderRemoteTitleTile(size = 30.dp, corner = 9.dp) {
                             Icon(
-                                imageVector = RiderIcons.Dpad,
+                                painter = painterResource(R.drawable.ic_board_remote_v9),
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(17.dp)
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         Text(

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -37,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,7 +88,6 @@ import com.jdene.riderremote.service.VoiceButtonInspector
 import com.jdene.riderremote.service.VoiceFloatingButton
 import com.jdene.riderremote.service.VoiceTouchController
 import com.jdene.riderremote.ui.*
-import com.jdene.riderremote.ui.theme.RiderIcons
 import com.jdene.riderremote.ui.theme.RiderPalette
 import com.jdene.riderremote.ui.theme.RiderTheme
 import java.text.SimpleDateFormat
@@ -608,9 +610,15 @@ class MainActivity : ComponentActivity() {
                                 selected = (currentTab == "board"),
                                 onClick = { currentTab = "board" },
                                 icon = {
+                                    // 1.2.16: 9번 앱 아이콘 원본 리모콘 이미지 — 단색 tint 없이 원래 색 그대로.
+                                    // 미선택 탭은 alpha 0.55 로만 낮춰 옆 탭(민트/회색)과 자연스럽게 어울리게 합니다.
                                     Icon(
-                                        imageVector = RiderIcons.Dpad,
-                                        contentDescription = null
+                                        painter = painterResource(R.drawable.ic_board_remote_v9),
+                                        contentDescription = null,
+                                        tint = Color.Unspecified,
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .alpha(if (currentTab == "board") 1f else 0.55f)
                                     )
                                 },
                                 label = {
