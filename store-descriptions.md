@@ -1,4 +1,4 @@
-# Remote Switch — 스토어 설명글 (Play Store 등록용)
+# 퀵터치 (RemoteKey & VoiceTouch Macro) — 스토어 설명글 (Play Store 등록용)
 
 ---
 
@@ -53,12 +53,12 @@
 • 보이스 터치 테스트 화면에서 외부 앱을 건드리지 않고 인식·매칭을 미리 확인할 수 있습니다.
 
 ✔ 앱 화면에서의 오작동 방지
-• Remote Switch 앱 화면이 앞에 있을 때는 매크로 터치를 실행하지 않아, 앱을 쓰는 중 실수로 터치되는 일을 줄입니다.
+• 퀵터치 앱 화면이 앞에 있을 때는 매크로 터치를 실행하지 않아, 앱을 쓰는 중 실수로 터치되는 일을 줄입니다.
 
 ---
 
 [접근성 서비스(AccessibilityService API) 사용 안내]
-Remote Switch는 ① 사용자가 페어링한 블루투스 리모콘·외부 스위치 버튼을 눌렀을 때, 사용자가 미리 지정한 화면 좌표로 탭·스와이프하거나 현재 열린 앱 및 창에서 사용자가 직접 등록한 글자 버튼을 찾아 탭·스와이프하기 위해, ② 버튼에 VOICE 동작을 붙인 보이스 터치(음성 명령)에서 사용자가 VOICE 버튼으로 말하거나 설정에서 직접 켠 상시 듣기로 말한 최종 인식 결과에 따라 화면의 글자 버튼 누르기·"밀어서" 항목 오른쪽 밀기·전역 명령(홈으로·뒤로·최근 앱·알림창·버튼 이름)·숨은 이름 별칭으로 연결한 아이콘 버튼 누르기·매크로별 음성 명령어로 지정한 매크로 실행·음성 커스텀 명령으로 저장한 좌표의 탭/스와이프를 실행하기 위해 접근성 서비스 API를 사용합니다.
+퀵터치는 ① 사용자가 페어링한 블루투스 리모콘·외부 스위치 버튼을 눌렀을 때, 사용자가 미리 지정한 화면 좌표로 탭·스와이프하거나 현재 열린 앱 및 창에서 사용자가 직접 등록한 글자 버튼을 찾아 탭·스와이프하기 위해, ② 버튼에 VOICE 동작을 붙인 보이스 터치(음성 명령)에서 사용자가 VOICE 버튼으로 말하거나 설정에서 직접 켠 상시 듣기로 말한 최종 인식 결과에 따라 화면의 글자 버튼 누르기·"밀어서" 항목 오른쪽 밀기·전역 명령(홈으로·뒤로·최근 앱·알림창·버튼 이름)·숨은 이름 별칭으로 연결한 아이콘 버튼 누르기·매크로별 음성 명령어로 지정한 매크로 실행·음성 커스텀 명령으로 저장한 좌표의 탭/스와이프를 실행하기 위해 접근성 서비스 API를 사용합니다.
 
 • 접근성 권한은 사용자의 명시적 동의와 시스템 설정을 통해서만 활성화됩니다.
 • 접근성 서비스는 현재 앱의 패키지명과 사용자가 등록한 글자·별칭·말한 동작을 찾기 위한 화면 글자(버튼·메뉴 이름·숨은 버튼 이름 등)만 기기 안에서 읽으며, 읽은 내용을 저장·전송하지 않고 화면을 캡처·녹화하지 않습니다. 비밀번호·메시지 등 다른 화면 내용은 수집하지 않습니다.
@@ -116,12 +116,12 @@ Bottom tabs: Board, Voice, Settings. Build remote buttons on Board; control Voic
 • Voice Touch test screen previews recognition and matching without touching other apps.
 
 ✔ Safe Screen Behavior
-• Macros do not run while the Remote Switch screen is open.
+• Macros do not run while the RemoteKey & Voice screen is open.
 
 ---
 
 [Accessibility Service API Disclosure]
-Remote Switch uses the AccessibilityService API only (1) when you press a paired Bluetooth remote or external switch button, to tap or swipe user-set coordinates or find and tap or swipe a registered text button in the current app and windows; and (2) for Voice Touch — after pressing a VOICE button or with Always listen on — acting on the final speech recognition result: tap an on-screen text button, slide a "slide to accept" item right, run global commands (Home/Back/Recents/Notifications/Button names), tap an icon linked to a hidden-name alias, run a macro with a voice command, or tap/swipe saved coordinates via a custom command.
+RemoteKey & VoiceTouch Macro uses the AccessibilityService API only (1) when you press a paired Bluetooth remote or external switch button, to tap or swipe user-set coordinates or find and tap or swipe a registered text button in the current app and windows; and (2) for Voice Touch — after pressing a VOICE button or with Always listen on — acting on the final speech recognition result: tap an on-screen text button, slide a "slide to accept" item right, run global commands (Home/Back/Recents/Notifications/Button names), tap an icon linked to a hidden-name alias, run a macro with a voice command, or tap/swipe saved coordinates via a custom command.
 
 • Enabled only with explicit user consent in system settings.
 • Reads on-device only the current app's package name and on-screen button/menu text (including hidden button names) needed to find registered text, aliases or spoken actions. Not stored or transmitted; no screen capture or recording; passwords, messages or other content are not collected.

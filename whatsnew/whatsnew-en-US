@@ -1,1 +1,4 @@
-Voice Touch (VOICE) phase 1: map VOICE to a button and speak to find and tap text on screen, slide-to-accept swipe, one/two/three duplicate choice, and a Voice Touch test screen with microphone diagnostics.
+1.2.16 update
+• Refreshed the Board, Voice and macro edit screens with a deep navy, violet and mint theme.
+• New name 'RemoteKey & VoiceTouch Macro' with a new app icon.
+• Voice Touch (per-macro voice commands, global commands, hidden-name aliases), Use headset microphone, and Auto (swipe if the text says slide) text finding.
