@@ -609,7 +609,7 @@ class MainActivity : ComponentActivity() {
                                 onClick = { currentTab = "board" },
                                 icon = {
                                     Icon(
-                                        imageVector = RiderIcons.Grid,
+                                        imageVector = RiderIcons.Dpad,
                                         contentDescription = null
                                     )
                                 },

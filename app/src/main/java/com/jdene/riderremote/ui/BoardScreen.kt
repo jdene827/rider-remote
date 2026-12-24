@@ -271,10 +271,10 @@ fun BoardScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // C안: 바이올렛 그라데이션 격자 타일 + 제목
+                        // C안: 바이올렛 그라데이션 타일 + 십자 방향키(D-pad) 아이콘 + 제목
                         RiderAccentTile(size = 30.dp, corner = 9.dp) {
                             Icon(
-                                imageVector = RiderIcons.Grid,
+                                imageVector = RiderIcons.Dpad,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(17.dp)

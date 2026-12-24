@@ -1,6 +1,7 @@
 package com.jdene.riderremote.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -9,40 +10,99 @@ import androidx.compose.ui.unit.dp
 
 /**
  * C안 하단 탭·보이스 카드에 쓰는 아이콘.
- * material-icons-core 에 없는 것들(격자 보드·헤드셋·플로팅 버튼·최근 기록)만 벡터로 정의합니다.
+ * material-icons-core 에 없는 것들(십자 방향키 보드·헤드셋·플로팅 버튼·최근 기록)만 벡터로 정의합니다.
  * (마이크는 이미 있는 `R.drawable.ic_voice_mic` 을 그대로 씁니다.)
  */
 object RiderIcons {
 
-    /** 보드 탭 — 4칸 격자 */
-    val Grid: ImageVector by lazy {
+    /**
+     * 보드 탭·제목 타일 — 십자 방향키(D-pad) 리모콘 + 중앙 확인 점.
+     * 둥근 십자 패드 본체에 위·아래·왼쪽·오른쪽 화살표 촉과 중앙 링 홈을 even-odd 로 뚫고,
+     * 가운데 확인 점은 별도 패스로 채웁니다. 24dp 탭과 17dp 제목 타일 양쪽에서 선명하도록
+     * 24x24 뷰포트 전체를 꽉 채우는 단색 패스로 그립니다.
+     */
+    val Dpad: ImageVector by lazy {
         ImageVector.Builder(
-            name = "RiderGrid",
+            name = "RiderDpad",
             defaultWidth = 24.dp,
             defaultHeight = 24.dp,
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply {
+            // 십자 패드 본체 (+ 4방향 화살표 촉, 중앙 링 홈 — even-odd 로 뚫음)
+            path(
+                fill = SolidColor(Color.White),
+                pathFillType = PathFillType.EvenOdd
+            ) {
+                // 십자 패드 외곽 (모서리 둥글림 포함)
+                moveTo(8.3f, 4.95f)
+                curveTo(8.3f, 3.75f, 8.9f, 3.15f, 10.1f, 3.15f)
+                lineTo(13.9f, 3.15f)
+                curveTo(15.1f, 3.15f, 15.7f, 3.75f, 15.7f, 4.95f)
+                lineTo(15.7f, 6.5f)
+                curveTo(15.7f, 7.7f, 16.3f, 8.3f, 17.5f, 8.3f)
+                lineTo(19.05f, 8.3f)
+                curveTo(20.25f, 8.3f, 20.85f, 8.9f, 20.85f, 10.1f)
+                lineTo(20.85f, 13.9f)
+                curveTo(20.85f, 15.1f, 20.25f, 15.7f, 19.05f, 15.7f)
+                lineTo(17.5f, 15.7f)
+                curveTo(16.3f, 15.7f, 15.7f, 16.3f, 15.7f, 17.5f)
+                lineTo(15.7f, 19.05f)
+                curveTo(15.7f, 20.25f, 15.1f, 20.85f, 13.9f, 20.85f)
+                lineTo(10.1f, 20.85f)
+                curveTo(8.9f, 20.85f, 8.3f, 20.25f, 8.3f, 19.05f)
+                lineTo(8.3f, 17.5f)
+                curveTo(8.3f, 16.3f, 7.7f, 15.7f, 6.5f, 15.7f)
+                lineTo(4.95f, 15.7f)
+                curveTo(3.75f, 15.7f, 3.15f, 15.1f, 3.15f, 13.9f)
+                lineTo(3.15f, 10.1f)
+                curveTo(3.15f, 8.9f, 3.75f, 8.3f, 4.95f, 8.3f)
+                lineTo(6.5f, 8.3f)
+                curveTo(7.7f, 8.3f, 8.3f, 7.7f, 8.3f, 6.5f)
+                close()
+                // 위 화살표 촉
+                moveTo(12.31f, 4.13f)
+                curveTo(12.1f, 3.88f, 11.9f, 3.88f, 11.69f, 4.13f)
+                lineTo(9.93f, 6.3f)
+                curveTo(9.58f, 6.73f, 9.68f, 6.95f, 10.24f, 6.95f)
+                lineTo(13.76f, 6.95f)
+                curveTo(14.32f, 6.95f, 14.42f, 6.73f, 14.07f, 6.3f)
+                close()
+                // 아래 화살표 촉
+                moveTo(12.31f, 19.87f)
+                curveTo(12.1f, 20.12f, 11.9f, 20.12f, 11.69f, 19.87f)
+                lineTo(9.93f, 17.7f)
+                curveTo(9.58f, 17.27f, 9.68f, 17.05f, 10.24f, 17.05f)
+                lineTo(13.76f, 17.05f)
+                curveTo(14.32f, 17.05f, 14.42f, 17.27f, 14.07f, 17.7f)
+                close()
+                // 왼쪽 화살표 촉
+                moveTo(4.13f, 12.31f)
+                curveTo(3.88f, 12.1f, 3.88f, 11.9f, 4.13f, 11.69f)
+                lineTo(6.3f, 9.93f)
+                curveTo(6.73f, 9.58f, 6.95f, 9.68f, 6.95f, 10.24f)
+                lineTo(6.95f, 13.76f)
+                curveTo(6.95f, 14.32f, 6.73f, 14.42f, 6.3f, 14.07f)
+                close()
+                // 오른쪽 화살표 촉
+                moveTo(19.87f, 12.31f)
+                curveTo(20.12f, 12.1f, 20.12f, 11.9f, 19.87f, 11.69f)
+                lineTo(17.7f, 9.93f)
+                curveTo(17.27f, 9.58f, 17.05f, 9.68f, 17.05f, 10.24f)
+                lineTo(17.05f, 13.76f)
+                curveTo(17.05f, 14.32f, 17.27f, 14.42f, 17.7f, 14.07f)
+                close()
+                // 중앙 링 홈 (확인 점 주위 여백)
+                moveTo(12f, 8.75f)
+                arcToRelative(3.25f, 3.25f, 0f, true, true, 0f, 6.5f)
+                arcToRelative(3.25f, 3.25f, 0f, true, true, 0f, -6.5f)
+                close()
+            }
+            // 중앙 확인 점
             path(fill = SolidColor(Color.White)) {
-                moveTo(3f, 3f)
-                verticalLineTo(11f)
-                horizontalLineTo(11f)
-                verticalLineTo(3f)
-                close()
-                moveTo(13f, 3f)
-                verticalLineTo(11f)
-                horizontalLineTo(21f)
-                verticalLineTo(3f)
-                close()
-                moveTo(3f, 13f)
-                verticalLineTo(21f)
-                horizontalLineTo(11f)
-                verticalLineTo(13f)
-                close()
-                moveTo(13f, 13f)
-                verticalLineTo(21f)
-                horizontalLineTo(21f)
-                verticalLineTo(13f)
+                moveTo(12f, 10.45f)
+                arcToRelative(1.55f, 1.55f, 0f, true, true, 0f, 3.1f)
+                arcToRelative(1.55f, 1.55f, 0f, true, true, 0f, -3.1f)
                 close()
             }
         }.build()
