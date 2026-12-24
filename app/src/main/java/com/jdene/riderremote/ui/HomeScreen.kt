@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -49,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,11 +59,12 @@ import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.LastKeyReport
+import com.jdene.riderremote.ui.theme.RiderAccentTile
 import com.jdene.riderremote.ui.theme.RiderPalette
 
 private val PillShape = RoundedCornerShape(999.dp)
-private val CardShape = RoundedCornerShape(16.dp)
-private val ButtonShape = RoundedCornerShape(14.dp)
+private val CardShape = RoundedCornerShape(20.dp)
+private val ButtonShape = RoundedCornerShape(16.dp)
 
 /** 1.2.14 v10: 바로(Baro) 앱 — 플로팅 앱에서도 보이스 터치 ON/OFF 를 제어할 수 있습니다. */
 private const val BARO_PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=app.baro"
@@ -118,8 +122,17 @@ fun HomeScreen(
                 title = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        // C안: 바이올렛 그라데이션 설정 타일 + 제목
+                        RiderAccentTile(size = 30.dp, corner = 9.dp) {
+                            Icon(
+                                imageVector = Icons.Filled.Settings,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.home_title),
                             fontWeight = FontWeight.Bold
@@ -206,8 +219,12 @@ fun HomeScreen(
                     }
                     if (!micPermissionGranted) {
                         Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = onRequestMicPermission, shape = ButtonShape) {
-                            Text(stringResource(R.string.home_voice_grant))
+                        OutlinedButton(
+                            onClick = onRequestMicPermission,
+                            shape = ButtonShape,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(stringResource(R.string.home_voice_grant), fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -320,8 +337,12 @@ fun HomeScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = onOpenAppInfo, shape = ButtonShape) {
-                        Text(stringResource(R.string.settings_app_info_open))
+                    OutlinedButton(
+                        onClick = onOpenAppInfo,
+                        shape = ButtonShape,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(stringResource(R.string.settings_app_info_open), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -665,14 +686,18 @@ private fun BackupCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
                     shape = ButtonShape,
                     onClick = onExport
                 ) {
                     Text(stringResource(R.string.home_backup_export), fontWeight = FontWeight.SemiBold)
                 }
                 OutlinedButton(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
                     shape = ButtonShape,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                     onClick = onImport

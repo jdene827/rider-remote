@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,6 +51,7 @@ import com.jdene.riderremote.R
 import com.jdene.riderremote.data.GroupColors
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroGroup
+import com.jdene.riderremote.ui.theme.RiderSwitch
 
 /**
  * 1.1.2: 매크로 그룹 관리 다이얼로그.
@@ -261,7 +261,7 @@ fun MacroGroupDialog(
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                Switch(
+                                RiderSwitch(
                                     checked = group.autoToggleByApp,
                                     onCheckedChange = { checked ->
                                         onSetGroupAutoToggle(group.id, checked)

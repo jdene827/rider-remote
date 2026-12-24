@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +37,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.ads.InterstitialAdManager
@@ -82,10 +85,24 @@ import com.jdene.riderremote.service.VoiceButtonInspector
 import com.jdene.riderremote.service.VoiceFloatingButton
 import com.jdene.riderremote.service.VoiceTouchController
 import com.jdene.riderremote.ui.*
+import com.jdene.riderremote.ui.theme.RiderIcons
+import com.jdene.riderremote.ui.theme.RiderPalette
 import com.jdene.riderremote.ui.theme.RiderTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** C안 하단 탭 색 — 활성 탭은 민트, 비활성 탭은 보조 텍스트 색. */
+@androidx.compose.runtime.Composable
+private fun riderTabColors() = NavigationBarItemDefaults.colors(
+    selectedIconColor = RiderPalette.Mint,
+    selectedTextColor = RiderPalette.Mint,
+    indicatorColor = RiderPalette.Mint.copy(alpha = 0.16f),
+    unselectedIconColor = RiderPalette.MutedText,
+    unselectedTextColor = RiderPalette.MutedText,
+    disabledIconColor = RiderPalette.MutedText.copy(alpha = 0.4f),
+    disabledTextColor = RiderPalette.MutedText.copy(alpha = 0.4f)
+)
 
 class MainActivity : ComponentActivity() {
 
@@ -579,24 +596,64 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        NavigationBar {
+                        // C안 하단 3탭 — 딥 네이비 서피스 + 민트 활성 탭(글로우 인디케이터).
+                        // (1.2.10 처럼 NavigationBar 그대로 두어 하단 시스템 내비 인셋은 기존과 동일하게 유지)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(
+                            containerColor = RiderPalette.NightSurface,
+                            contentColor = RiderPalette.SoftWhite,
+                            tonalElevation = 0.dp
+                        ) {
                             NavigationBarItem(
                                 selected = (currentTab == "board"),
                                 onClick = { currentTab = "board" },
-                                icon = { Icon(Icons.Filled.Home, contentDescription = null) },
-                                label = { Text(stringResource(R.string.tab_board)) }
+                                icon = {
+                                    Icon(
+                                        imageVector = RiderIcons.Grid,
+                                        contentDescription = null
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.tab_board),
+                                        fontWeight = if (currentTab == "board") FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = riderTabColors()
                             )
                             NavigationBarItem(
                                 selected = (currentTab == "voice"),
                                 onClick = { currentTab = "voice" },
-                                icon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
-                                label = { Text(stringResource(R.string.tab_voice)) }
+                                icon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_voice_mic),
+                                        contentDescription = null
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.tab_voice),
+                                        fontWeight = if (currentTab == "voice") FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = riderTabColors()
                             )
                             NavigationBarItem(
                                 selected = (currentTab == "settings"),
                                 onClick = { currentTab = "settings" },
-                                icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                                label = { Text(stringResource(R.string.tab_settings)) }
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Settings,
+                                        contentDescription = null
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.tab_settings),
+                                        fontWeight = if (currentTab == "settings") FontWeight.Bold else FontWeight.Medium
+                                    )
+                                },
+                                colors = riderTabColors()
                             )
                         }
                     }

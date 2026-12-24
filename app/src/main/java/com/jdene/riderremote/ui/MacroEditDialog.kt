@@ -1,6 +1,7 @@
 package com.jdene.riderremote.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,17 +13,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -47,7 +53,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,6 +82,8 @@ import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.isUsableOnScreen
 import com.jdene.riderremote.ui.edit.PointEditor
 import com.jdene.riderremote.ui.edit.SectionTitle
+import com.jdene.riderremote.ui.theme.RiderPalette
+import com.jdene.riderremote.ui.theme.riderTextFieldColors
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -443,16 +455,33 @@ fun MacroEditDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.9f),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // C안: 바이올렛 그라데이션 편집 타일 + 제목
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Brush.linearGradient(listOf(RiderPalette.Violet, Color(0xFF8F7BFF)))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         text = if (initialBinding == null) stringResource(R.string.macro_add_title) else stringResource(R.string.macro_edit_title),
                         style = MaterialTheme.typography.titleMedium,
@@ -584,25 +613,50 @@ fun MacroEditDialog(
                     }
 
                     // 3.5. 1.2.14 v17: 매크로 음성 명령어(선택) — VOICE 동작에는 붙이지 않음(재귀 실행 방지)
+                    // C안: 민트 🎙 라벨 + 18dp 둥근 카드 안 입력칸
                     if (actionType != ActionType.VOICE) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = stringResource(R.string.macro_voice_trigger_label),
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.SemiBold,
+                                color = RiderPalette.Mint
                             )
-                            OutlinedTextField(
-                                value = voiceTriggerText,
-                                onValueChange = { voiceTriggerText = it },
-                                placeholder = { Text(stringResource(R.string.macro_voice_trigger_hint)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Text(
-                                text = stringResource(R.string.macro_voice_trigger_desc),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = voiceTriggerText,
+                                        onValueChange = { voiceTriggerText = it },
+                                        placeholder = { Text(stringResource(R.string.macro_voice_trigger_hint)) },
+                                        leadingIcon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_voice_mic),
+                                                contentDescription = null,
+                                                tint = RiderPalette.Mint,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = riderTextFieldColors(),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.macro_voice_trigger_desc),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -665,6 +719,8 @@ fun MacroEditDialog(
                                 placeholder = { Text(stringResource(R.string.macro_autotext_input)) },
                                 label = { Text(stringResource(R.string.macro_autotext_input)) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = riderTextFieldColors(),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             if (parsedKeywords.isEmpty()) {
@@ -700,43 +756,74 @@ fun MacroEditDialog(
                                 modifier = Modifier.padding(vertical = 4.dp),
                                 color = MaterialTheme.colorScheme.outlineVariant
                             )
-                            Text(
-                                text = stringResource(R.string.macro_section_text_action),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            // C안: `자동(밀어서면 밀기)`를 고르면 민트 테두리로 강조되는 카드
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (autoTextAuto) {
+                                    RiderPalette.Mint.copy(alpha = 0.08f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (autoTextAuto) {
+                                        RiderPalette.Mint.copy(alpha = 0.7f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                FilterChip(
-                                    selected = autoTextSwipe == null && !autoTextAuto,
-                                    onClick = { autoTextSwipeName = "" },
-                                    label = { Text(stringResource(R.string.macro_text_action_tap)) }
-                                )
-                                // 1.2.14 v19: 자동(밀어서면 밀기) — 주변에 밀기 문구가 있으면 오른쪽 드래그, 없으면 탭
-                                FilterChip(
-                                    selected = autoTextAuto,
-                                    onClick = { autoTextSwipeName = AUTO_TEXT_SWIPE_AUTO },
-                                    label = { Text(stringResource(R.string.macro_text_action_auto)) }
-                                )
-                                TEXT_SWIPE_CHOICES.forEach { direction ->
-                                    FilterChip(
-                                        selected = autoTextSwipe == direction,
-                                        onClick = { autoTextSwipeName = direction.name },
-                                        label = { Text(swipeDirectionLabel(direction)) }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.macro_section_text_action),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (autoTextAuto) RiderPalette.Mint else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        FilterChip(
+                                            selected = autoTextSwipe == null && !autoTextAuto,
+                                            onClick = { autoTextSwipeName = "" },
+                                            label = { Text(stringResource(R.string.macro_text_action_tap)) }
+                                        )
+                                        // 1.2.14 v19: 자동(밀어서면 밀기) — 주변에 밀기 문구가 있으면 오른쪽 드래그, 없으면 탭
+                                        FilterChip(
+                                            selected = autoTextAuto,
+                                            onClick = { autoTextSwipeName = AUTO_TEXT_SWIPE_AUTO },
+                                            label = { Text(stringResource(R.string.macro_text_action_auto)) }
+                                        )
+                                        TEXT_SWIPE_CHOICES.forEach { direction ->
+                                            FilterChip(
+                                                selected = autoTextSwipe == direction,
+                                                onClick = { autoTextSwipeName = direction.name },
+                                                label = { Text(swipeDirectionLabel(direction)) }
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = when {
+                                            autoTextAuto -> stringResource(R.string.macro_text_action_auto_desc)
+                                            autoTextSwipe == null -> stringResource(R.string.macro_text_action_tap_desc)
+                                            else -> stringResource(R.string.macro_text_action_swipe_desc)
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (autoTextAuto) {
+                                            RiderPalette.Mint.copy(alpha = 0.9f)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
                                     )
                                 }
                             }
-                            Text(
-                                text = when {
-                                    autoTextAuto -> stringResource(R.string.macro_text_action_auto_desc)
-                                    autoTextSwipe == null -> stringResource(R.string.macro_text_action_tap_desc)
-                                    else -> stringResource(R.string.macro_text_action_swipe_desc)
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
 
@@ -780,7 +867,7 @@ fun MacroEditDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { showLaunchAppPicker = true },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(16.dp),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
@@ -975,7 +1062,7 @@ fun MacroEditDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { detailsExpanded = !detailsExpanded },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                             ),
@@ -1164,11 +1251,23 @@ fun MacroEditDialog(
                 ) {
                     OutlinedButton(
                         onClick = dismissEditor,
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
                     ) {
-                        Text(stringResource(R.string.common_cancel))
+                        Text(stringResource(R.string.common_cancel), fontWeight = FontWeight.SemiBold)
                     }
                     Button(
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RiderPalette.Mint,
+                            contentColor = RiderPalette.NightBackground
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp),
                         onClick = save@{
                             val isSwipe = actionType == ActionType.SWIPE
                             val isLaunch = actionType == ActionType.LAUNCH_APP
@@ -1249,7 +1348,7 @@ fun MacroEditDialog(
                             }
                         }
                     ) {
-                        Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
                     }
                 }
             }

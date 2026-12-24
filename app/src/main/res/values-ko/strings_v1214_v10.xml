@@ -37,7 +37,7 @@
     <string name="voice_tab_scans_title">앱별 버튼 숨은 이름 목록</string>
     <string name="voice_tab_scans_empty">아직 스캔 기록이 없어요. ‘화면 버튼 이름 보기’로 다른 앱 화면을 한 번 스캔해 보세요.</string>
     <string name="voice_tab_scans_no_buttons">찾은 버튼 이름이 없습니다.</string>
-    <string name="voice_tab_details_title">테스트 · 최근 기록 · 세부 옵션</string>
+    <string name="voice_tab_details_title">테스트 · 세부 옵션</string>
     <string name="voice_tab_details_test_desc">테스트 화면은 외부 앱을 누르지 않고 내장 샘플 화면으로만 매칭을 확인합니다.</string>
     <string name="voice_tab_detail_options_title">세부 옵션</string>
     <string name="voice_tab_recent_logs_title">최근 기록</string>

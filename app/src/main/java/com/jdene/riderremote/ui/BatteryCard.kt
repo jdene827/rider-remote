@@ -35,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.jdene.riderremote.R
 import com.jdene.riderremote.ui.theme.RiderPalette
 
-private val BatteryCardShape = RoundedCornerShape(16.dp)
-private val BatteryButtonShape = RoundedCornerShape(14.dp)
+private val BatteryCardShape = RoundedCornerShape(20.dp)
+private val BatteryButtonShape = RoundedCornerShape(16.dp)
 
 /** 지금 이 앱이 배터리 최적화에서 제외('제한 없음')되어 있는지 확인합니다. 권한 없이 확인할 수 있습니다. */
 fun isIgnoringBatteryOptimizations(context: Context): Boolean {

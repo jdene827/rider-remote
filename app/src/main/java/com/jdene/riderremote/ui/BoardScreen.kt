@@ -46,7 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -68,12 +67,16 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -93,6 +96,9 @@ import com.jdene.riderremote.data.SlotKeyChoice
 import com.jdene.riderremote.data.SlotShape
 import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.VisualStyle
+import com.jdene.riderremote.ui.theme.RiderAccentTile
+import com.jdene.riderremote.ui.theme.RiderIcons
+import com.jdene.riderremote.ui.theme.RiderSwitch
 import com.jdene.riderremote.ui.theme.RiderPalette
 import kotlin.math.roundToInt
 import java.util.UUID
@@ -261,10 +267,24 @@ fun BoardScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = stringResource(R.string.board_title),
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // C안: 바이올렛 그라데이션 격자 타일 + 제목
+                        RiderAccentTile(size = 30.dp, corner = 9.dp) {
+                            Icon(
+                                imageVector = RiderIcons.Grid,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.board_title),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 },
                 actions = {
                     if (decorating) {
@@ -279,7 +299,7 @@ fun BoardScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.board_decorate_done),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = RiderPalette.Mint,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -299,7 +319,7 @@ fun BoardScreen(
                         TextButton(onClick = onStartDecorating) {
                             Text(
                                 text = stringResource(R.string.board_decorate),
-                                color = MaterialTheme.colorScheme.primary,
+                                color = RiderPalette.Mint,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -673,7 +693,7 @@ fun BoardScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(checked = remoteEnabled, onCheckedChange = onToggleRemote)
+                        RiderSwitch(checked = remoteEnabled, onCheckedChange = onToggleRemote)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -700,7 +720,7 @@ fun BoardScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Switch(
+                        RiderSwitch(
                             checked = showExecutionVisual && overlayAllowed,
                             enabled = overlayAllowed,
                             onCheckedChange = onToggleExecutionVisual
@@ -780,16 +800,17 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBoardGrid(
     cellPx: Float
 ) {
     val columns = BoardLayout.COLUMNS
-    val minorColor = Color(0xFF8FA6C4).copy(alpha = 0.16f)
-    val majorColor = Color(0xFF8FA6C4).copy(alpha = 0.38f)
-    val dotColor = Color(0xFF4FD1C5).copy(alpha = 0.7f)
+    // C안: 꾸미기 격자 — 보조 텍스트 라인 + 민트 교차점 도트, 편집 영역은 바이올렛 틴트
+    val minorColor = RiderPalette.MutedText.copy(alpha = 0.16f)
+    val majorColor = RiderPalette.MutedText.copy(alpha = 0.36f)
+    val dotColor = RiderPalette.Mint.copy(alpha = 0.7f)
     val minorWidth = 1.dp.toPx()
     val majorWidth = 1.6.dp.toPx()
     val dotRadius = 2.dp.toPx()
     val majorStep = 4
 
     // 격자 안쪽을 아주 옅게 채워 '편집 중'임을 한눈에 보이게 합니다.
-    drawRect(color = Color(0xFF4FD1C5).copy(alpha = 0.035f))
+    drawRect(color = RiderPalette.Violet.copy(alpha = 0.05f))
 
     for (col in 0..columns) {
         val x = col * cellPx
@@ -957,7 +978,7 @@ private fun BoardPermissionBanner(
     onOpenOverlay: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f)),
         modifier = Modifier
@@ -1288,7 +1309,8 @@ private fun PressActionRow(
     ) {
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+            color = RiderPalette.Mint.copy(alpha = 0.14f),
+            border = BorderStroke(1.dp, RiderPalette.Mint.copy(alpha = 0.45f))
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1300,14 +1322,14 @@ private fun PressActionRow(
                         Icons.Filled.Lock,
                         contentDescription = null,
                         modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = RiderPalette.Mint
                     )
                 }
                 Text(
                     text = pressLabel(press),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = RiderPalette.Mint,
                     maxLines = 1
                 )
             }
@@ -1337,16 +1359,23 @@ private fun PressActionRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                // 1.2.14 v17: 이 매크로의 음성 명령어 배지(예: `🎙 지도, 네이버`)
+                // 1.2.14 v17: 이 매크로의 음성 명령어 배지(예: `🎙 지도, 네이버`) — C안 민트 배지
                 macroVoiceBadge(binding)?.let { voiceBadge ->
-                    Text(
-                        text = voiceBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = RiderPalette.Mint.copy(alpha = 0.16f),
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Text(
+                            text = voiceBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = RiderPalette.Mint,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
                 }
                 // 1.2.5: 이 앱 전용이 아니라 앱미지정(공통)에서 물려받은 동작임을 표시합니다.
                 if (commonBadge != null) {
@@ -1424,7 +1453,7 @@ private fun shapeLabel(shape: SlotShape): String = stringResource(
 
 @Composable
 private fun slotShape(shape: SlotShape): Shape = when (shape) {
-    SlotShape.ROUNDED -> RoundedCornerShape(16.dp)
+    SlotShape.ROUNDED -> RoundedCornerShape(18.dp)
     SlotShape.CIRCLE -> CircleShape
     SlotShape.PILL -> RoundedCornerShape(percent = 50)
 }
@@ -1589,9 +1618,9 @@ private fun BoardSlotView(
             modifier = Modifier.fillMaxSize(),
             shape = shape,
             color = when {
-                !hasKey -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
-                primary == null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                allDisabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
+                !hasKey -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                primary == null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                allDisabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                 else -> MaterialTheme.colorScheme.surface
             },
             border = BorderStroke(
@@ -1601,8 +1630,8 @@ private fun BoardSlotView(
                     else -> 1.dp
                 },
                 color = when {
-                    selected -> MaterialTheme.colorScheme.primary
-                    appColor != null -> appColor.copy(alpha = 0.85f)
+                    selected -> RiderPalette.Mint
+                    appColor != null -> appColor.copy(alpha = 0.9f)
                     else -> MaterialTheme.colorScheme.outlineVariant
                 }
             )
@@ -1635,6 +1664,8 @@ private fun BoardSlotView(
                     // @Composable 호출은 inline 람다 안에서만 가능해 joinToString 대신 미리 만들어 둡니다.
                     val pressNames = ArrayList<String>(macros.size)
                     macros.forEach { macro -> pressNames.add(pressLabel(macro.pressType)) }
+                    // C안: 음성 명령어가 붙은 매크로가 있으면 카드 오른쪽 위에 🎙 배지를 띄웁니다.
+                    val hasVoiceBadge = macros.any { macroVoiceBadge(it) != null }
                     Column(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1660,6 +1691,24 @@ private fun BoardSlotView(
                                     color = MaterialTheme.colorScheme.error,
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
+                            if (hasVoiceBadge) {
+                                Spacer(Modifier.width(4.dp))
+                                // C안: 🎙 배지 — 민트 링
+                                Box(
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .background(RiderPalette.Mint.copy(alpha = 0.16f), CircleShape)
+                                        .border(1.dp, RiderPalette.Mint.copy(alpha = 0.6f), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_voice_mic),
+                                        contentDescription = null,
+                                        tint = RiderPalette.Mint,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
                             }
                         }
                         if (macros.isEmpty()) {
@@ -1694,8 +1743,20 @@ private fun BoardSlotView(
                                 // 1.2.14 v17: 음성 명령어가 있으면 좁은 슬롯에서도 `🎙 지도` 를 함께 보여 줍니다.
                                 val compactVoices = ArrayList<String>(macros.size)
                                 macros.forEach { macro -> macroVoiceBadge(macro)?.let { compactVoices.add(it) } }
-                                val compactText = pressNames.joinToString(" · ") +
-                                    if (compactVoices.isNotEmpty()) " · " + compactVoices.distinct().joinToString(", ") else ""
+                                // C안: 좁은 슬롯에서도 음성 명령 배지는 민트색으로 구분합니다.
+                                val compactText = buildAnnotatedString {
+                                    append(pressNames.joinToString(" · "))
+                                    if (compactVoices.isNotEmpty()) {
+                                        withStyle(
+                                            SpanStyle(
+                                                color = RiderPalette.Mint,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        ) {
+                                            append(" · " + compactVoices.distinct().joinToString(", "))
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = compactText,
                                     style = MaterialTheme.typography.labelSmall,
@@ -1714,9 +1775,9 @@ private fun BoardSlotView(
                                 macros.forEach { macro ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.Top
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        // 1.2.8: 첫 줄 텍스트 높이(13.sp) 상자 가운데에 점을 놓아 폰트 배율이 바뀌어도 어긋나지 않게 합니다.
+                                        // 1.2.8: 첫 줄 텍스트 높이 상자 가운데에 점을 놓아 폰트 배율이 바뀌어도 어긋나지 않게 합니다.
                                         Box(
                                             modifier = Modifier
                                                 .height(macroLineHeight)
@@ -1730,19 +1791,43 @@ private fun BoardSlotView(
                                             )
                                         }
                                         Spacer(Modifier.width(3.dp))
-                                        // 1.2.4: `한 번 · 직접설정`, `두 번 · 수락`, `길게 · 앱실행(배달의민족)`
+                                        // C안: 누름 방식 미니 칩(민트 테두리·틴트) — 예: [1클릭] 수락 · 🎙 지도
+                                        Surface(
+                                            shape = RoundedCornerShape(5.dp),
+                                            color = RiderPalette.Mint.copy(alpha = 0.14f),
+                                            border = BorderStroke(1.dp, RiderPalette.Mint.copy(alpha = 0.45f))
+                                        ) {
+                                            Text(
+                                                text = pressLabel(macro.pressType),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = RiderPalette.Mint,
+                                                fontSize = 9.sp,
+                                                lineHeight = 11.sp,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                        // 1.2.4: `수락`, `직접설정`, `앱실행(배달의민족)`
                                         // 1.2.7: 공통 여부는 앞의 점 색으로 구분하므로 `· 공통` 글자는 뺍니다.
-                                        // 1.2.14 v17: 음성 명령어가 있으면 한 줄 뒤에 ` · 🎙 지도` 배지를 붙입니다.
+                                        // 1.2.14 v17: 음성 명령어가 있으면 같은 줄에 민트색 `🎙 지도` 배지를 붙입니다.
                                         val voiceBadge = macroVoiceBadge(macro)
-                                        val lineText = pressLabel(macro.pressType) + " · " + macroActionSummary(macro) +
+                                        val lineText = macroActionSummary(macro) +
                                             if (voiceBadge != null) " · $voiceBadge" else ""
                                         Text(
                                             text = lineText,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
+                                            color = if (voiceBadge != null) {
+                                                RiderPalette.Mint
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            fontWeight = if (voiceBadge != null) FontWeight.SemiBold else FontWeight.Normal,
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            lineHeight = 13.sp,
+                                            lineHeight = 12.sp,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -1859,7 +1944,7 @@ private fun BoxScope.ResizeHandle(
             modifier = Modifier
                 .size(size * 0.55f)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(RiderPalette.Mint)
                 .border(2.dp, MaterialTheme.colorScheme.background, CircleShape)
         )
     }

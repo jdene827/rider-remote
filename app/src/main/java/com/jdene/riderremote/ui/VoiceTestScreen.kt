@@ -516,5 +516,5 @@ private fun HistoryRow(entry: VoiceLogEntry) {
     }
 }
 
-private val VoiceCardShape = RoundedCornerShape(16.dp)
-private val VoiceButtonShape = RoundedCornerShape(14.dp)
+private val VoiceCardShape = RoundedCornerShape(20.dp)
+private val VoiceButtonShape = RoundedCornerShape(16.dp)

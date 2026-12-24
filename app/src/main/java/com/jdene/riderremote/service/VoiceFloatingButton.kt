@@ -456,11 +456,11 @@ object VoiceFloatingButton {
             // 66dp 버튼 기준: 배경 반지름 30dp, 테두리 안쪽 경계 27dp
             val radius = minOf(w, h) / 2f - dp(3f)
 
-            // 배경 원 — 완료 번쩍: 초록 / ON: 청록 / OFF: 어두운 회색
+            // 배경 원 — 완료 번쩍: 민트 / ON: 민트 / OFF: 딥 네이비 서피스
             bgPaint.color = when {
-                flashing -> 0xFF22C55E.toInt()
-                on -> 0xFF2AC1BC.toInt()
-                else -> 0xE61A1C1F.toInt()
+                flashing -> 0xFF3AEEB0.toInt()
+                on -> 0xFF3AEEB0.toInt()
+                else -> 0xF2141B38.toInt()
             }
             canvas.drawCircle(cx, cy, radius, bgPaint)
 
@@ -474,14 +474,14 @@ object VoiceFloatingButton {
             when {
                 flashing -> {
                     ringPaint.strokeWidth = dp(4f)
-                    ringPaint.color = 0xFF86EFAC.toInt()
+                    ringPaint.color = 0xFF8AF7D4.toInt()
                     canvas.drawCircle(cx, cy, radius - dp(1.5f), ringPaint)
                 }
 
                 state == VoiceFloatingPolicy.RingState.LISTENING -> {
                     // 숨쉬기: 링이 부드럽게 커졌다 작아지면서 은은하게 밝아졌다 흐려짐
                     ringPaint.strokeWidth = dp(3f) + dp(2.2f) * frac
-                    ringPaint.color = if (alwaysActive) 0xFFFFB74D.toInt() else 0xFF00F0FF.toInt()
+                    ringPaint.color = if (alwaysActive) 0xFF6D5CFF.toInt() else 0xFF3AEEB0.toInt()
                     ringPaint.alpha = (255f - 150f * frac).toInt().coerceIn(60, 255)
                     val breathRadius = radius - dp(1.5f) + dp(3f) * frac
                     canvas.drawCircle(cx, cy, breathRadius, ringPaint)
@@ -489,22 +489,23 @@ object VoiceFloatingButton {
                 }
 
                 state == VoiceFloatingPolicy.RingState.PAUSED -> {
-                    // 대기 / 일시 정지 — 회색 정지 링
+                    // 대기 / 일시 정지 — 보조 텍스트 색 정지 링
                     ringPaint.strokeWidth = dp(3f)
-                    ringPaint.color = 0xFF9AA0A6.toInt()
+                    ringPaint.color = 0xFF9BA4C7.toInt()
                     canvas.drawCircle(cx, cy, radius - dp(1.5f), ringPaint)
                 }
 
                 else -> {
-                    // OFF — 어두운 정지 링
+                    // OFF — 네이비 테두리 정지 링
                     ringPaint.strokeWidth = dp(3f)
-                    ringPaint.color = 0xFF55595E.toInt()
+                    ringPaint.color = 0xFF2A3563.toInt()
                     canvas.drawCircle(cx, cy, radius - dp(1.5f), ringPaint)
                 }
             }
 
             // 마이크 아이콘 — 글자 자리를 비워 두고 위쪽에 그립니다 (cy-22dp ~ cy+2dp)
-            val iconColor = if (on || flashing) Color.WHITE else 0xFFD0D4DA.toInt()
+            // C안: 민트 위 아이콘은 딥 네이비, 꺼짐은 보조 텍스트 색
+            val iconColor = if (on || flashing) 0xFF0B1026.toInt() else 0xFF9BA4C7.toInt()
             iconFill.color = iconColor
             iconStroke.color = iconColor
             iconStroke.strokeWidth = dp(2.2f)
@@ -523,7 +524,7 @@ object VoiceFloatingButton {
 
             // ON / OFF / 대기 글자 — 기준선을 위로 올리고 글자 크기를 테두리 안에 맞춥니다.
             // (시스템 글자 크기 설정이 커도 11.5dp 를 넘지 않게 해 다시 잘리지 않도록 합니다.)
-            labelPaint.color = if (on || flashing) Color.WHITE else 0xFFD0D4DA.toInt()
+            labelPaint.color = if (on || flashing) 0xFF0B1026.toInt() else 0xFF9BA4C7.toInt()
             labelPaint.textSize = minOf(10f * scaled, dp(11.5f))
             val label = when (state) {
                 VoiceFloatingPolicy.RingState.PAUSED ->

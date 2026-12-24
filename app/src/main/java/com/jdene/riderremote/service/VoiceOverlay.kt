@@ -183,7 +183,7 @@ private class VoiceOverlayView(context: Context) : View(context) {
     private val scaled = resources.displayMetrics.scaledDensity
 
     private val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xF22AC1BC.toInt()
+        color = 0xF23AEEB0.toInt()
         style = Paint.Style.FILL
     }
     private val badgeStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -192,7 +192,7 @@ private class VoiceOverlayView(context: Context) : View(context) {
         strokeWidth = dp(3f)
     }
     private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF05201F.toInt()
+        color = 0xFF0B1026.toInt()
         textAlign = Paint.Align.CENTER
         textSize = sp(16f)
         isFakeBoldText = true
@@ -212,7 +212,7 @@ private class VoiceOverlayView(context: Context) : View(context) {
         style = Paint.Style.FILL
     }
     private val noticeNeutralBg = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xF2101418.toInt()
+        color = 0xF2141B38.toInt()
         style = Paint.Style.FILL
     }
     private val noticeStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -249,7 +249,7 @@ private class VoiceOverlayView(context: Context) : View(context) {
             } else {
                 canvas.drawRoundRect(rect, pillH / 2f, pillH / 2f, noticeNeutralBg)
                 noticeStroke.color = if (noticeStyle == VoiceOverlay.NoticeStyle.ON) {
-                    0xCC2AC1BC.toInt()
+                    0xCC3AEEB0.toInt()
                 } else {
                     0xCC9AA0A6.toInt()
                 }
