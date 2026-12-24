@@ -31,9 +31,6 @@
     <string name="voice_tab_desc_listening">듣는 중입니다 — 말하면 화면에서 글자를 찾아 누릅니다. 플로팅 아이콘이 숨쉬듯 움직입니다.</string>
     <string name="voice_tab_desc_paused">켜져 있지만 지금은 듣고 있지 않아요(대기). VOICE 버튼을 누르거나 상시 듣기를 켜면 듣기 시작합니다.</string>
     <string name="voice_tab_section_commands">명령 관리</string>
-    <string name="voice_tab_builtin_coords_title">기본 스와이프 4종 좌표 조절</string>
-    <string name="voice_tab_builtin_coords_desc" formatted="false">‘올려’·‘내려’·‘왼쪽’·‘오른쪽’ 스와이프의 시작·끝 좌표를 조준점으로 바꿉니다. 기본값(72%↔28%)으로 되돌릴 수 있어요.</string>
-    <string name="voice_tab_open_adjust">조절</string>
     <string name="voice_tab_inspector_title">화면 버튼 이름 보기</string>
     <string name="voice_tab_inspector_desc">누르면 3초 뒤 다른 앱 화면의 글씨 없는 아이콘 버튼의 숨은 이름을 5초간 보여 줍니다. 다른 앱에서 ‘버튼 이름’이라고 말해도 바로 보여 줘요. 예: 배민 우측 상단 ≡ 아이콘.</string>
     <string name="voice_tab_inspector_open">보기</string>
@@ -47,7 +44,6 @@
 
     <!-- 중복 선택 -->
     <string name="voice_note_choice_cancelled">중복 선택 취소</string>
-    <string name="voice_builtin_coords_dialog_title">기본 스와이프 4종 좌표 조절</string>
 
     <!-- 화면 버튼 이름 스캔 -->
     <string name="toast_voice_inspector_countdown">3초 뒤 다른 앱 화면을 스캔합니다</string>

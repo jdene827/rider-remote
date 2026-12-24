@@ -222,11 +222,11 @@ class MacroVoiceTriggerTest {
 
         // 매크로가 없으면 기존 우선순위 그대로(내장 명령·화면 버튼)
         val builtin = VoiceMatchPolicy.resolveFixedCommand(
-            listOf("위로"), emptyList(), emptyList(), emptyList(), "com.app", emptyList()
+            listOf("뒤로"), emptyList(), emptyList(), emptyList(), "com.app", emptyList()
         )
         assertTrue(builtin is VoiceMatchPolicy.FixedCommand.Builtin)
         val button = VoiceMatchPolicy.resolveFixedCommand(
-            listOf("위로"), emptyList(), listOf(node("위로")), emptyList(), "com.app", emptyList()
+            listOf("뒤로"), emptyList(), listOf(node("뒤로")), emptyList(), "com.app", emptyList()
         )
         assertTrue(button is VoiceMatchPolicy.FixedCommand.ScreenButton)
         // 매크로가 아닌 일반 버튼 이름(수락)은 지금처럼 null → 동적 화면 글자 매칭(resolve)으로 넘어갑니다.
@@ -276,32 +276,37 @@ class MacroVoiceTriggerTest {
         assertEquals("baemin", (fixed as VoiceMatchPolicy.FixedCommand.MacroVoice).binding.id)
     }
 
-    // ---- ⑥ 기본 스와이프 4종 별칭 (`#39255`) ----
+    // ---- ⑥ 내장 스와이프 4종 제거 (`#39392`, 1.2.14 v18) ----
 
     @Test
-    fun v17_builtinFourSwipeAliasesIncluded() {
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor("올리기"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN, VoiceMatchPolicy.builtinFor("내리기"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT, VoiceMatchPolicy.builtinFor("왼쪽으로"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT, VoiceMatchPolicy.builtinFor("오른쪽으로"))
+    fun v18_builtinSwipeAliasesRemoved_globalsStillIncluded() {
+        // 실기기에서 안 되던 내장 스와이프 4종 별칭은 더 이상 내장 명령이 아닙니다.
+        for (phrase in listOf(
+            "올리기", "내리기", "왼쪽으로", "오른쪽으로",
+            "위로", "아래로", "왼쪽", "오른쪽",
+            "위로요", "올려요", "아래로요", "내려요",
+            "위로 위로", "올리기 올리기", "왼쪽으로 왼쪽으로", "오른쪽으로 오른쪽으로"
+        )) {
+            assertNull("must not be builtin: $phrase", VoiceMatchPolicy.builtinFor(phrase))
+            assertFalse(
+                "must not schedule: $phrase",
+                VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf(phrase))
+            )
+        }
 
-        // 기존 별칭 유지
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor("위로"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN, VoiceMatchPolicy.builtinFor("아래로"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT, VoiceMatchPolicy.builtinFor("왼쪽"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT, VoiceMatchPolicy.builtinFor("오른쪽"))
-
-        // 공백·반복 단어 축약 그대로 동작
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor(" 올 리 기 "))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor("올리기 올리기"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT, VoiceMatchPolicy.builtinFor("왼쪽으로 왼쪽으로"))
+        // 1.2.14 v18: 남은 내장 명령(뒤로·홈·최근 앱·알림창·버튼 이름)은 그대로 동작합니다.
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, VoiceMatchPolicy.builtinFor("뒤로"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.HOME, VoiceMatchPolicy.builtinFor("홈으로"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.RECENTS, VoiceMatchPolicy.builtinFor("최근 앱"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS, VoiceMatchPolicy.builtinFor("알림창"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS, VoiceMatchPolicy.builtinFor("버튼 이름"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, VoiceMatchPolicy.builtinFor("뒤로 뒤로"))
 
         // 400ms 1순위 확정 규칙에도 그대로 반영됩니다.
-        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("올리기")))
-        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("내리기")))
-        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("왼쪽으로")))
-        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("오른쪽으로")))
-        assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("수락", "올리기")))
+        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("뒤로")))
+        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("홈으로")))
+        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("알림창")))
+        assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("수락", "뒤로")))
     }
 
     // ---- ⑦ 소스 가드 — 모델·엔진·UI·리소스 연결 ----

@@ -32,14 +32,14 @@ import kotlin.math.roundToInt
  * 흐름
  *  1. 보이는 노드(접근성 트리, 자기 앱 제외)를 글자·영역과 함께 모읍니다.
  *  2. `VoiceMatchPolicy.resolve` 로 말한 후보(최대 5개)를 대조합니다.
- *     1.2.14 추가: 사용자 커스텀 음성 명령(단어 → 좌표 탭/스와이프) → 내장 방향·시스템 명령
- *     (위로/아래로/왼쪽/오른쪽/뒤로) → 화면 글자 동적 매칭 순으로 판정합니다.
+ *     1.2.14 추가: 사용자 커스텀 음성 명령(단어 → 좌표 탭/스와이프) → 매크로 음성 명령 → 숨은 이름 별칭
+ *     → 내장 전역 명령(뒤로/홈/최근 앱/알림창/버튼 이름) → 화면 글자 동적 매칭 순으로 판정합니다.
  *  3. 일치 → 즉시 마이크를 끄고(`VoiceTouchController.stopNow()`)
  *     - "밀어서/슬라이드" 문구가 있는 항목·가로 슬라이더 영역이거나 말이 "밀어서 …"면
  *       **왼쪽→오른쪽 스와이프(dispatchGesture, 420ms)**
  *     - 아니면 접근성 클릭 → 제스처 탭 순서로 누르기
- *     - 내장 방향 명령은 화면 가로/세로 72%↔28% 스와이프, "뒤로"·"홈으로"·"최근 앱"·"알림창"은
- *       GLOBAL_ACTION_BACK · HOME · RECENTS · NOTIFICATIONS
+ *     - 내장 전역 명령은 "뒤로"·"홈으로"·"최근 앱"·"알림창" →
+ *       GLOBAL_ACTION_BACK · HOME · RECENTS · NOTIFICATIONS (1.2.14 v18: 내장 스와이프 4종 제거)
  *     - 커스텀 명령은 저장한 천분율 좌표(0~1000)를 화면 픽셀로 바꿔 탭/스와이프
  *  4. 같은 이름 항목이 2개 이상이면 그 자리에 `하나 · 둘 · 셋` 배지를 띄우고
  *     한 번 더 짧게 들어 "하나/둘/셋"(또는 "첫번째/두번째/세번째")을 말하게 합니다.
@@ -161,7 +161,7 @@ object VoiceActionEngine {
         val voiceMacros = runCatching { store?.voiceMacroBindings() }.getOrNull().orEmpty()
         val activePkg = activeWindowPackage(service).orEmpty()
 
-        // 1.2.14: 고정 명령(커스텀 → 매크로 음성 명령 → 숨은 이름 별칭 → 내장 방향·시스템 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
+        // 1.2.14: 고정 명령(커스텀 → 매크로 음성 명령 → 숨은 이름 별칭 → 내장 전역 명령 → 같은 글자 클릭 버튼)을 먼저 판정합니다.
         when (val fixed = VoiceMatchPolicy.resolveFixedCommand(
                 cleaned, customCommands, nodes, hiddenAliases, activePkg, voiceMacros
             )) {
@@ -242,7 +242,7 @@ object VoiceActionEngine {
             }
 
             is VoiceMatchPolicy.FixedCommand.Builtin -> {
-                // 1.2.14 v6 수정: 내장 방향·뒤로 명령은 최종 인식 결과(isFinal)일 때만 실행합니다.
+                // 1.2.14 v6 수정: 내장 전역 명령은 최종 인식 결과(isFinal)일 때만 실행합니다.
                 if (!VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal)) return false
                 VoiceTouchController.stopNow()
                 lastExecuteAt = now
@@ -866,14 +866,14 @@ object VoiceActionEngine {
         )
     }
 
-    /** 내장 방향·시스템 명령 — 화면 72%↔28% 스와이프 또는 뒤로가기. */
+    /** 내장 전역 명령 — 뒤로가기 / 홈 / 최근 앱 / 알림창 / 버튼 이름. (1.2.14 v18: 내장 스와이프 4종 제거) */
     private fun executeBuiltin(
         service: RiderAccessibilityService,
         action: VoiceMatchPolicy.VoiceBuiltin,
         heard: String,
         elapsedMs: Long
     ) {
-        // 1.2.14 v12 수정(`#38505`): 스와이프 4종·전역 동작 4종은 자사 앱(보이스 탭)에서도 바로 실행을 허용합니다.
+        // 1.2.14 v12 수정(`#38505`): 전역 동작 4종은 자사 앱(보이스 탭)에서도 바로 실행을 허용합니다.
         // `INSPECT_BUTTONS` 만 자사 앱 보호를 유지합니다.
         if (isOwnAppActive(service) && !VoiceMatchPolicy.isBuiltinAllowedInOwnApp(action)) {
             VoiceTelemetry.publishMiss(
@@ -909,100 +909,50 @@ object VoiceActionEngine {
         }
 
         // 1.2.14 v8: 전역 동작(뒤로·홈·최근 앱·알림창) — performGlobalAction 반환값이 곧 실제 결과입니다.
-        val globalAction = VoiceMatchPolicy.globalActionFor(action)
-        if (globalAction != null) {
-            val globalCode = when (globalAction) {
-                VoiceMatchPolicy.GlobalAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
-                VoiceMatchPolicy.GlobalAction.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
-                VoiceMatchPolicy.GlobalAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
-                VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+        val globalAction = VoiceMatchPolicy.globalActionFor(action) ?: return
+        val globalCode = when (globalAction) {
+            VoiceMatchPolicy.GlobalAction.BACK -> AccessibilityService.GLOBAL_ACTION_BACK
+            VoiceMatchPolicy.GlobalAction.HOME -> AccessibilityService.GLOBAL_ACTION_HOME
+            VoiceMatchPolicy.GlobalAction.RECENTS -> AccessibilityService.GLOBAL_ACTION_RECENTS
+            VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS
+        }
+        val ok = runCatching {
+            service.performGlobalAction(globalCode)
+        }.getOrDefault(false)
+        val actionText = service.getString(
+            when (globalAction) {
+                VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_action_builtin_back
+                VoiceMatchPolicy.GlobalAction.HOME -> R.string.voice_action_builtin_home
+                VoiceMatchPolicy.GlobalAction.RECENTS -> R.string.voice_action_builtin_recents
+                VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_action_builtin_notifications
             }
-            val ok = runCatching {
-                service.performGlobalAction(globalCode)
-            }.getOrDefault(false)
-            val actionText = service.getString(
+        )
+        if (ok) {
+            // performGlobalAction 반환값이 곧 실제 결과이므로 성공했을 때만 성공 피드백을 냅니다.
+            VoiceTouchController.vibrate(service, 45L)
+            showGestureDone()
+            VoiceTelemetry.publishResult(heard, label, actionText, elapsedMs, true, note)
+        } else {
+            val failedText = service.getString(
                 when (globalAction) {
-                    VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_action_builtin_back
-                    VoiceMatchPolicy.GlobalAction.HOME -> R.string.voice_action_builtin_home
-                    VoiceMatchPolicy.GlobalAction.RECENTS -> R.string.voice_action_builtin_recents
-                    VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_action_builtin_notifications
+                    VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_overlay_back_failed
+                    VoiceMatchPolicy.GlobalAction.HOME -> R.string.voice_overlay_home_failed
+                    VoiceMatchPolicy.GlobalAction.RECENTS -> R.string.voice_overlay_recents_failed
+                    VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_overlay_notifications_failed
                 }
             )
-            if (ok) {
-                // performGlobalAction 반환값이 곧 실제 결과이므로 성공했을 때만 성공 피드백을 냅니다.
-                VoiceTouchController.vibrate(service, 45L)
-                showGestureDone()
-                VoiceTelemetry.publishResult(heard, label, actionText, elapsedMs, true, note)
-            } else {
-                val failedText = service.getString(
-                    when (globalAction) {
-                        VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_overlay_back_failed
-                        VoiceMatchPolicy.GlobalAction.HOME -> R.string.voice_overlay_home_failed
-                        VoiceMatchPolicy.GlobalAction.RECENTS -> R.string.voice_overlay_recents_failed
-                        VoiceMatchPolicy.GlobalAction.NOTIFICATIONS -> R.string.voice_overlay_notifications_failed
-                    }
-                )
-                // 1.2.14 v16: 시스템 전역 동작 거부 → `제스처 거부` 단계
-                notifyFailureStage(
-                    context = service,
-                    service = service,
-                    heard = heard,
-                    action = actionText,
-                    elapsedMs = elapsedMs,
-                    stage = VoiceFailureStage.GESTURE_REJECTED,
-                    detail = service.getString(R.string.diag_reason_gesture_rejected),
-                    overlayMessage = "${failureStageLabel(service, VoiceFailureStage.GESTURE_REJECTED)} · $failedText"
-                )
-            }
-            return
-        }
-
-        val (screenW, screenH) = DisplayGeometry.sizeOf(service)
-        // 1.2.14 v9: 사용자가 저장한 이 방향의 좌표가 있으면 그것을 우선 사용하고, 없으면 기본 비율을 씁니다.
-        val override = runCatching { MacroStore(service).builtinSwipeOverride(action) }.getOrNull()
-        val points = VoiceMatchPolicy.builtinSwipePoints(action, screenW, screenH, override)
-        if (points == null) {
-            VoiceTelemetry.publishMiss(
-                heard, label, elapsedMs,
-                VoiceMatchPolicy.swipeDebugNote("points_null", null, null, null, null, screenW, screenH)
+            // 1.2.14 v16: 시스템 전역 동작 거부 → `제스처 거부` 단계
+            notifyFailureStage(
+                context = service,
+                service = service,
+                heard = heard,
+                action = actionText,
+                elapsedMs = elapsedMs,
+                stage = VoiceFailureStage.GESTURE_REJECTED,
+                detail = service.getString(R.string.diag_reason_gesture_rejected),
+                overlayMessage = "${failureStageLabel(service, VoiceFailureStage.GESTURE_REJECTED)} · $failedText"
             )
-            notifySlideFailed(service)
-            return
         }
-        val maxX = (screenW - 1f).coerceAtLeast(0f)
-        val maxY = (screenH - 1f).coerceAtLeast(0f)
-        val sx = points.first.x.coerceIn(0f, maxX)
-        val sy = points.first.y.coerceIn(0f, maxY)
-        val ex = points.second.x.coerceIn(0f, maxX)
-        val ey = points.second.y.coerceIn(0f, maxY)
-        if (abs(ex - sx) < 1f && abs(ey - sy) < 1f) {
-            VoiceTelemetry.publishMiss(
-                heard, label, elapsedMs,
-                VoiceMatchPolicy.swipeDebugNote("same_point", sx, sy, ex, ey, screenW, screenH)
-            )
-            notifySlideFailed(service)
-            return
-        }
-        // 1.2.14 v6 수정: 호출 시점엔 미리보기만, 성공 진동·로그·알약은 onCompleted 에서만.
-        ExecutionVisual.swipe(
-            service, sx, sy, ex, ey,
-            service.getString(R.string.voice_visual_builtin, label)
-        )
-        val actionText = service.getString(
-            R.string.voice_action_builtin_swipe,
-            label, sx.roundToInt(), sy.roundToInt(), ex.roundToInt(), ey.roundToInt()
-        )
-        // 1.2.14 v9: 사용자 좌표 오버라이드를 적용했으면 로그 노트에도 그 사실을 남깁니다.
-        val resultNote = if (override != null) {
-            service.getString(R.string.voice_note_builtin_override)
-        } else {
-            note
-        }
-        dispatchGestureWithFeedback(
-            service, swipeGesture(sx, sy, ex, ey, SLIDE_SWIPE_MS),
-            heard, label, actionText, elapsedMs, resultNote,
-            VoiceMatchPolicy.swipeDebugText(sx, sy, ex, ey, screenW, screenH)
-        )
     }
 
     /** 실패 사유에 진단 문구(좌표 등)를 덧붙입니다. */
@@ -1443,14 +1393,10 @@ private fun notifyFailureStage(
 
 // ====================================================================== 테스트 모드
 
-/** 내장 방향 명령의 표시 이름(리소스). */
+/** 내장 명령의 표시 이름(리소스). */
 internal fun builtinLabel(context: Context, action: VoiceMatchPolicy.VoiceBuiltin): String =
     context.getString(
         when (action) {
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP -> R.string.voice_builtin_scroll_up
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN -> R.string.voice_builtin_scroll_down
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT -> R.string.voice_builtin_left
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT -> R.string.voice_builtin_right
             VoiceMatchPolicy.VoiceBuiltin.BACK -> R.string.voice_builtin_back
             VoiceMatchPolicy.VoiceBuiltin.HOME -> R.string.voice_builtin_home
             VoiceMatchPolicy.VoiceBuiltin.RECENTS -> R.string.voice_builtin_recents
@@ -1735,15 +1681,8 @@ object VoiceTestEngine {
         if (action == VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS) {
             return context.getString(R.string.voice_action_builtin_inspect_buttons_test)
         }
-        val label = builtinLabel(context, action)
-        val points = VoiceMatchPolicy.builtinSwipePoints(action, MOCK_SCREEN_W, MOCK_SCREEN_H)
-            ?: return label
-        val s = points.first
-        val e = points.second
-        return context.getString(
-            R.string.voice_action_builtin_swipe_test,
-            label, s.x.roundToInt(), s.y.roundToInt(), e.x.roundToInt(), e.y.roundToInt()
-        )
+        // 1.2.14 v18: 내장 스와이프 4종 제거 — 남은 내장 명령은 전역 동작 4종과 `버튼 이름` 뿐입니다.
+        return builtinLabel(context, action)
     }
 
     fun onFinished(context: Context, reason: String, lastHeard: String) {

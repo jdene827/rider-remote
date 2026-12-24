@@ -24,19 +24,15 @@ class VoiceV16PolicyTest {
 
     @Test
     fun v16_firstCandidateOnlySchedulesBuiltinCommit() {
-        // 1순위가 내장 명령 → 예약
+        // 1순위가 내장 명령 → 예약 (1.2.14 v18: 스와이프 4종 제거, 전역 4종·버튼 이름만)
         val firstBuiltin = listOf(
-            listOf("위로"),
-            listOf("아래로"),
-            listOf("왼쪽"),
-            listOf("오른쪽"),
             listOf("홈으로"),
             listOf("뒤로"),
-            listOf("위로 위로"),
-            listOf("  위로  "),
-            listOf("위로", "뒤로"),
-            listOf("", "  ", "왼쪽"),
-            listOf("", "아래로", "신규배차")
+            listOf("뒤로 뒤로"),
+            listOf("  뒤로  "),
+            listOf("뒤로", "홈으로"),
+            listOf("", "  ", "알림창"),
+            listOf("", "홈으로", "신규배차")
         )
         for (cands in firstBuiltin) {
             assertTrue(
@@ -47,11 +43,11 @@ class VoiceV16PolicyTest {
 
         // 2순위 이하에만 내장 명령 → 예약하지 않음 (v16 축소)
         val onlyLowerBuiltin = listOf(
-            listOf("위로 가는 길", "위로"),
-            listOf("신규배차", "위로"),
+            listOf("뒤로 가는 길", "뒤로"),
+            listOf("신규배차", "뒤로"),
             listOf("수락", "뒤로"),
             listOf("버튼", "홈으로"),
-            listOf("", "신규배차", "왼쪽")
+            listOf("", "신규배차", "알림창")
         )
         for (cands in onlyLowerBuiltin) {
             assertFalse(
@@ -63,8 +59,12 @@ class VoiceV16PolicyTest {
         // 1순위가 일반 단어·빈 목록 → 예약하지 않음
         assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(emptyList()))
         assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("", "   ")))
-        assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("신규배차", "위로")))
-        assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("위로 아래로")))
+        assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("신규배차", "뒤로")))
+        assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("뒤로 가는 길")))
+        // 1.2.14 v18: 스와이프 방향 4종은 이제 내장 명령이 아니므로 예약하지 않습니다.
+        for (p in listOf("위로", "아래로", "왼쪽", "오른쪽", "올리기", "내리기", "위로 위로")) {
+            assertFalse("must not schedule: $p", VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf(p)))
+        }
 
         // firstCommitCandidate: 첫 번째 비어 있지 않은 후보를 trim 해서 돌려줍니다.
         assertEquals("위로", VoicePartialCommitPolicy.firstCommitCandidate(listOf("", "  ", " 위로 ", "뒤로")))
@@ -339,7 +339,8 @@ class VoiceV16PolicyTest {
         assertTrue(notifyFn.contains("VoiceTouchController.vibrateFailure(context, stage)"))
         assertTrue(notifyFn.contains("VoiceOverlay.showNotice("))
         assertTrue(engine.contains("VoiceMatchPolicy.GlobalAction.BACK -> R.string.voice_overlay_back_failed"))
-        assertTrue(engine.contains("stage = VoiceFailureStage.GESTURE_REJECTED,\n                    detail = service.getString(R.string.diag_reason_gesture_rejected)"))
+        assertTrue(engine.contains("stage = VoiceFailureStage.GESTURE_REJECTED,"))
+        assertTrue(engine.contains("detail = service.getString(R.string.diag_reason_gesture_rejected)"))
 
         // [VoiceScreen] 최근 기록에 후보 전체·stateText 표시
         assertTrue(screen.contains("R.string.voice_log_state"))

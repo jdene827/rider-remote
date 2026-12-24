@@ -21,15 +21,13 @@ import java.io.File
  */
 class VoiceV15PolicyTest {
 
-    // ---- ① 내장 명령 — 방향·전역·반복 단어 → 예약 대상 ----
+    // ---- ① 내장 전역 명령 · 반복 단어 → 예약 대상 (1.2.14 v18: 스와이프 방향 4종은 제외) ----
 
     @Test
     fun v15_shouldSchedule_builtinDirectionsGlobalsAndRepeats() {
         val single = listOf(
-            "위로", "아래로", "왼쪽", "오른쪽", "홈으로", "뒤로",
-            "올려", "내려", "위로요", "아래로요", "왼쪽으로", "오른쪽으로",
-            "최근 앱", "알림창", "버튼 이름", "홈 화면", "바탕화면", "home",
-            " 위로! ", "BUTTON NAME"
+            "홈으로", "뒤로", "최근 앱", "알림창", "버튼 이름", "홈 화면", "바탕화면", "home",
+            " 뒤로! ", "BUTTON NAME"
         )
         for (p in single) {
             assertNotNull("must be builtin: $p", VoiceMatchPolicy.builtinFor(p))
@@ -39,8 +37,7 @@ class VoiceV15PolicyTest {
             )
         }
         val repeated = listOf(
-            "위로 위로", "아래로 아래로", "왼쪽 왼쪽", "오른쪽 오른쪽",
-            "홈으로 홈으로", "뒤로 뒤로", "올려 올려 올려"
+            "홈으로 홈으로", "뒤로 뒤로", "최근앱 최근앱", "알림창 알림창"
         )
         for (p in repeated) {
             assertTrue(
@@ -48,16 +45,29 @@ class VoiceV15PolicyTest {
                 VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf(p))
             )
         }
+        // 1.2.14 v18: 실기기에서 안 되던 내장 스와이프 방향 4종은 내장 명령이 아니므로 예약하지 않습니다.
+        val removedSwipes = listOf(
+            "위로", "아래로", "왼쪽", "오른쪽", "올려", "내려",
+            "위로요", "아래로요", "올려요", "내려요", "왼쪽으로", "오른쪽으로",
+            "올리기", "내리기", "위로 위로", "아래로 아래로", "왼쪽 왼쪽", "오른쪽 오른쪽"
+        )
+        for (p in removedSwipes) {
+            assertNull("must not be builtin: $p", VoiceMatchPolicy.builtinFor(p))
+            assertFalse(
+                "must not schedule: $p",
+                VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf(p))
+            )
+        }
         // 1.2.14 v16: 후보 목록 전체가 아니라 **1순위**(첫 비어 있지 않은 후보)만 판정합니다.
         // 2순위 이하에 우연히 내장 명령이 섞여 있어도 예약하지 않습니다.
         assertFalse(
-            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("위로 가는 길", "위로"))
+            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("뒤로 가는 길", "뒤로"))
         )
         assertFalse(
-            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("신규배차", "위로"))
+            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("신규배차", "뒤로"))
         )
         assertTrue(
-            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("", "  ", "왼쪽"))
+            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("", "  ", "알림창"))
         )
     }
 
@@ -95,10 +105,10 @@ class VoiceV15PolicyTest {
     @Test
     fun v15_commitIsFinalOnceForBuiltinOnly() {
         // 중간 인식(isFinal=false)은 아직 실행 금지 — 400ms 침묵 확정(isFinal=true)일 때만 실행됩니다.
-        val builtin = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), emptyList())
+        val builtin = VoiceMatchPolicy.resolveFixedCommand(listOf("뒤로"), emptyList(), emptyList())
         assertTrue(builtin is VoiceMatchPolicy.FixedCommand.Builtin)
         builtin as VoiceMatchPolicy.FixedCommand.Builtin
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, builtin.action)
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, builtin.action)
         assertTrue(VoiceMatchPolicy.requiresFinalResult(builtin))
         assertFalse(VoiceMatchPolicy.canExecuteFixedCommand(builtin, isFinal = false))
         assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(builtin, isFinal = true))
@@ -119,12 +129,12 @@ class VoiceV15PolicyTest {
         assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("신규배차")))
         assertFalse(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("수락")))
 
-        // `"위로"` 가 `"위로 가는 길"` 로 이어지면 예약 대상이 사라져 이전 타이머가 취소됩니다.
-        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("위로")))
+        // `"뒤로"` 가 `"뒤로 가는 길"` 로 이어지면 예약 대상이 사라져 이전 타이머가 취소됩니다.
+        assertTrue(VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("뒤로")))
         assertFalse(
-            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("위로 가는 길"))
+            VoicePartialCommitPolicy.shouldSchedulePartialBuiltinCommit(listOf("뒤로 가는 길"))
         )
-        assertNull(VoiceMatchPolicy.builtinFor("위로 가는 길"))
+        assertNull(VoiceMatchPolicy.builtinFor("뒤로 가는 길"))
     }
 
     // ---- ⑤ 소스 가드 — 예약·취소·1회 확정 실행(중복 실행 방지) ----

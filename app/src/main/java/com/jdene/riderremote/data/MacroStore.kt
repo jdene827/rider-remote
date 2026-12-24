@@ -123,37 +123,6 @@ class MacroStore(context: Context) {
     }
 
     /**
-     * 1.2.14 v9: 기본 내장 스와이프 4종(위로·아래로·왼쪽·오른쪽)의 사용자 좌표 오버라이드 목록.
-     * 저장된 값이 없으면 빈 목록 → 실행 시 기존 기본값(세로 72%↔28%, 가로 72%↔28%)을 그대로 씁니다.
-     */
-    fun builtinSwipeOverrides(): List<VoiceBuiltinSwipeOverride> {
-        val raw = prefs.getString(KEY_VOICE_BUILTIN_SWIPE_OVERRIDES, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            (0 until array.length()).mapNotNull { index ->
-                array.optJSONObject(index)?.let { VoiceBuiltinSwipeOverride.fromJson(it) }
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    fun saveBuiltinSwipeOverrides(list: List<VoiceBuiltinSwipeOverride>) {
-        val array = JSONArray()
-        list.forEach { array.put(it.toJson()) }
-        prefs.edit().putString(KEY_VOICE_BUILTIN_SWIPE_OVERRIDES, array.toString()).apply()
-    }
-
-    fun builtinSwipeOverride(action: VoiceMatchPolicy.VoiceBuiltin): VoiceBuiltinSwipeOverride? =
-        builtinSwipeOverrides().overrideFor(action)
-
-    fun upsertBuiltinSwipeOverride(override: VoiceBuiltinSwipeOverride) {
-        saveBuiltinSwipeOverrides(builtinSwipeOverrides().upsertOverride(override))
-    }
-
-    fun removeBuiltinSwipeOverride(action: VoiceMatchPolicy.VoiceBuiltin) {
-        saveBuiltinSwipeOverrides(builtinSwipeOverrides().removeOverride(action))
-    }
-
-    /**
      * 1.2.14 v10: `화면 버튼 이름 보기` 로 스캔한 **앱별 버튼 숨은 이름 목록**(최근 스캔 순, 앱당 최신 1건).
      * 보이스 탭의 접힘 섹션 "앱별 버튼 숨은 이름 목록"에서 읽습니다.
      */
@@ -989,7 +958,6 @@ class MacroStore(context: Context) {
         const val KEY_VOICE_FLOATING_X = "voice_floating_x"
         const val KEY_VOICE_FLOATING_Y = "voice_floating_y"
         const val KEY_VOICE_COMMANDS = "voice_custom_commands"
-        const val KEY_VOICE_BUILTIN_SWIPE_OVERRIDES = "voice_builtin_swipe_overrides"
         const val KEY_VOICE_INSPECTOR_SCANS = "voice_button_inspector_scans"
         const val MAX_VOICE_INSPECTOR_SCANS = 8
         const val KEY_VOICE_HIDDEN_ALIASES = "voice_hidden_aliases"

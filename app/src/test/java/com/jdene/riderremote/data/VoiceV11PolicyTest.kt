@@ -143,14 +143,9 @@ class VoiceV11PolicyTest {
     }
 
     @Test
-    fun v11_inspectButtons_isNotGlobalActionOrSwipeOverride() {
+    fun v11_inspectButtons_isNotGlobalAction() {
         assertNull(VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS))
-        assertNull(
-            VoiceMatchPolicy.builtinSwipePoints(
-                VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS, 1080f, 2400f
-            )
-        )
-        assertFalse(VoiceBuiltinSwipeOverride.isOverridable(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS))
+        assertFalse(VoiceMatchPolicy.isBuiltinAllowedInOwnApp(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS))
     }
 
     /** Gradle 단위 테스트 작업 디렉터리(모듈 `app/` 또는 저장소 루트)에서 소스 파일을 찾습니다. */

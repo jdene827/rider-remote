@@ -23,22 +23,6 @@ class VoiceV14PolicyTest {
     @Test
     fun v14_repeatedBuiltinWordsCollapseToSingleCommand() {
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("위로 위로")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
-            VoiceMatchPolicy.builtinFor("아래로 아래로")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("올려 올려 올려")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
-            VoiceMatchPolicy.builtinFor("내려 내려")
-        )
-        assertEquals(
             VoiceMatchPolicy.VoiceBuiltin.BACK,
             VoiceMatchPolicy.builtinFor("뒤로 뒤로")
         )
@@ -47,26 +31,30 @@ class VoiceV14PolicyTest {
             VoiceMatchPolicy.builtinFor("홈 홈")
         )
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT,
-            VoiceMatchPolicy.builtinFor("왼쪽 왼쪽")
+            VoiceMatchPolicy.VoiceBuiltin.HOME,
+            VoiceMatchPolicy.builtinFor("홈으로 홈으로")
         )
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT,
-            VoiceMatchPolicy.builtinFor("오른쪽 오른쪽")
+            VoiceMatchPolicy.VoiceBuiltin.RECENTS,
+            VoiceMatchPolicy.builtinFor("최근앱 최근앱")
+        )
+        assertEquals(
+            VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS,
+            VoiceMatchPolicy.builtinFor("알림창 알림창")
         )
 
         // 공백 개수·앞뒤 공백·문장부호·대소문자 변형도 같은 단어로 봅니다.
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("  위로   위로! ")
+            VoiceMatchPolicy.VoiceBuiltin.BACK,
+            VoiceMatchPolicy.builtinFor("  뒤로   뒤로! ")
         )
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("위로, 위로")
+            VoiceMatchPolicy.VoiceBuiltin.BACK,
+            VoiceMatchPolicy.builtinFor("뒤로, 뒤로")
         )
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("위로 위로 위로 위로")
+            VoiceMatchPolicy.VoiceBuiltin.BACK,
+            VoiceMatchPolicy.builtinFor("뒤로 뒤로 뒤로 뒤로")
         )
         assertEquals(
             VoiceMatchPolicy.VoiceBuiltin.HOME,
@@ -86,52 +74,28 @@ class VoiceV14PolicyTest {
         )
 
         // 한 번만 말한 기존 정확 일치도 그대로입니다.
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor("위로"))
         assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, VoiceMatchPolicy.builtinFor("뒤로"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor("위로 올려"))
     }
 
-    // ---- ② 구어체 별칭 보강 ----
+    // ---- ② 구어체 별칭 — 1.2.14 v18: 스와이프 4종 제거, 남은 내장 명령의 반복 축약은 유지 ----
 
     @Test
-    fun v14_colloquialAliasesMatch() {
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("위로요")
+    fun v14_removedSwipeColloquialAliasesNeverMatch() {
+        val removed = listOf(
+            "위로요", "올려요", "아래로요", "내려요", "왼쪽으로", "오른쪽으로",
+            "위로", "올려", "아래로", "내려", "왼쪽", "오른쪽", "올리기", "내리기",
+            "위로요 위로요", "내려요 내려요", "왼쪽으로 왼쪽으로",
+            "위로 위로", "아래로 아래로", "왼쪽 왼쪽", "오른쪽 오른쪽",
+            "올려 올려 올려", "내려 내려", "위로 올려"
         )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("올려요")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
-            VoiceMatchPolicy.builtinFor("아래로요")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
-            VoiceMatchPolicy.builtinFor("내려요")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT,
-            VoiceMatchPolicy.builtinFor("왼쪽으로")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT,
-            VoiceMatchPolicy.builtinFor("오른쪽으로")
-        )
-        // 구어체 별칭을 반복해 말한 경우도 중복 제거로 매칭됩니다.
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("위로요 위로요")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
-            VoiceMatchPolicy.builtinFor("내려요 내려요")
-        )
-        assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT,
-            VoiceMatchPolicy.builtinFor("왼쪽으로 왼쪽으로")
-        )
+        for (phrase in removed) {
+            assertNull("must not be builtin: $phrase", VoiceMatchPolicy.builtinFor(phrase))
+        }
+        // 남은 내장 명령의 반복 축약은 그대로 동작합니다.
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, VoiceMatchPolicy.builtinFor("뒤로 뒤로"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.HOME, VoiceMatchPolicy.builtinFor("홈으로 홈으로"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.RECENTS, VoiceMatchPolicy.builtinFor("최근앱 최근앱"))
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS, VoiceMatchPolicy.builtinFor("알림창 알림창"))
     }
 
     // ---- ③ 비매칭 가드 — 서로 다른 단어가 섞이면 절대 매칭하지 않음 ----
@@ -199,8 +163,8 @@ class VoiceV14PolicyTest {
         )
         // 별칭이 아니라 내장 명령 반복이 잡혀야 합니다.
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.builtinFor("위로 위로")
+            VoiceMatchPolicy.VoiceBuiltin.BACK,
+            VoiceMatchPolicy.builtinFor("뒤로 뒤로")
         )
     }
 
@@ -209,23 +173,35 @@ class VoiceV14PolicyTest {
     @Test
     fun v14_resolveFixedCommandRepeatedWordIsBuiltin() {
         val fixed = VoiceMatchPolicy.resolveFixedCommand(
-            listOf("위로 위로"), emptyList(), emptyList(), emptyList(), ""
+            listOf("뒤로 뒤로"), emptyList(), emptyList(), emptyList(), ""
         )
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.Builtin)
         fixed as VoiceMatchPolicy.FixedCommand.Builtin
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, fixed.action)
-        assertEquals("위로 위로", fixed.heard)
+        assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, fixed.action)
+        assertEquals("뒤로 뒤로", fixed.heard)
         assertTrue(VoiceMatchPolicy.requiresFinalResult(fixed))
         assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(fixed, isFinal = true))
 
         // 후보 목록 중 첫 후보가 반복 단어여도 내장 명령으로 잡힙니다.
         val fromCandidates = VoiceMatchPolicy.resolveFixedCommand(
-            listOf("위로 위로", "위로"), emptyList(), emptyList(), emptyList(), ""
+            listOf("뒤로 뒤로", "뒤로"), emptyList(), emptyList(), emptyList(), ""
         )
         assertTrue(fromCandidates is VoiceMatchPolicy.FixedCommand.Builtin)
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
+            VoiceMatchPolicy.VoiceBuiltin.BACK,
             (fromCandidates as VoiceMatchPolicy.FixedCommand.Builtin).action
+        )
+
+        // 1.2.14 v18: 스와이프 방향 반복 단어는 이제 내장 명령이 아니라 일반 화면 매칭으로 넘어갑니다.
+        assertNull(
+            VoiceMatchPolicy.resolveFixedCommand(
+                listOf("위로 위로"), emptyList(), emptyList(), emptyList(), ""
+            )
+        )
+        assertNull(
+            VoiceMatchPolicy.resolveFixedCommand(
+                listOf("왼쪽"), emptyList(), emptyList(), emptyList(), ""
+            )
         )
 
         // 섞인 문장은 어떤 내장·커스텀·별칭에도 해당하지 않아 null → 일반 화면 매칭으로 넘어갑니다.

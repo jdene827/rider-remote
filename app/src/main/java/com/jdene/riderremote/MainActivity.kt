@@ -67,7 +67,6 @@ import com.jdene.riderremote.data.TriggerButton
 import com.jdene.riderremote.data.OwnAppState
 import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VisualStyle
-import com.jdene.riderremote.data.VoiceBuiltinSwipeOverride
 import com.jdene.riderremote.data.VoiceCommandKind
 import com.jdene.riderremote.data.VoiceCustomCommand
 import com.jdene.riderremote.data.VoiceHiddenAlias
@@ -204,11 +203,7 @@ class MainActivity : ComponentActivity() {
     private var pendingAlwaysListen = false
     /** 1.2.14: 사용자 커스텀 음성 명령 목록 */
     private val voiceCommands = mutableStateOf<List<VoiceCustomCommand>>(emptyList())
-    /** 1.2.14 v9: 기본 스와이프 4종(위로·아래로·왼쪽·오른쪽)의 사용자 좌표 오버라이드 */
-    private val builtinSwipeOverrides = mutableStateOf<List<VoiceBuiltinSwipeOverride>>(emptyList())
     private val showVoiceCommands = mutableStateOf(false)
-    /** 1.2.14 v10: `기본 스와이프 4종 좌표 조절` 전용 모드로 다이얼로그를 엽니다. */
-    private val voiceCommandsBuiltinOnly = mutableStateOf(false)
     /** 1.2.14 v10: `화면 버튼 이름 보기` 최근 스캔 목록(앱별 최신 1건) */
     private val inspectorScans = mutableStateOf<List<VoiceInspectorScan>>(emptyList())
     /** 1.2.14 v13: 숨은 이름 → 별칭 연결 목록(`메뉴` → `button-base`) */
@@ -500,7 +495,6 @@ class MainActivity : ComponentActivity() {
                                         showVoiceTest.value = true
                                     },
                                     onOpenVoiceCommands = ::openVoiceCommandsDialog,
-                                    onOpenBuiltinCoords = ::openBuiltinCoordsDialog,
                                     onScanButtonNames = ::startButtonNameScan,
                                     onChangeListenSeconds = { seconds ->
                                         voiceListenSeconds.value = seconds
@@ -722,37 +716,9 @@ class MainActivity : ComponentActivity() {
                                 startAimOverlay(slot = slot, seedStart = seedStart, seedEnd = seedEnd)
                             },
                             onPreviewOnScreen = ::previewVoiceCommandOnScreen,
-                            builtinOverrides = builtinSwipeOverrides.value,
-                            onSaveBuiltinOverride = { override ->
-                                // 1.2.14 v9: 기본 스와이프 좌표를 저장할 때 지금 화면 크기도 기록합니다.
-                                val (screenW, screenH) = DisplayGeometry.sizeOf(this@MainActivity)
-                                store.upsertBuiltinSwipeOverride(
-                                    override.copy(
-                                        screenWidth = screenW.toInt(),
-                                        screenHeight = screenH.toInt()
-                                    )
-                                )
-                                builtinSwipeOverrides.value = store.builtinSwipeOverrides()
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    getString(R.string.toast_voice_builtin_coords_saved),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            onResetBuiltinOverride = { action ->
-                                store.removeBuiltinSwipeOverride(action)
-                                builtinSwipeOverrides.value = store.builtinSwipeOverrides()
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    getString(R.string.toast_voice_builtin_coords_reset),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            builtinOnly = voiceCommandsBuiltinOnly.value,
                             onDismiss = {
                                 AimBus.consume()
                                 showVoiceCommands.value = false
-                                voiceCommandsBuiltinOnly.value = false
                                 refreshState()
                             }
                         )
@@ -998,8 +964,6 @@ class MainActivity : ComponentActivity() {
         voiceCommands.value = store.voiceCommands()
         inspectorScans.value = store.inspectorScans()
         hiddenAliases.value = store.voiceHiddenAliases()
-        // 1.2.14 v9: 기본 스와이프 명령 좌표 오버라이드
-        builtinSwipeOverrides.value = store.builtinSwipeOverrides()
         // 1.2.10: 보상형 광고로 여는 잠금 해제 상태
         allowedSlotCount.value = RewardStore.allowedSlotCount(this)
         unlockedPressTypes.value = RewardStore.unlockedPressTypes(this)
@@ -1473,19 +1437,6 @@ class MainActivity : ComponentActivity() {
         consumedAimSeq = store.aimSeq
         store.appliedAimSeq = store.aimSeq
         voiceCommands.value = store.voiceCommands()
-        builtinSwipeOverrides.value = store.builtinSwipeOverrides()
-        voiceCommandsBuiltinOnly.value = false
-        showVoiceCommands.value = true
-    }
-
-    /** 1.2.14 v10: 보이스 탭 `기본 스와이프 4종 좌표 조절` — 기본 스와이프 좌표 섹션만 열어 줍니다. */
-    private fun openBuiltinCoordsDialog() {
-        AimBus.consume()
-        consumedAimSeq = store.aimSeq
-        store.appliedAimSeq = store.aimSeq
-        voiceCommands.value = store.voiceCommands()
-        builtinSwipeOverrides.value = store.builtinSwipeOverrides()
-        voiceCommandsBuiltinOnly.value = true
         showVoiceCommands.value = true
     }
 

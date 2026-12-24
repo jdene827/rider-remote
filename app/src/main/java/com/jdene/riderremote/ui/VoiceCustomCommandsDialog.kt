@@ -44,14 +44,12 @@ import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.ScreenPoint
-import com.jdene.riderremote.data.VoiceBuiltinSwipeOverride
 import com.jdene.riderremote.data.VoiceCommandKind
 import com.jdene.riderremote.data.VoiceCustomCommand
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.perMilleToPx
 import com.jdene.riderremote.data.pxToPerMille
 import java.util.UUID
-import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -69,9 +67,7 @@ import kotlin.math.sin
  * 좌표를 조준점으로 찍을 때는 `AimSlot.BOTH`(시작·끝 두 점 + 가이드 선·화살표)를 띄우고,
  * 돌아오면 [AimBus] 로 전달된 픽셀 좌표를 천분율로 바꿔 채웁니다.
  *
- * 1.2.14 v9: 다이얼로그 아래에 **기본 스와이프 명령 좌표**(위로·아래로·왼쪽·오른쪽) 섹션을 추가—
- * 각 행의 `조준점으로 조절`로 기존 조준점 오버레이를 재사용해 좌표를 바꾸고, `기본값 복원`으로
- * 그 방향의 오버라이드를 지워 기본(72%↔28%)으로 되돌립니다.
+ * 1.2.14 v18: 기본 스와이프 4종 제거에 따라 `기본 스와이프 명령 좌표` 섹션을 없앴습니다.
  */
 @Composable
 fun VoiceCustomCommandsDialog(
@@ -80,21 +76,11 @@ fun VoiceCustomCommandsDialog(
     onDelete: (String) -> Unit,
     onPickAim: (slot: AimSlot, seedStart: ScreenPoint?, seedEnd: ScreenPoint?) -> Unit,
     onPreviewOnScreen: (VoiceCustomCommand) -> Unit,
-    onDismiss: () -> Unit,
-    builtinOverrides: List<VoiceBuiltinSwipeOverride> = emptyList(),
-    onSaveBuiltinOverride: (VoiceBuiltinSwipeOverride) -> Unit = {},
-    onResetBuiltinOverride: (VoiceMatchPolicy.VoiceBuiltin) -> Unit = {},
-    /**
-     * 1.2.14 v10: `기본 스와이프 4종 좌표 조절` 진입용 — true 면 커스텀 명령 목록 없이
-     * 기본 스와이프 좌표 섹션만 보여 줍니다.
-     */
-    builtinOnly: Boolean = false
+    onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
 
     var inEditor by remember { mutableStateOf(false) }
-    // 1.2.14 v9: 기본 내장 스와이프 좌표 편집 중인 동작(위로·아래로·왼쪽·오른쪽). null 이면 목록 화면.
-    var overrideAction by remember { mutableStateOf<VoiceMatchPolicy.VoiceBuiltin?>(null) }
     var draftId by remember { mutableStateOf("") }
     var isNew by remember { mutableStateOf(true) }
     var phrase by remember { mutableStateOf("") }
@@ -209,73 +195,7 @@ fun VoiceCustomCommandsDialog(
         errorText = ""
     }
 
-    // ---- 1.2.14 v9: 기본 스와이프 명령 좌표 편집 ----
-
-    /** 그 방향의 현재 유효 좌표(오버라이드 있으면 그것, 없으면 기본값) — 천분율. */
-    fun effectiveStart(action: VoiceMatchPolicy.VoiceBuiltin): ScreenPoint =
-        builtinOverrides.lastOrNull { it.action == action }?.start
-            ?: VoiceBuiltinSwipeOverride.defaultStart(action)
-            ?: ScreenPoint(500f, 500f)
-
-    fun effectiveEnd(action: VoiceMatchPolicy.VoiceBuiltin): ScreenPoint =
-        builtinOverrides.lastOrNull { it.action == action }?.end
-            ?: VoiceBuiltinSwipeOverride.defaultEnd(action)
-            ?: ScreenPoint(500f, 280f)
-
-    /** 기본 스와이프 편집기를 현재 좌표로 채워 열고, 바로 조준점 오버레이를 띄우게 합니다. */
-    fun openOverrideEditor(action: VoiceMatchPolicy.VoiceBuiltin, launchAim: Boolean) {
-        val s = effectiveStart(action)
-        val e = effectiveEnd(action)
-        startX = s.x.roundToInt().toString()
-        startY = s.y.roundToInt().toString()
-        endX = e.x.roundToInt().toString()
-        endY = e.y.roundToInt().toString()
-        kind = VoiceCommandKind.SWIPE
-        errorText = ""
-        inEditor = false
-        overrideAction = action
-        if (launchAim) {
-            val (screenW, screenH) = DisplayGeometry.sizeOf(context)
-            onPickAim(
-                AimSlot.BOTH,
-                s.perMilleToPx(screenW, screenH),
-                e.perMilleToPx(screenW, screenH)
-            )
-        }
-    }
-
-    fun saveOverrideDraft() {
-        val action = overrideAction ?: return
-        val sx = parseCoord(startX)
-        val sy = parseCoord(startY)
-        val ex = parseCoord(endX)
-        val ey = parseCoord(endY)
-        if (sx == null || sy == null || ex == null || ey == null) {
-            errorText = context.getString(R.string.voice_commands_error_number)
-            return
-        }
-        if (abs(ex - sx) < 1f && abs(ey - sy) < 1f) {
-            errorText = context.getString(R.string.voice_commands_error_swipe_same)
-            return
-        }
-        onSaveBuiltinOverride(
-            VoiceBuiltinSwipeOverride(
-                action = action,
-                start = ScreenPoint(sx, sy),
-                end = ScreenPoint(ex, ey)
-            )
-        )
-        overrideAction = null
-        errorText = ""
-    }
-
-    val editingOverride = overrideAction
     val title = when {
-        editingOverride != null -> stringResource(
-            R.string.voice_builtin_coords_editor_title,
-            builtinActionLabel(editingOverride)
-        )
-        builtinOnly -> stringResource(R.string.voice_builtin_coords_dialog_title)
         !inEditor -> stringResource(R.string.voice_commands_dialog_title)
         isNew -> stringResource(R.string.voice_commands_add)
         else -> stringResource(R.string.voice_commands_edit)
@@ -291,122 +211,36 @@ fun VoiceCustomCommandsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (editingOverride != null) {
-                    // 1.2.14 v9: 기본 내장 스와이프 좌표 편집기
+                if (!inEditor) {
                     Text(
-                        text = stringResource(R.string.voice_builtin_coords_editor_hint),
+                        text = stringResource(R.string.voice_commands_dialog_intro),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    CoordinateInputRow(
-                        label = stringResource(R.string.voice_commands_start_label),
-                        xText = startX,
-                        yText = startY,
-                        onXChange = { startX = it; errorText = "" },
-                        onYChange = { startY = it; errorText = "" }
-                    )
-                    CoordinateInputRow(
-                        label = stringResource(R.string.voice_commands_end_label),
-                        xText = endX,
-                        yText = endY,
-                        onXChange = { endX = it; errorText = "" },
-                        onYChange = { endY = it; errorText = "" }
-                    )
-                    val sx = startX.trim().toFloatOrNull()?.coerceIn(0f, 1000f) ?: 0f
-                    val sy = startY.trim().toFloatOrNull()?.coerceIn(0f, 1000f) ?: 0f
-                    val ex = endX.trim().toFloatOrNull()?.coerceIn(0f, 1000f) ?: 0f
-                    val ey = endY.trim().toFloatOrNull()?.coerceIn(0f, 1000f) ?: 0f
-
-                    OutlinedButton(
-                        onClick = {
-                            val (screenW, screenH) = DisplayGeometry.sizeOf(context)
-                            onPickAim(
-                                AimSlot.BOTH,
-                                ScreenPoint(sx, sy).perMilleToPx(screenW, screenH),
-                                ScreenPoint(ex, ey).perMilleToPx(screenW, screenH)
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (commands.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.voice_commands_pick_swipe),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.voice_commands_preview_swipe),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    CommandPreview(
-                        kind = VoiceCommandKind.SWIPE,
-                        startX = sx,
-                        startY = sy,
-                        endX = ex,
-                        endY = ey
-                    )
-                    if (errorText.isNotBlank()) {
-                        Text(
-                            text = errorText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                } else if (!inEditor) {
-                    if (!builtinOnly) {
-                        Text(
-                            text = stringResource(R.string.voice_commands_dialog_intro),
+                            text = stringResource(R.string.voice_commands_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        if (commands.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.voice_commands_empty),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        } else {
-                            commands.forEachIndexed { index, command ->
-                                if (index > 0) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
-                                CommandRow(
-                                    command = command,
-                                    onEdit = { openEditor(command) },
-                                    onDelete = { onDelete(command.id) }
-                                )
+                    } else {
+                        commands.forEachIndexed { index, command ->
+                            if (index > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
+                            CommandRow(
+                                command = command,
+                                onEdit = { openEditor(command) },
+                                onDelete = { onDelete(command.id) }
+                            )
                         }
-                        OutlinedButton(
-                            onClick = { openEditor(VoiceCustomCommand.newTemplate(VoiceCommandKind.TAP)) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.voice_commands_add))
-                        }
-
-                        // 1.2.14 v9: 기본 스와이프 명령 좌표(위로·아래로·왼쪽·오른쪽)
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
-                    Text(
-                        text = stringResource(R.string.voice_builtin_coords_section_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = stringResource(R.string.voice_builtin_coords_section_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    VoiceBuiltinSwipeOverride.OVERRIDABLE_ACTIONS.forEach { action ->
-                        BuiltinSwipeRow(
-                            action = action,
-                            hasOverride = builtinOverrides.any { it.action == action },
-                            effectiveStart = effectiveStart(action),
-                            effectiveEnd = effectiveEnd(action),
-                            onAdjust = { openOverrideEditor(action, launchAim = true) },
-                            onReset = { onResetBuiltinOverride(action) }
-                        )
+                    OutlinedButton(
+                        onClick = { openEditor(VoiceCustomCommand.newTemplate(VoiceCommandKind.TAP)) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.voice_commands_add))
                     }
                 } else {
                     OutlinedTextField(
@@ -524,14 +358,7 @@ fun VoiceCustomCommandsDialog(
             }
         },
         confirmButton = {
-            if (editingOverride != null) {
-                TextButton(onClick = { saveOverrideDraft() }) {
-                    Text(
-                        text = stringResource(R.string.voice_commands_save),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            } else if (inEditor) {
+            if (inEditor) {
                 TextButton(onClick = { saveDraft() }) {
                     Text(
                         text = stringResource(R.string.voice_commands_save),
@@ -545,11 +372,7 @@ fun VoiceCustomCommandsDialog(
             }
         },
         dismissButton = {
-            if (editingOverride != null) {
-                TextButton(onClick = { overrideAction = null; errorText = "" }) {
-                    Text(stringResource(R.string.voice_commands_cancel))
-                }
-            } else if (inEditor) {
+            if (inEditor) {
                 TextButton(onClick = { inEditor = false; errorText = "" }) {
                     Text(stringResource(R.string.voice_commands_cancel))
                 }
@@ -717,80 +540,3 @@ private fun CommandPreview(
     }
 }
 
-/** 1.2.14 v9: 내장 동작의 표시 이름(방향 라벨 리소스). */
-@Composable
-private fun builtinActionLabel(action: VoiceMatchPolicy.VoiceBuiltin): String = stringResource(
-    when (action) {
-        VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP -> R.string.voice_builtin_scroll_up
-        VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN -> R.string.voice_builtin_scroll_down
-        VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT -> R.string.voice_builtin_left
-        VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT -> R.string.voice_builtin_right
-        VoiceMatchPolicy.VoiceBuiltin.BACK -> R.string.voice_builtin_back
-        VoiceMatchPolicy.VoiceBuiltin.HOME -> R.string.voice_builtin_home
-        VoiceMatchPolicy.VoiceBuiltin.RECENTS -> R.string.voice_builtin_recents
-        VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS -> R.string.voice_builtin_notifications
-        VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS -> R.string.voice_builtin_inspect_buttons
-    }
-)
-
-/**
- * 1.2.14 v9: 기본 스와이프 명령 한 행 —
- * 현재 좌표 요약(기본값/사용자 지정) + `조준점으로 조절` + (오버라이드가 있으면) `기본값 복원`.
- */
-@Composable
-private fun BuiltinSwipeRow(
-    action: VoiceMatchPolicy.VoiceBuiltin,
-    hasOverride: Boolean,
-    effectiveStart: ScreenPoint,
-    effectiveEnd: ScreenPoint,
-    onAdjust: () -> Unit,
-    onReset: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = builtinActionLabel(action),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            text = stringResource(
-                R.string.voice_builtin_coords_summary,
-                stringResource(
-                    if (hasOverride) R.string.voice_builtin_coords_custom_label
-                    else R.string.voice_builtin_coords_default_label
-                ),
-                effectiveStart.x.roundToInt(),
-                effectiveStart.y.roundToInt(),
-                effectiveEnd.x.roundToInt(),
-                effectiveEnd.y.roundToInt()
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedButton(
-                onClick = onAdjust,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = stringResource(R.string.voice_builtin_coords_pick),
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-            if (hasOverride) {
-                TextButton(onClick = onReset) {
-                    Text(stringResource(R.string.voice_builtin_coords_reset))
-                }
-            }
-        }
-    }
-}

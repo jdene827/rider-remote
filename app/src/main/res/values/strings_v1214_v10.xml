@@ -31,9 +31,6 @@
     <string name="voice_tab_desc_listening">Listening — speak to find and tap text on screen. The floating icon breathes softly.</string>
     <string name="voice_tab_desc_paused">On but not listening right now (idle). Press a VOICE button or turn on Always listen.</string>
     <string name="voice_tab_section_commands">Commands</string>
-    <string name="voice_tab_builtin_coords_title">Adjust built-in swipe coordinates (4)</string>
-    <string name="voice_tab_builtin_coords_desc" formatted="false">Change start/end points of up · down · left · right swipes with the aim overlay. Can restore defaults (72%↔28%).</string>
-    <string name="voice_tab_open_adjust">Adjust</string>
     <string name="voice_tab_inspector_title">Peek at screen button names</string>
     <string name="voice_tab_inspector_desc">After 3 seconds it scans the other app\'s icon-only buttons and shows their hidden names for 5 seconds (e.g. the ≡ icon at top right of Baemin). You can also just say “버튼 이름” in another app to see them right away.</string>
     <string name="voice_tab_inspector_open">Peek</string>
@@ -47,7 +44,6 @@
 
     <!-- Duplicate choice -->
     <string name="voice_note_choice_cancelled">Duplicate choice cancelled</string>
-    <string name="voice_builtin_coords_dialog_title">Adjust built-in swipe coordinates (4)</string>
 
     <!-- Button name inspector -->
     <string name="toast_voice_inspector_countdown">Scanning another app screen in 3 seconds</string>

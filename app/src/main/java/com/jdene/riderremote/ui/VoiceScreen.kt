@@ -71,7 +71,7 @@ private val VoiceButtonShape = RoundedCornerShape(14.dp)
  *
  * - 맨 위: 큰 **ON/OFF 토글 + 현재 상태**(`듣는 중` / `대기` / `OFF`)
  * - 바로 아래: `상시 듣기` · `플로팅 버튼` 스위치 2개
- * - **명령 관리**: `기본 스와이프 4종 좌표 조절` · `내 커스텀 명령` · `화면 버튼 이름 보기`
+ * - **명령 관리**: `내 커스텀 명령` · `매크로 음성 명령` · `화면 버튼 이름 보기` (1.2.14 v18: 기본 스와이프 4종 좌표 조절 제거)
  * - **테스트·최근 기록·세부 옵션**: 기본 접힘 아코디언
  * - 스캔 결과 `앱별 버튼 숨은 이름 목록` 도 접힘 섹션으로 보여 줍니다.
  */
@@ -96,7 +96,6 @@ fun VoiceScreen(
     onRequestMicPermission: () -> Unit,
     onOpenVoiceTest: () -> Unit,
     onOpenVoiceCommands: () -> Unit,
-    onOpenBuiltinCoords: () -> Unit,
     onScanButtonNames: () -> Unit,
     onChangeListenSeconds: (Int) -> Unit,
     onClearHistory: () -> Unit,
@@ -266,13 +265,6 @@ fun VoiceScreen(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)
                     )
-                    VoiceSettingsRow(
-                        title = stringResource(R.string.voice_tab_builtin_coords_title),
-                        description = stringResource(R.string.voice_tab_builtin_coords_desc),
-                        buttonLabel = stringResource(R.string.voice_tab_open_adjust),
-                        onClick = onOpenBuiltinCoords
-                    )
-                    VoiceTileDivider()
                     VoiceSettingsRow(
                         title = stringResource(R.string.home_voice_commands_title, voiceCommandCount),
                         description = stringResource(R.string.home_voice_commands_desc),

@@ -45,28 +45,25 @@ class VoiceCommandPolicyTest {
         enabled = enabled
     )
 
-    // ---- 내장 방향 명령 별칭 ----
+    // ---- 내장 명령 별칭 (1.2.14 v18: 내장 스와이프 4종 제거) ----
 
     @Test
-    fun builtin_upAliasesMatchExactly() {
-        val upAliases = listOf("위로", "위", "올려", "올리기", "위로 올려", "스크롤 업")
-        for (phrase in upAliases) {
-            assertEquals("alias=$phrase", VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor(phrase))
+    fun builtin_removedSwipeAliasesNoLongerMatch() {
+        val removed = listOf(
+            "위로", "위", "올려", "올리기", "위로 올려", "스크롤 업", "올려줘", "위로 올려줘", "위로요", "올려요",
+            "아래로", "아래", "내려", "내리기", "아래로 내려", "스크롤 다운", "내려줘", "아래로 내려줘", "아래로요", "내려요",
+            "왼쪽", "왼쪽으로", "오른쪽", "오른쪽으로",
+            "위로 위로", "아래로 아래로", "왼쪽 왼쪽", "오른쪽 오른쪽", "올리기 올리기", "왼쪽으로 왼쪽으로"
+        )
+        for (phrase in removed) {
+            assertNull("must not be builtin: $phrase", VoiceMatchPolicy.builtinFor(phrase))
         }
-        // 공백·문장부호·대소문자는 정규화 후 일치
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor("  스크롤   업! "))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, VoiceMatchPolicy.builtinFor("위로올려"))
+        // 남은 내장 명령은 전역 동작 4종과 `버튼 이름` 뿐입니다.
+        assertEquals(5, VoiceMatchPolicy.VoiceBuiltin.values().size)
     }
 
     @Test
-    fun builtin_downLeftRightBackAliases() {
-        for (phrase in listOf("아래로", "아래", "내려", "내리기", "아래로 내려", "스크롤 다운")) {
-            assertEquals("alias=$phrase", VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN, VoiceMatchPolicy.builtinFor(phrase))
-        }
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT, VoiceMatchPolicy.builtinFor("왼쪽"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT, VoiceMatchPolicy.builtinFor("왼쪽으로"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT, VoiceMatchPolicy.builtinFor("오른쪽"))
-        assertEquals(VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT, VoiceMatchPolicy.builtinFor("오른쪽으로"))
+    fun builtin_backAliasesMatchExactly() {
         assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, VoiceMatchPolicy.builtinFor("뒤로"))
         assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, VoiceMatchPolicy.builtinFor("뒤로가기"))
         assertEquals(VoiceMatchPolicy.VoiceBuiltin.BACK, VoiceMatchPolicy.builtinFor(" 뒤로 가기 "))
@@ -84,47 +81,14 @@ class VoiceCommandPolicyTest {
         }
     }
 
-    // ---- 내장 스와이프 좌표 (72% ↔ 28%) ----
+    // ---- 내장 스와이프 좌표 (1.2.14 v18: 제거됨 — 매칭되지 않음만 확인) ----
 
     @Test
-    fun builtinSwipePoints_scrollUpIsFingerDownToUp() {
-        // 정보 올리기: 아래 내용을 위로 올려 보기 = 손가락 아래(72%) → 위(28%)
-        val points = VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, 1080f, 2400f)
-        assertNotNull(points)
-        val (start, end) = points!!
-        assertEquals(540f, start.x, 0.01f)
-        assertEquals(1728f, start.y, 0.01f)
-        assertEquals(540f, end.x, 0.01f)
-        assertEquals(672f, end.y, 0.01f)
-        assertTrue("finger moves upward", end.y < start.y)
-    }
-
-    @Test
-    fun builtinSwipePoints_scrollDownIsFingerUpToDown() {
-        val (start, end) = VoiceMatchPolicy.builtinSwipePoints(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN, 1080f, 2400f
-        )!!
-        assertEquals(540f, start.x, 0.01f)
-        assertEquals(672f, start.y, 0.01f)
-        assertEquals(540f, end.x, 0.01f)
-        assertEquals(1728f, end.y, 0.01f)
-        assertTrue("finger moves downward", end.y > start.y)
-    }
-
-    @Test
-    fun builtinSwipePoints_sidewaysAndBack() {
-        val left = VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT, 1000f, 2000f)!!
-        assertEquals(720f, left.first.x, 0.01f)
-        assertEquals(1000f, left.first.y, 0.01f)
-        assertEquals(280f, left.second.x, 0.01f)
-        assertEquals(1000f, left.second.y, 0.01f)
-
-        val right = VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT, 1000f, 2000f)!!
-        assertEquals(280f, right.first.x, 0.01f)
-        assertEquals(720f, right.second.x, 0.01f)
-
-        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.BACK, 1000f, 2000f))
-        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP, 0f, 0f))
+    fun builtinSwipePoints_removedFromPolicy() {
+        // 내장 스와이프 실행 함수는 정책에서 삭제되었고, 네 방향 단어는 내장 명령이 아닙니다.
+        for (phrase in listOf("위로", "아래로", "왼쪽", "오른쪽", "올리기", "내리기", "왼쪽으로", "오른쪽으로")) {
+            assertNull("must not be builtin: $phrase", VoiceMatchPolicy.builtinFor(phrase))
+        }
     }
 
     // ---- 사용자 커스텀 명령 매칭 ----
@@ -188,42 +152,46 @@ class VoiceCommandPolicyTest {
     @Test
     fun fixed_builtinWhenNoExactClickableButtonOnScreen() {
         val nodes = listOf(node("수락", clickableLike = true, isButtonClass = true))
-        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("홈으로"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.Builtin)
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
+            VoiceMatchPolicy.VoiceBuiltin.HOME,
             (fixed as VoiceMatchPolicy.FixedCommand.Builtin).action
         )
     }
 
     @Test
     fun fixed_builtinStillAppliesWhenOnlyNonClickableTextMatches() {
-        // 화면에 "위로" 라는 글자(제목·안내)가 있어도 클릭 가능한 버튼이 아니면 내장 스크롤이 동작합니다.
-        val nodes = listOf(node("위로", clickableLike = false, isButtonClass = false))
-        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
+        // 화면에 "뒤로" 라는 글자(제목·안내)가 있어도 클릭 가능한 버튼이 아니면 내장 뒤로가기가 동작합니다.
+        val nodes = listOf(node("뒤로", clickableLike = false, isButtonClass = false))
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("뒤로"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.Builtin)
+        assertEquals(
+            VoiceMatchPolicy.VoiceBuiltin.BACK,
+            (fixed as VoiceMatchPolicy.FixedCommand.Builtin).action
+        )
     }
 
     @Test
     fun fixed_builtinStillAppliesWhenOnlyContainsButtonMatches() {
-        // "위로 스크롤" 처럼 포함 일치하는 버튼은 "정확히 일치하는 클릭 버튼"이 아니므로 내장 명령이 우선합니다.
-        val nodes = listOf(node("위로 스크롤", clickableLike = true, isButtonClass = true))
-        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
+        // "뒤로가기" 처럼 포함 일치하는 버튼은 "정확히 일치하는 클릭 버튼"이 아니므로 내장 명령이 우선합니다.
+        val nodes = listOf(node("뒤로가기", clickableLike = true, isButtonClass = true))
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("뒤로"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.Builtin)
     }
 
     @Test
     fun fixed_exactClickableButtonBeatsBuiltin() {
-        // 화면에 글자가 정확히 같은 클릭 버튼("위로")이 있으면 그 버튼을 누릅니다.
+        // 화면에 글자가 정확히 같은 클릭 버튼("뒤로")이 있으면 그 버튼을 누릅니다.
         val nodes = listOf(
             node("수락", rect(80, 500, 400, 600), clickableLike = true, isButtonClass = true),
-            node("위로", rect(600, 500, 900, 600), clickableLike = true, isButtonClass = true)
+            node("뒤로", rect(600, 500, 900, 600), clickableLike = true, isButtonClass = true)
         )
-        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("뒤로"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.ScreenButton)
         val resolution = (fixed as VoiceMatchPolicy.FixedCommand.ScreenButton).resolution
         assertTrue(resolution is VoiceMatchPolicy.Resolution.Match)
-        assertEquals("위로", (resolution as VoiceMatchPolicy.Resolution.Match).match.node.text)
+        assertEquals("뒤로", (resolution as VoiceMatchPolicy.Resolution.Match).match.node.text)
         assertFalse(resolution.forceSwipe)
     }
 
@@ -238,10 +206,10 @@ class VoiceCommandPolicyTest {
     @Test
     fun fixed_multipleExactClickableButtonsBecomeDuplicateChoice() {
         val nodes = listOf(
-            node("위로", rect(80, 300, 400, 400), clickableLike = true, isButtonClass = true, bottomRatio = 0.15f),
-            node("위로", rect(80, 1200, 400, 1300), clickableLike = true, isButtonClass = true, bottomRatio = 0.52f)
+            node("뒤로", rect(80, 300, 400, 400), clickableLike = true, isButtonClass = true, bottomRatio = 0.15f),
+            node("뒤로", rect(80, 1200, 400, 1300), clickableLike = true, isButtonClass = true, bottomRatio = 0.52f)
         )
-        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("뒤로"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.ScreenButton)
         val resolution = (fixed as VoiceMatchPolicy.FixedCommand.ScreenButton).resolution
         assertTrue(resolution is VoiceMatchPolicy.Resolution.Duplicate)
@@ -265,11 +233,11 @@ class VoiceCommandPolicyTest {
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.Custom)
 
         val builtin = VoiceMatchPolicy.resolveFixedCommand(
-            listOf("뭐라고", "아래로"), emptyList(), emptyList()
+            listOf("뭐라고", "홈으로"), emptyList(), emptyList()
         )
         assertTrue(builtin is VoiceMatchPolicy.FixedCommand.Builtin)
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
+            VoiceMatchPolicy.VoiceBuiltin.HOME,
             (builtin as VoiceMatchPolicy.FixedCommand.Builtin).action
         )
     }
@@ -278,10 +246,10 @@ class VoiceCommandPolicyTest {
     fun fixed_builtinWinsOverLaterDynamicCandidate() {
         // 우선순위: 내장 명령 > 화면 글자 동적 매칭 — 후보 목록 어디에 있든 내장 명령이 먼저 잡힙니다.
         val nodes = listOf(node("수락", clickableLike = true, isButtonClass = true))
-        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("수락", "왼쪽"), emptyList(), nodes)
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("수락", "알림창"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.Builtin)
         assertEquals(
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT,
+            VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS,
             (fixed as VoiceMatchPolicy.FixedCommand.Builtin).action
         )
     }
@@ -374,7 +342,7 @@ class VoiceCommandPolicyTest {
         )
         assertTrue(VoiceMatchPolicy.canExecuteFixedCommand(custom, true))
 
-        for (phrase in listOf("위로", "아래로", "왼쪽", "오른쪽", "뒤로", "뒤로가기")) {
+        for (phrase in listOf("뒤로", "뒤로가기", "홈으로", "최근 앱", "알림창", "버튼 이름")) {
             val builtin = VoiceMatchPolicy.resolveFixedCommand(listOf(phrase), emptyList(), emptyList())
             assertTrue("phrase=$phrase", builtin is VoiceMatchPolicy.FixedCommand.Builtin)
             assertFalse(
@@ -388,8 +356,8 @@ class VoiceCommandPolicyTest {
     @Test
     fun v7_screenButtonBlockedOnIntermediateResult() {
         // 1.2.14 v7: 같은 글자의 화면 버튼(ScreenButton) 분기도 최종 결과(isFinal)일 때만 실행합니다.
-        val nodes = listOf(node("위로", clickableLike = true, isButtonClass = true))
-        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), nodes)
+        val nodes = listOf(node("뒤로", clickableLike = true, isButtonClass = true))
+        val fixed = VoiceMatchPolicy.resolveFixedCommand(listOf("뒤로"), emptyList(), nodes)
         assertTrue(fixed is VoiceMatchPolicy.FixedCommand.ScreenButton)
         assertTrue(VoiceMatchPolicy.requiresFinalResult(fixed!!))
         assertFalse(
@@ -400,10 +368,10 @@ class VoiceCommandPolicyTest {
 
         // 중복 선택(하나/둘/셋)으로 넘어가는 ScreenButton 도 마찬가지로 최종 결과에서만 실행합니다.
         val dupNodes = listOf(
-            node("위로", rect(80, 500, 500, 620), clickableLike = true, isButtonClass = true),
-            node("위로", rect(560, 900, 980, 1020), clickableLike = true, isButtonClass = true)
+            node("뒤로", rect(80, 500, 500, 620), clickableLike = true, isButtonClass = true),
+            node("뒤로", rect(560, 900, 980, 1020), clickableLike = true, isButtonClass = true)
         )
-        val dup = VoiceMatchPolicy.resolveFixedCommand(listOf("위로"), emptyList(), dupNodes)
+        val dup = VoiceMatchPolicy.resolveFixedCommand(listOf("뒤로"), emptyList(), dupNodes)
         assertTrue(dup is VoiceMatchPolicy.FixedCommand.ScreenButton)
         val dupFixed = dup as VoiceMatchPolicy.FixedCommand.ScreenButton
         assertTrue(dupFixed.resolution is VoiceMatchPolicy.Resolution.Duplicate)
@@ -517,15 +485,12 @@ class VoiceCommandPolicyTest {
         for (p in listOf("알림창", "알림 내려", "알림창 내려", "notifications", "Notifications")) {
             assertEquals("alias=$p", VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS, VoiceMatchPolicy.builtinFor(p))
         }
-        // 전역 동작(HOME·RECENTS·NOTIFICATIONS)은 스와이프 좌표가 없습니다.
-        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.HOME, 1080f, 2400f))
-        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.RECENTS, 1080f, 2400f))
-        assertNull(VoiceMatchPolicy.builtinSwipePoints(VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS, 1080f, 2400f))
+        // 전역 동작(HOME·RECENTS·NOTIFICATIONS)은 전역 실행이고, `버튼 이름`은 전역 동작이 아닙니다.
         assertEquals(VoiceMatchPolicy.GlobalAction.HOME, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.HOME))
         assertEquals(VoiceMatchPolicy.GlobalAction.RECENTS, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.RECENTS))
         assertEquals(VoiceMatchPolicy.GlobalAction.NOTIFICATIONS, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.NOTIFICATIONS))
         assertEquals(VoiceMatchPolicy.GlobalAction.BACK, VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.BACK))
-        assertNull(VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP))
+        assertNull(VoiceMatchPolicy.globalActionFor(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS))
     }
 
     @Test

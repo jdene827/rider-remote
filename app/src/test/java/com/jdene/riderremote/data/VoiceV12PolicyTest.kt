@@ -145,15 +145,11 @@ class VoiceV12PolicyTest {
         )
     }
 
-    // ---- ④-2 자사 앱에서도 내장 스와이프·전역 명령 허용 (`#38505`) ----
+    // ---- ④-2 자사 앱에서도 내장 전역 명령 허용 (`#38505`, 1.2.14 v18 스와이프 4종 제거) ----
 
     @Test
-    fun v12_builtinInOwnApp_swipesAndGlobalsAllowed_inspectBlocked() {
+    fun v12_builtinInOwnApp_globalsAllowed_inspectBlocked() {
         for (action in listOf(
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_UP,
-            VoiceMatchPolicy.VoiceBuiltin.SCROLL_DOWN,
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_LEFT,
-            VoiceMatchPolicy.VoiceBuiltin.SWIPE_RIGHT,
             VoiceMatchPolicy.VoiceBuiltin.BACK,
             VoiceMatchPolicy.VoiceBuiltin.HOME,
             VoiceMatchPolicy.VoiceBuiltin.RECENTS,
@@ -165,10 +161,10 @@ class VoiceV12PolicyTest {
             VoiceMatchPolicy.isBuiltinAllowedInOwnApp(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS)
         )
 
-        // 모든 내장 명령이 허용 8종 / 차단 1종으로 빠짐없이 분류됩니다.
+        // 모든 내장 명령이 허용 4종 / 차단 1종으로 빠짐없이 분류됩니다.
         val allowed = VoiceMatchPolicy.VoiceBuiltin.values().filter { VoiceMatchPolicy.isBuiltinAllowedInOwnApp(it) }
         val blocked = VoiceMatchPolicy.VoiceBuiltin.values().filterNot { VoiceMatchPolicy.isBuiltinAllowedInOwnApp(it) }
-        assertEquals(8, allowed.size)
+        assertEquals(4, allowed.size)
         assertEquals(listOf(VoiceMatchPolicy.VoiceBuiltin.INSPECT_BUTTONS), blocked)
 
         // 소스 가드: executeBuiltin 만 자사 앱 차단을 완화하고, 버튼 클릭·커스텀 좌표 차단은 그대로여야 합니다.

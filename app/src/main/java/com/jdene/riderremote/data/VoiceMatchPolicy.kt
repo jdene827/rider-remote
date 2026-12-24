@@ -561,18 +561,15 @@ object VoiceMatchPolicy {
         return Resolution.NoMatch
     }
 
-    // ------------------------------------------------------------------ 1.2.14: 내장 방향·시스템 명령
+    // ------------------------------------------------------------------ 1.2.14: 내장 전역 명령
 
-    /** 화면에서 정해진 동작을 하는 내장 음성 명령. */
+    /**
+     * 화면에서 정해진 동작을 하는 내장 음성 명령.
+     *
+     * 1.2.14 v18: 실기기에서 동작하지 않던 내장 스와이프 4종(`SCROLL_UP`·`SCROLL_DOWN`·
+     * `SWIPE_LEFT`·`SWIPE_RIGHT`)은 제거했습니다. 남은 것은 전역 동작 4종과 `버튼 이름` 뿐입니다.
+     */
     enum class VoiceBuiltin {
-        /** 정보 올리기 — 손가락 아래(72%)→위(28%) 스와이프로 아래 내용을 위로 올림 */
-        SCROLL_UP,
-        /** 정보 내리기 — 손가락 위(28%)→아래(72%) 스와이프로 위 내용을 아래로 내림 */
-        SCROLL_DOWN,
-        /** 손가락 오른쪽(72%)→왼쪽(28%) 스와이프 */
-        SWIPE_LEFT,
-        /** 손가락 왼쪽(28%)→오른쪽(72%) 스와이프 */
-        SWIPE_RIGHT,
         /** GLOBAL_ACTION_BACK (뒤로가기) */
         BACK,
         /** 1.2.14 v8: GLOBAL_ACTION_HOME (홈으로) */
@@ -588,49 +585,24 @@ object VoiceMatchPolicy {
     /** 1.2.14 v8: 내장 시스템 동작(전역 동작) 종류 — Android 상수는 호출자(VoiceActionEngine)가 매핑합니다. */
     enum class GlobalAction { BACK, HOME, RECENTS, NOTIFICATIONS }
 
-    /** 말한 내장 명령이 전역 동작(뒤로·홈·최근 앱·알림창)이면 그 종류를, 스와이프 명령이면 null 을 돌려줍니다. */
+    /** 말한 내장 명령이 전역 동작(뒤로·홈·최근 앱·알림창)이면 그 종류를, `버튼 이름`이면 null 을 돌려줍니다. */
     fun globalActionFor(action: VoiceBuiltin): GlobalAction? = when (action) {
         VoiceBuiltin.BACK -> GlobalAction.BACK
         VoiceBuiltin.HOME -> GlobalAction.HOME
         VoiceBuiltin.RECENTS -> GlobalAction.RECENTS
         VoiceBuiltin.NOTIFICATIONS -> GlobalAction.NOTIFICATIONS
-        VoiceBuiltin.SCROLL_UP, VoiceBuiltin.SCROLL_DOWN,
-        VoiceBuiltin.SWIPE_LEFT, VoiceBuiltin.SWIPE_RIGHT,
         VoiceBuiltin.INSPECT_BUTTONS -> null
     }
 
-    /** 내장 스와이프 좌표 비율 — 세로 스크롤은 화면 가로 중앙, 세로 72%↔28%. */
-    const val BUILTIN_SCROLL_START_Y = 0.72f
-    const val BUILTIN_SCROLL_END_Y = 0.28f
-
-    /** 가로 스와이프는 화면 세로 중앙, 가로 72%↔28%. */
-    const val BUILTIN_SIDEWAYS_START_X = 0.72f
-    const val BUILTIN_SIDEWAYS_END_X = 0.28f
-
     /**
      * 내장 명령 별칭 — **정확 토큰 일치**만 받습니다(공백·문장부호 제거, 소문자).
-     * "위로 가는 길" / "올려다봐" 같은 문장은 내장 명령이 아니라 화면 글자 매칭으로 넘어갑니다.
+     * "뒤로 가는 길" / "뒤로가" 같은 문장은 내장 명령이 아니라 화면 글자 매칭으로 넘어갑니다.
      */
     private val BUILTIN_ALIASES: Map<String, VoiceBuiltin> = buildMap {
         fun add(action: VoiceBuiltin, vararg phrases: String) {
             for (p in phrases) put(normalize(p), action)
         }
-        // 정보 올리기: 아래 내용을 위로 올려 보기 = 손가락 아래→위
-        // 1.2.14 v14: 구어체 `위로요`·`올려요` 보강
-        add(
-            VoiceBuiltin.SCROLL_UP,
-            "위로", "위", "올려", "올리기", "위로 올려", "스크롤 업", "올려줘", "위로 올려줘",
-            "위로요", "올려요"
-        )
-        // 정보 내리기: 위 내용을 아래로 내려 보기 = 손가락 위→아래
-        // 1.2.14 v14: 구어체 `아래로요`·`내려요` 보강
-        add(
-            VoiceBuiltin.SCROLL_DOWN,
-            "아래로", "아래", "내려", "내리기", "아래로 내려", "스크롤 다운", "내려줘", "아래로 내려줘",
-            "아래로요", "내려요"
-        )
-        add(VoiceBuiltin.SWIPE_LEFT, "왼쪽", "왼쪽으로")
-        add(VoiceBuiltin.SWIPE_RIGHT, "오른쪽", "오른쪽으로")
+        // 1.2.14 v18: 내장 스와이프 4종(위로·아래로·왼쪽·오른쪽) 제거 — 아래 별칭만 내장 명령입니다.
         add(VoiceBuiltin.BACK, "뒤로", "뒤로가기")
         // 1.2.14 v8: 홈·최근 앱·알림창 (GLOBAL_ACTION_HOME · RECENTS · NOTIFICATIONS)
         add(
@@ -658,15 +630,15 @@ object VoiceMatchPolicy {
     }
 
     /**
-     * 말한 문장이 내장 방향·시스템 명령과 정확히 일치하면 그 동작을 돌려줍니다.
+     * 말한 문장이 내장 전역 명령과 정확히 일치하면 그 동작을 돌려줍니다.
      *
-     * 1.2.14 v14 수정 (`#38687`·`#38696`): 짧은 한국어 명령(`위로`·`아래로`·`올려`·`내려`·`뒤로` 등)을
-     * 구글 음성인식이 한 번만 말하면 `ERROR_NO_MATCH` 로 흘리고, 두 번 연속 말하면 `"위로 위로"` 처럼
+     * 1.2.14 v14 수정 (`#38687`·`#38696`): 짧은 한국어 명령(`뒤로`·`홈으로`·`최근 앱`·`알림창` 등)을
+     * 구글 음성인식이 한 번만 말하면 `ERROR_NO_MATCH` 로 흘리고, 두 번 연속 말하면 `"뒤로 뒤로"` 처럼
      * 같은 단어를 반복해 받아적는 실기기 현상을 보완합니다.
      *
      * - 공백으로 나눈 토큰이 **2개 이상이고 모두 같은 단어**일 때만 1개 단어로 축약해 [BUILTIN_ALIASES] 를 봅니다.
-     *   (`"위로 위로"` → `위로`, `"올려 올려 올려"` → `올려`, `"홈 홈"` → `홈`)
-     * - 서로 다른 단어가 섞인 일반 문장(`"위로 가는 길"`, `"위로 아래로"`)이나 다른 단어가 붙은 말(`"올려다봐"`)은
+     *   (`"뒤로 뒤로"` → `뒤로`, `"홈 홈"` → `홈`)
+     * - 서로 다른 단어가 섞인 일반 문장(`"뒤로 가는 길"`, `"뒤로 홈"`)이나 다른 단어가 붙은 말(`"뒤로가"`)은
      *   반복으로 보지 않아 절대 매칭하지 않습니다.
      */
     fun builtinFor(heard: String): VoiceBuiltin? {
@@ -682,7 +654,7 @@ object VoiceMatchPolicy {
 
     /**
      * 1.2.14 v14: 공백으로 나눈 토큰이 2개 이상이고 **정규화한 모든 토큰이 같은 단어**면 그 단어를 돌려줍니다.
-     * 아니면 빈 문자열. (`"위로 위로"` → `"위로"`, `"위로 가는 길"` → `""`, `"위로"` → `""`)
+     * 아니면 빈 문자열. (`"뒤로 뒤로"` → `"뒤로"`, `"뒤로 가는 길"` → `""`, `"뒤로"` → `""`)
      */
     private fun repeatedWordCollapse(heard: String): String {
         val tokens = heard.trim().split(Regex("\\s+")).map { normalize(it) }.filter { it.isNotEmpty() }
@@ -731,42 +703,6 @@ object VoiceMatchPolicy {
         return "swipe:$reason ${sx.roundToInt()},${sy.roundToInt()}→${ex.roundToInt()},${ey.roundToInt()} · $screen"
     }
 
-    /**
-     * 내장 스와이프의 화면 픽셀 시작·끝 좌표. 전역 동작(BACK·HOME·RECENTS·NOTIFICATIONS)이면 null.
-     *
-     * 1.2.14 v9: `override`(사용자가 저장한 좌표)가 이 동작의 것이면 그것을 천분율→픽셀로 바꿔 우선 사용하고,
-     * 없으면 기존 기본 비율(세로 72%↔28%, 가로 72%↔28%)을 그대로 씁니다.
-     */
-    fun builtinSwipePoints(
-        action: VoiceBuiltin,
-        screenWidth: Float,
-        screenHeight: Float,
-        override: VoiceBuiltinSwipeOverride? = null
-    ): Pair<ScreenPoint, ScreenPoint>? {
-        if (screenWidth <= 0f || screenHeight <= 0f) return null
-        if (override != null && override.action == action) {
-            val s = override.start.perMilleToPx(screenWidth, screenHeight)
-            val e = override.end.perMilleToPx(screenWidth, screenHeight)
-            // 시작·끝이 같은 점이면 제스처가 성립하지 않으므로 기본값으로 되돌립니다.
-            if (kotlin.math.abs(e.x - s.x) >= 1f || kotlin.math.abs(e.y - s.y) >= 1f) return s to e
-        }
-        val cx = screenWidth * 0.5f
-        val cy = screenHeight * 0.5f
-        return when (action) {
-            VoiceBuiltin.SCROLL_UP -> ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_START_Y) to
-                ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_END_Y)
-            VoiceBuiltin.SCROLL_DOWN -> ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_END_Y) to
-                ScreenPoint(cx, screenHeight * BUILTIN_SCROLL_START_Y)
-            VoiceBuiltin.SWIPE_LEFT -> ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_START_X, cy) to
-                ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_END_X, cy)
-            VoiceBuiltin.SWIPE_RIGHT -> ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_END_X, cy) to
-                ScreenPoint(screenWidth * BUILTIN_SIDEWAYS_START_X, cy)
-            VoiceBuiltin.BACK, VoiceBuiltin.HOME,
-            VoiceBuiltin.RECENTS, VoiceBuiltin.NOTIFICATIONS,
-            VoiceBuiltin.INSPECT_BUTTONS -> null
-        }
-    }
-
     // ------------------------------------------------------------------ 1.2.14: 사용자 커스텀 명령
 
     /** 사용자가 등록한 커스텀 명령 중 정확히 같은 호출 단어인 첫 항목. 꺼 둔 항목은 건너뜁니다. */
@@ -795,7 +731,7 @@ object VoiceMatchPolicy {
     /**
      * 1.2.14 v6 수정: 중간 인식값(partial, `isFinal == false`)으로 **실행하면 안 되는** 고정 명령인지 봅니다.
      *
-     * 내장 방향·뒤로 명령과 사용자 커스텀 좌표 명령은 말이 아직 바뀌는 중간 결과에서 실행하면
+     * 내장 전역 명령과 사용자 커스텀 좌표 명령은 말이 아직 바뀌는 중간 결과에서 실행하면
      * 인식이 흔들릴 때 엉뚱한 스크롤·뒤로가기·좌표 탭이 나갑니다. 최종 결과(`onResults`)에서만 실행합니다.
      *
      * 1.2.14 v7 수정: 같은 글자의 화면 버튼(`ScreenButton`)도 중간 결과에서 누르면 인식이 흔들릴 때
@@ -830,16 +766,14 @@ object VoiceMatchPolicy {
         isFinal || !requiresFinalResult(resolution)
 
     /**
-     * 1.2.14 v12 수정 (`#38505`): 내장 스와이프·전역 명령을 자사 앱(Remote Switch) 화면에서도 실행해도 되는지 봅니다.
+     * 1.2.14 v12 수정 (`#38505`): 내장 전역 명령을 자사 앱(Remote Switch) 화면에서도 실행해도 되는지 봅니다.
      *
-     * 보이스 탭 안에서 직접 `올려`/`내려`/`뒤로` 등을 시험할 때 자사 앱 차단에 걸리지 않도록
-     * 스와이프 4종·전역 동작 4종은 허용하고, 화면 스캔을 하는 `INSPECT_BUTTONS` 만 자사 앱 보호를 유지합니다.
+     * 보이스 탭 안에서 직접 `뒤로`/`홈으로` 등을 시험할 때 자사 앱 차단에 걸리지 않도록
+     * 전역 동작 4종은 허용하고, 화면 스캔을 하는 `INSPECT_BUTTONS` 만 자사 앱 보호를 유지합니다.
      * (버튼 클릭 `execute`·커스텀 좌표 `executeCustom` 의 자사 앱 차단은 그대로입니다.)
      */
     fun isBuiltinAllowedInOwnApp(action: VoiceBuiltin): Boolean = when (action) {
         VoiceBuiltin.INSPECT_BUTTONS -> false
-        VoiceBuiltin.SCROLL_UP, VoiceBuiltin.SCROLL_DOWN,
-        VoiceBuiltin.SWIPE_LEFT, VoiceBuiltin.SWIPE_RIGHT,
         VoiceBuiltin.BACK, VoiceBuiltin.HOME,
         VoiceBuiltin.RECENTS, VoiceBuiltin.NOTIFICATIONS -> true
     }
@@ -1043,7 +977,7 @@ object VoiceMatchPolicy {
             val resolution: Resolution,
             val heard: String
         ) : FixedCommand
-        /** 내장 방향·시스템 명령 */
+        /** 내장 전역 명령(뒤로·홈·최근 앱·알림창·버튼 이름) */
         data class Builtin(val action: VoiceBuiltin, val heard: String) : FixedCommand
         /** 내장 명령과 같은 글자의 클릭 버튼이 화면에 정확히 있을 때 → 그 버튼을 누름(또는 중복 선택) */
         data class ScreenButton(val resolution: Resolution, val heard: String) : FixedCommand
@@ -1058,10 +992,10 @@ object VoiceMatchPolicy {
      *     없으면 모든 앱 공통 매크로를 씁니다(`MacroVoiceTriggerPolicy.match`). `VOICE` 매크로는 제외.
      *  2. 1.2.14 v13: 숨은 이름 별칭([VoiceHiddenAlias]) — 지금 화면 패키지와 일치(또는 모든 앱 공통)하고
      *     말한 단어(`spokenPhrase`)가 정규화 정확 일치하면 그 별칭의 `targetHiddenName` 노드를 찾습니다.
-     *  3. 내장 방향·시스템 명령 — 후보를 순서대로 보며 정확 토큰 일치.
-     *     단, 화면에 **같은 글자의 클릭 가능 버튼**이 정확히 하나 이상 있으면 내장 동작(스크롤/뒤로)보다
-     *     그 버튼 누르기를 우선합니다. (예: 화면에 `위로` 버튼이 보이면 "위로" 라고 말했을 때 그 버튼을 누름.
-     *     글자만 같은 안내 문구·제목은 버튼이 아니므로 내장 스크롤이 그대로 동작합니다.)
+     *  3. 내장 전역 명령(뒤로·홈·최근 앱·알림창·버튼 이름) — 후보를 순서대로 보며 정확 토큰 일치.
+     *     단, 화면에 **같은 글자의 클릭 가능 버튼**이 정확히 하나 이상 있으면 내장 동작(뒤로 등)보다
+     *     그 버튼 누르기를 우선합니다. (예: 화면에 `뒤로` 버튼이 보이면 "뒤로" 라고 말했을 때 그 버튼을 누름.
+     *     글자만 같은 안내 문구·제목은 버튼이 아니므로 내장 동작이 그대로 동작합니다.)
      *     같은 글자 버튼이 여러 개면 기존 중복 선택(`하나/둘/셋`)으로 넘깁니다.
      *  4. 해당 없으면 null → 호출자가 화면 글자 동적 매칭([resolve])으로 넘어갑니다.
      *
@@ -1113,7 +1047,7 @@ object VoiceMatchPolicy {
             }
         }
 
-        // 3) 내장 방향·시스템 명령 (정확 토큰 일치)
+        // 3) 내장 전역 명령 (정확 토큰 일치)
         for (c in cleaned) {
             val action = builtinFor(c) ?: continue
             val exactButtons = exactClickableMatches(c, nodes)

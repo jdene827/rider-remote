@@ -37,7 +37,7 @@
     <string name="voice_test_title">Voice Touch Test</string>
     <string name="voice_test_back">Back</string>
     <string name="voice_test_intro">This screen never taps other delivery apps. It tests matching against a built-in sample screen (two Accept items, Decline, Confirm, Slide to accept).</string>
-    <string name="voice_test_sample_phrases">Try saying: accept · decline · confirm · slide to accept · three · up · back</string>
+    <string name="voice_test_sample_phrases">Try saying: accept · decline · confirm · slide to accept · three · back · home</string>
     <string name="voice_test_master_on">Voice Touch switch ON</string>
     <string name="voice_test_master_off">Voice Touch switch OFF</string>
     <string name="voice_test_permission_title">Microphone permission</string>
@@ -119,21 +119,16 @@
     <string name="voice_mic_service_failed">Mic service start failed: %1$s</string>
 
     <!-- 1.2.14 round 2: built-in direction/system commands · custom coordinate commands · always listen -->
-    <string name="voice_builtin_scroll_up">Scroll up</string>
-    <string name="voice_builtin_scroll_down">Scroll down</string>
-    <string name="voice_builtin_left">Left</string>
-    <string name="voice_builtin_right">Right</string>
+    <!-- 1.2.14 2nd: built-in global commands · user custom coordinate commands · always listen -->
     <string name="voice_builtin_back">Back</string>
     <!-- 1.2.14 v8: built-in global actions — home / recents / notifications -->
     <string name="voice_builtin_home">Home</string>
     <string name="voice_builtin_recents">Recent apps</string>
     <string name="voice_builtin_notifications">Notifications</string>
-    <string name="voice_action_builtin_swipe">Built-in %1$s (%2$d, %3$d) → (%4$d, %5$d)</string>
     <string name="voice_action_builtin_back">Back (GLOBAL_ACTION_BACK)</string>
     <string name="voice_action_builtin_home">Home (GLOBAL_ACTION_HOME)</string>
     <string name="voice_action_builtin_recents">Recent apps (GLOBAL_ACTION_RECENTS)</string>
     <string name="voice_action_builtin_notifications">Notifications (GLOBAL_ACTION_NOTIFICATIONS)</string>
-    <string name="voice_action_builtin_swipe_test">Built-in %1$s (%2$d, %3$d) → (%4$d, %5$d) (test)</string>
     <string name="voice_action_builtin_back_test">Built-in Back (GLOBAL_ACTION_BACK) (test)</string>
     <string name="voice_action_builtin_home_test">Built-in Home (GLOBAL_ACTION_HOME) (test)</string>
     <string name="voice_action_builtin_recents_test">Built-in Recent apps (GLOBAL_ACTION_RECENTS) (test)</string>
@@ -145,10 +140,8 @@
     <string name="voice_action_custom_swipe_test">Custom swipe (%1$d, %2$d) → (%3$d, %4$d) (test)</string>
     <string name="voice_visual_custom_tap">🎤 %1$s → tap coordinate</string>
     <string name="voice_visual_custom_swipe">🎤 %1$s → swipe coordinate</string>
-    <string name="voice_visual_builtin">🎤 %1$s → %2$s</string>
     <string name="voice_note_custom">User custom voice command</string>
-    <string name="voice_note_builtin">Built-in direction/system command</string>
-    <string name="voice_note_builtin_override">Built-in swipe · custom coordinates</string>
+    <string name="voice_note_builtin">Built-in global command</string>
     <string name="voice_note_custom_test_mode">Custom command test</string>
     <string name="voice_note_builtin_test_mode">Built-in command test</string>
     <string name="voice_overlay_always_listening">Always listening · listening…</string>
@@ -172,10 +165,10 @@
 
     <!-- Custom voice commands -->
     <string name="home_voice_commands_title">Custom voice commands (%1$d)</string>
-    <string name="home_voice_commands_desc">Word → coordinate tap / swipe · Built-in: up, down, left, right, back, home, recent apps, notifications, button names</string>
+    <string name="home_voice_commands_desc">Word → coordinate tap / swipe · Built-in: back, home, recent apps, notifications, button names</string>
     <string name="home_voice_commands_open">Manage</string>
     <string name="voice_commands_dialog_title">Custom voice commands</string>
-    <string name="voice_commands_dialog_intro">Saying a registered word taps or swipes a fixed spot on screen. Custom commands run before built-in commands (up, down, left, right, back, home, recent apps, notifications, button names).</string>
+    <string name="voice_commands_dialog_intro">Saying a registered word taps or swipes a fixed spot on screen. Custom commands run before built-in commands (back, home, recent apps, notifications, button names).</string>
     <string name="voice_commands_empty">No commands yet. Use "Add command" to register a word and its coordinates.</string>
     <string name="voice_commands_add">Add command</string>
     <string name="voice_commands_edit">Edit</string>
@@ -205,21 +198,10 @@
     <string name="voice_commands_error_duplicate">This trigger word already exists.</string>
     <string name="voice_commands_summary_tap">Tap · (%1$d, %2$d) = X %3$d%% · Y %4$d%%</string>
     <string name="voice_commands_summary_swipe">Swipe · (%1$d, %2$d) → (%3$d, %4$d)</string>
-    <string name="voice_builtin_coords_section_title">Built-in swipe coordinates</string>
-    <string name="voice_builtin_coords_section_desc">Change the coordinates of the four built-in swipes (up · down · left · right). Without a saved override, the default (72%↔28%) is used.</string>
-    <string name="voice_builtin_coords_default_label">Default</string>
-    <string name="voice_builtin_coords_custom_label">Custom</string>
-    <string name="voice_builtin_coords_summary">%1$s · (%2$d, %3$d) → (%4$d, %5$d)</string>
-    <string name="voice_builtin_coords_pick">Adjust with aim points</string>
-    <string name="voice_builtin_coords_reset">Restore default</string>
-    <string name="voice_builtin_coords_editor_title">Built-in swipe coordinates — %1$s</string>
-    <string name="voice_builtin_coords_editor_hint">Pick start and end with aim points or edit the numbers (0–1000), then save.</string>
-    <string name="toast_voice_builtin_coords_saved">Built-in swipe coordinates saved</string>
-    <string name="toast_voice_builtin_coords_reset">Restored to the default coordinates</string>
     <string name="toast_voice_command_saved">Custom voice command saved</string>
     <string name="toast_voice_command_deleted">Custom voice command deleted</string>
     <string name="toast_voice_command_preview_failed">Preview unavailable — check the overlay permission</string>
-    <string name="voice_test_builtin_phrases">Built-in commands: up · down · left · right · back · home · recent apps · notifications · button names</string>
+    <string name="voice_test_builtin_phrases">Built-in commands: back · home · recent apps · notifications · button names</string>
     <string name="voice_test_custom_commands">%1$d custom commands registered (taps/swipes coordinates)</string>
 
     <!-- Voice Touch toggle from another app (Baro floating button) -->
@@ -239,6 +221,6 @@
     <string name="toast_voice_floating_needs_service">Turn on the accessibility service and the floating button appears automatically.</string>
     <string name="voice_floating_content_desc">Voice Touch ON/OFF floating button</string>
     <string name="voice_floating_paused_label">PAUSE</string>
-    <string name="home_voice_direction_hint">Built-in directions: "up" = finger 72%→28% (bottom→top) · "down" = 28%→72% · "left/right" = 72%↔28% horizontally · "back" = Back</string>
+    <string name="home_voice_direction_hint">Built-in commands: "back" = Back · "home" = Home · "recent apps" = Recent apps · "notifications" = Notifications · "button names" = Show hidden button names</string>
     <string name="home_voice_baro_hint">You can also add a Voice Touch ON/OFF button in the Baro floating app to control it.\nOn Android 13 and below, an external toggle only turns the Voice Touch feature ON/OFF; turn on Always listen in the app itself.</string>
 </resources>
