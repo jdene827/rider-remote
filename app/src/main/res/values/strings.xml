@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Remote Switch</string>
-    <string name="accessibility_service_label">Remote Switch · Remote key detection</string>
+    <string name="app_name">RemoteKey &amp; Voice</string>
+    <string name="accessibility_service_label">RemoteKey &amp; Voice · Key detection</string>
     <string name="accessibility_description">An accessibility helper tool that runs actions you set up (tap, swipe, find and tap a text button you registered in the currently open app and windows, launch an app) when you press a paired Bluetooth remote button (Play, Previous, Next, Volume). When the window changes it checks only the current app\'s package name to load the button layout assigned to that app; touch macros run only when you press a remote button, with no automatic repetition or autonomous clicking. Device body buttons are not affected.</string>
 
     <!-- Common -->

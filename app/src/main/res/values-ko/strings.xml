@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">리모콘 스위치</string>
-    <string name="accessibility_service_label">리모콘 스위치 · 리모콘·음성 터치</string>
+    <string name="app_name">퀵터치</string>
+    <string name="accessibility_service_label">퀵터치 · 리모콘·음성 터치</string>
     <string name="accessibility_description">외부 블루투스 리모콘의 버튼(재생/이전/다음/볼륨)을 눌렀을 때 사용자가 정한 동작(탭·스와이프·현재 열린 앱과 창에서 직접 등록한 글자 버튼 찾아 누르기·앱 열기)을 실행하는 접근성 보조 도구입니다. 창 전환 시 현재 앱의 패키지명만 확인해 지정된 버튼 구성을 불러오며, 터치 매크로는 리모콘 버튼을 눌렀을 때만 실행되고 자동 반복·자율 클릭은 없습니다. 폰 본체 버튼은 건드리지 않습니다.</string>
 
     <!-- Common -->
