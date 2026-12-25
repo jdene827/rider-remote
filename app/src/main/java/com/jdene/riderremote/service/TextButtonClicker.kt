@@ -11,6 +11,8 @@ import com.jdene.riderremote.data.AutoTextSlidePolicy
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.SwipeDirection
 import com.jdene.riderremote.data.ScreenPoint
+import com.jdene.riderremote.data.VoiceMatchPolicy
+import com.jdene.riderremote.data.VoiceTelemetry
 
 /**
  * 화면에 떠 있는 현재 앱·창의 노드 트리에서 지정한 글자(예: 수락, 거절, 도착)가 들어간 버튼을 찾아 클릭합니다.
@@ -82,7 +84,22 @@ object TextButtonClicker {
         /** 밀어서 문구를 찾아 오른쪽 드래그를 보냈으면 true */
         val swiped: Boolean,
         /** 탭 경로로 처리했을 때의 결과 (밀기로 처리했으면 null) */
-        val clickStatus: ClickStatus? = null
+        val clickStatus: ClickStatus? = null,
+        /**
+         * 1.2.18: 실제로 밀기 직전에 기록한 진단 한 줄 —
+         * 매칭 글자·글자 영역·고른 트랙 영역·`(시작x,시작y)→(끝x,끝y)`.
+         * 리모콘 진단 카드(`diag_autotext_auto_swiped` 뒤)에 붙어 실기기 확인에 쓰입니다.
+         */
+        val swipeNote: String? = null
+    )
+
+    /** 1.2.18: 키워드가 들어간 보이는 노드 1개 — 점수화 재료와 트랙 판정용 조상 영역을 함께 들고 있습니다. */
+    private class MatchCandidate(
+        val node: AccessibilityNodeInfo,
+        val bounds: Rect,
+        val policy: AutoTextSlidePolicy.Candidate,
+        /** 가까운 조상부터의 화면 영역(최대 [AutoTextSlidePolicy.MAX_TRACK_ANCESTOR_LEVELS]단계) */
+        val ancestorBounds: List<VoiceMatchPolicy.IntRect>
     )
 
     private class RootEntry(
@@ -303,9 +320,23 @@ object TextButtonClicker {
         direction: SwipeDirection,
         onPath: ((Float, Float, Float, Float) -> Unit)? = null
     ): Boolean {
-        val bounds = findBounds(service, keywords) ?: return false
         val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
-        val (from, to) = AutoTextSwipe.path(bounds, direction, screenWidth, screenHeight)
+        // 1.2.18: 첫 일치 노드가 아니라 점수화로 고른 후보 — 가로 밀기는 슬라이더 트랙이 있으면 그 트랙을 씁니다.
+        val chosen = pickChosenCandidate(service, keywords, screenWidth, screenHeight) ?: return false
+        val track = if (direction == SwipeDirection.RIGHT || direction == SwipeDirection.LEFT) {
+            AutoTextSlidePolicy.pickSliderTrack(
+                chosen.policy.bounds, chosen.ancestorBounds, screenWidth, screenHeight
+            )
+        } else {
+            null
+        }
+        val (from, to) = track
+            ?.let { AutoTextSlidePolicy.trackPath(it, direction, screenWidth, screenHeight) }
+            ?: AutoTextSwipe.path(chosen.bounds, direction, screenWidth, screenHeight)
+        val note = AutoTextSlidePolicy.swipeLogNote(
+            chosen.policy.primaryText, chosen.policy.bounds, track, from, to
+        )
+        VoiceTelemetry.publishInfo(AutoTextSlidePolicy.SWIPE_LOG_ACTION, note)
         runCatching { onPath?.invoke(from.x, from.y, to.x, to.y) }
         return swipeAt(service, from, to, AutoTextSwipe.durationMs(direction))
     }
@@ -323,15 +354,27 @@ object TextButtonClicker {
         onTap: ((Float, Float) -> Unit)? = null,
         onSwipe: ((Float, Float, Float, Float) -> Unit)? = null
     ): AutoActionOutcome {
-        val node = findMatchNode(service, keywords)
-        val bounds = node?.let { usableBounds(it) }
-        if (node != null && bounds != null && hasSlideCueAround(node, bounds)) {
-            val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
-            val (from, to) = AutoTextSwipe.path(bounds, SwipeDirection.RIGHT, screenWidth, screenHeight)
+        val (screenWidth, screenHeight) = DisplayGeometry.sizeOf(service)
+        // 1.2.18 (`#41382` · `#41438`): 첫 일치에서 바로 return 하지 않고 모든 보이는 후보를 점수화해
+        // 밀기 단서·슬라이더 트랙 모양이 일치하는 후보를 고릅니다(상단 안내문·하단 버튼 오선택 방지).
+        val chosen = pickChosenCandidate(service, keywords, screenWidth, screenHeight)
+        if (chosen != null && chosen.policy.hasSlideCue) {
+            // 1.2.18: 트랙 모양(폭 55%↑ · 높이 18%↓ · 글자 중심 포함)을 찾으면 그 트랙의 left+12% → right−10%,
+            // 트랙.centerY 로 밉니다. 트랙이 불명확하면 기존처럼 글자 영역 centerY 기준 경로로 폴백합니다.
+            val track = AutoTextSlidePolicy.pickSliderTrack(
+                chosen.policy.bounds, chosen.ancestorBounds, screenWidth, screenHeight
+            )
+            val (from, to) = track
+                ?.let { AutoTextSlidePolicy.trackPath(it, SwipeDirection.RIGHT, screenWidth, screenHeight) }
+                ?: AutoTextSwipe.path(chosen.bounds, SwipeDirection.RIGHT, screenWidth, screenHeight)
+            val note = AutoTextSlidePolicy.swipeLogNote(
+                chosen.policy.primaryText, chosen.policy.bounds, track, from, to
+            )
+            VoiceTelemetry.publishInfo(AutoTextSlidePolicy.SWIPE_LOG_ACTION, note)
             runCatching { onSwipe?.invoke(from.x, from.y, to.x, to.y) }
             val swiped = swipeAt(service, from, to, AutoTextSwipe.durationMs(SwipeDirection.RIGHT))
             if (swiped) {
-                return AutoActionOutcome(swiped = true)
+                return AutoActionOutcome(swiped = true, swipeNote = note)
             }
             // 오른쪽 드래그 제스처 전달이 실패했으면 기존 탭 경로로 이어서 시도합니다.
         }
@@ -339,34 +382,145 @@ object TextButtonClicker {
         return AutoActionOutcome(swiped = false, clickStatus = status)
     }
 
-    /** 찾은 글자 주변(자체 · 부모 최대 [AutoTextSlidePolicy.MAX_PARENT_LEVELS]단계 · 같은 행 형제)에 밀기 문구가 있는지. */
-    private fun hasSlideCueAround(node: AccessibilityNodeInfo, anchorBounds: Rect): Boolean {
-        val ownTexts = nodeTexts(node)
+    /** 1.2.18: 키워드가 들어간 모든 보이는 후보를 모아 점수화하고 가장 좋은 1개를 고릅니다. */
+    private fun pickChosenCandidate(
+        service: AccessibilityService,
+        keywords: List<String>,
+        screenWidth: Float,
+        screenHeight: Float
+    ): MatchCandidate? {
+        val candidates = collectMatchCandidates(service, keywords, screenWidth, screenHeight)
+        if (candidates.isEmpty()) return null
+        val best = AutoTextSlidePolicy.pickBestCandidate(
+            candidates.map { it.policy }, screenWidth, screenHeight
+        ) ?: return null
+        return candidates.firstOrNull { it.policy === best }
+    }
+
+    /**
+     * 1.2.18: 키워드가 들어간 보이는 노드를 **전부** 모읍니다(첫 일치에서 멈추지 않음).
+     * 각 후보마다 자체·행 크기 부모·같은 행 형제의 밀기 문구, 트랙 모양, 정확 일치, 안내 문구 여부를 판정합니다.
+     */
+    private fun collectMatchCandidates(
+        service: AccessibilityService,
+        keywords: List<String>,
+        screenWidth: Float,
+        screenHeight: Float
+    ): List<MatchCandidate> {
+        val cleaned = TextClickPolicy.cleanedKeywords(keywords)
+        if (cleaned.isEmpty()) return emptyList()
+        val roots = collectRootEntries(service).map { it.root }
+        if (roots.isEmpty()) return emptyList()
+        val ownPackage = runCatching { service.packageName?.toString() }.getOrNull()
+        val keywordsNorm = cleaned.map { VoiceMatchPolicy.normalize(it) }.filter { it.isNotEmpty() }
+
+        val out = ArrayList<MatchCandidate>()
+        val seen = HashSet<String>()
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        for (i in roots.indices.reversed()) {
+            stack.addFirst(roots[i])
+        }
+        var visited = 0
+        while (stack.isNotEmpty() && visited < MAX_VISITED_NODES) {
+            val node = stack.removeFirst()
+            visited++
+            if (runCatching { node.isVisibleToUser }.getOrDefault(false) &&
+                !isOwnPackage(node, ownPackage)
+            ) {
+                val texts = nodeTexts(node)
+                if (texts.isNotEmpty() && TextClickPolicy.matchesPrimaryText(texts, cleaned)) {
+                    val bounds = usableBounds(node)
+                    if (bounds != null) {
+                        val key = "${bounds.toShortString()}|${texts.joinToString("|")}"
+                        if (seen.add(key)) {
+                            out.add(
+                                buildMatchCandidate(
+                                    node, bounds, texts, keywordsNorm, screenWidth, screenHeight, out.size
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+            val childCount = runCatching { node.childCount }.getOrDefault(0)
+            for (i in (childCount - 1) downTo 0) {
+                runCatching { node.getChild(i) }.getOrNull()?.let { stack.addFirst(it) }
+            }
+        }
+        return out
+    }
+
+    /** 1.2.18: 후보 1개의 점수화 재료를 모읍니다. */
+    private fun buildMatchCandidate(
+        node: AccessibilityNodeInfo,
+        bounds: Rect,
+        texts: List<String>,
+        keywordsNorm: List<String>,
+        screenWidth: Float,
+        screenHeight: Float,
+        order: Int
+    ): MatchCandidate {
+        val ownCue = texts.any { AutoTextSlidePolicy.isSlideCue(it) }
         val parentTexts = ArrayList<String>()
         val siblingTexts = ArrayList<String>()
-        val ay = anchorBounds.exactCenterY()
-        val ah = anchorBounds.height().toFloat()
+        val ancestors = ArrayList<VoiceMatchPolicy.IntRect>()
+        val ay = bounds.exactCenterY()
+        val ah = bounds.height().toFloat()
+        val parentMaxH = (screenHeight * AutoTextSlidePolicy.PARENT_CUE_MAX_HEIGHT_RATIO).toInt().coerceAtLeast(1)
+        val siblingMaxH = (screenHeight * AutoTextSlidePolicy.SAME_ROW_SIBLING_MAX_HEIGHT_RATIO).toInt().coerceAtLeast(1)
 
         var current: AccessibilityNodeInfo? = node
         var levels = 0
-        while (current != null && levels < AutoTextSlidePolicy.MAX_PARENT_LEVELS) {
+        while (current != null && levels < AutoTextSlidePolicy.MAX_TRACK_ANCESTOR_LEVELS) {
             val child = current
             val parent = runCatching { child.parent }.getOrNull() ?: break
-            parentTexts.addAll(nodeTexts(parent))
-            val count = runCatching { parent.childCount }.getOrDefault(0)
-            for (i in 0 until count) {
-                val sibling = runCatching { parent.getChild(i) }.getOrNull() ?: continue
-                if (sibling == child) continue
-                val sb = Rect()
-                runCatching { sibling.getBoundsInScreen(sb) }
-                if (sb.width() <= 0 || sb.height() <= 0) continue
-                if (!AutoTextSlidePolicy.isSameRow(ay, ah, sb.exactCenterY(), sb.height().toFloat())) continue
-                collectTextsBounded(sibling, siblingTexts)
+            val pb = Rect()
+            runCatching { parent.getBoundsInScreen(pb) }
+            if (pb.width() > 0 && pb.height() > 0) {
+                ancestors.add(VoiceMatchPolicy.IntRect(pb.left, pb.top, pb.right, pb.bottom))
+            }
+            // 1.2.18: 부모·형제 글자는 **행 크기(화면 높이 30% 이하)** 컨테이너에서만 밀기 단서로 봅니다.
+            // 큰 컨테이너(화면 전체·리스트)의 글자는 다른 줄 안내문이라 단서로 쓰지 않습니다.
+            val rowSized = pb.height() > 0 && pb.height() <= parentMaxH
+            if (rowSized && levels < AutoTextSlidePolicy.MAX_PARENT_LEVELS) {
+                parentTexts.addAll(nodeTexts(parent))
+                val count = runCatching { parent.childCount }.getOrDefault(0)
+                for (i in 0 until count) {
+                    val sibling = runCatching { parent.getChild(i) }.getOrNull() ?: continue
+                    if (sibling == child) continue
+                    if (!runCatching { sibling.isVisibleToUser }.getOrDefault(false)) continue
+                    val sb = Rect()
+                    runCatching { sibling.getBoundsInScreen(sb) }
+                    if (sb.width() <= 0 || sb.height() <= 0 || sb.height() > siblingMaxH) continue
+                    if (!AutoTextSlidePolicy.isSameRow(ay, ah, sb.exactCenterY(), sb.height().toFloat())) continue
+                    collectTextsBounded(sibling, siblingTexts)
+                }
             }
             current = parent
             levels++
         }
-        return AutoTextSlidePolicy.shouldSwipeRight(ownTexts, parentTexts, siblingTexts)
+
+        val ownRect = VoiceMatchPolicy.IntRect(bounds.left, bounds.top, bounds.right, bounds.bottom)
+        val trackHint = AutoTextSlidePolicy.pickSliderTrack(
+            ownRect, ancestors, screenWidth, screenHeight
+        ) != null
+        val norms = texts.map { VoiceMatchPolicy.normalize(it) }
+        val exact = norms.any { it.isNotEmpty() && it in keywordsNorm }
+        val instructional = texts.any { VoiceMatchPolicy.isInstructional(it) }
+        val buttonLike = runCatching { isButtonLike(node, primaryAncestors(node)) }.getOrDefault(false)
+        val policy = AutoTextSlidePolicy.Candidate(
+            texts = texts,
+            bounds = ownRect,
+            buttonLike = buttonLike,
+            ownSlideCue = ownCue,
+            parentSlideCue = parentTexts.any { AutoTextSlidePolicy.isSlideCue(it) },
+            sameRowSlideCue = siblingTexts.any { AutoTextSlidePolicy.isSlideCue(it) },
+            trackShapeHint = trackHint,
+            exactKeyword = exact,
+            instructional = instructional,
+            anchorOrder = order
+        )
+        return MatchCandidate(node, bounds, policy, ancestors)
     }
 
     /** 형제 노드 안쪽 글자를 짧게(깊이 2 · 최대 24개 노드) 모읍니다. */
@@ -385,61 +539,6 @@ object TextButtonClicker {
                 stack.addFirst(c to depth + 1)
             }
         }
-    }
-
-    /**
-     * 1.2.14 v19: [findBounds] 와 같은 순서(플랫폼 API → 버튼 모양 DFS → 전체 DFS)로
-     * 매칭되는 글자 노드 자체를 찾습니다. 주변 문구를 읽기 위해 노드가 필요할 때 씁니다.
-     */
-    private fun findMatchNode(service: AccessibilityService, keywords: List<String>): AccessibilityNodeInfo? {
-        val cleaned = TextClickPolicy.cleanedKeywords(keywords)
-        if (cleaned.isEmpty()) return null
-        val roots = collectRootEntries(service).map { it.root }
-        if (roots.isEmpty()) return null
-        val ownPackage = runCatching { service.packageName?.toString() }.getOrNull()
-
-        for (root in roots) {
-            for (keyword in cleaned) {
-                val hits = runCatching { root.findAccessibilityNodeInfosByText(keyword) }.getOrNull().orEmpty()
-                val visible = hits.filter { it.isVisibleToUser && !isOwnPackage(it, ownPackage) }
-                val ordered = visible.filter { isButtonLike(it, primaryAncestors(it)) } +
-                    visible.filterNot { isButtonLike(it, primaryAncestors(it)) }
-                for (node in ordered) {
-                    if (matchesKeyword(node, cleaned, requireButtonLike = false) && usableBounds(node) != null) {
-                        return node
-                    }
-                }
-            }
-        }
-        findMatchNodeDfs(roots, cleaned, ownPackage, requireButtonLike = true)?.let { return it }
-        return findMatchNodeDfs(roots, cleaned, ownPackage, requireButtonLike = false)
-    }
-
-    private fun findMatchNodeDfs(
-        roots: List<AccessibilityNodeInfo>,
-        keywords: List<String>,
-        ownPackage: String?,
-        requireButtonLike: Boolean
-    ): AccessibilityNodeInfo? {
-        val stack = ArrayDeque<AccessibilityNodeInfo>()
-        for (i in roots.indices.reversed()) {
-            stack.addFirst(roots[i])
-        }
-        var visited = 0
-        while (stack.isNotEmpty() && visited < MAX_VISITED_NODES) {
-            val node = stack.removeFirst()
-            visited++
-            if (node.isVisibleToUser && !isOwnPackage(node, ownPackage) &&
-                matchesKeyword(node, keywords, requireButtonLike) && usableBounds(node) != null
-            ) {
-                return node
-            }
-            val childCount = node.childCount
-            for (i in (childCount - 1) downTo 0) {
-                node.getChild(i)?.let { stack.addFirst(it) }
-            }
-        }
-        return null
     }
 
     private fun findBoundsByPlatformApi(
