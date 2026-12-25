@@ -14,6 +14,11 @@
       - POST_NOTIFICATIONS: 위 포그라운드 서비스의 '듣는 중' 알림 표시용(없어도 동작에는 지장 없음)
     -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+      1.2.18: 헤드셋 마이크 라우팅 때 AudioManager.mode = MODE_IN_COMMUNICATION 로 전환하기 위한 일반 권한(설치 시 자동 부여).
+      없으면 setMode 가 SecurityException 을 내 통화 모드 전환이 조용히 실패합니다.
+    -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

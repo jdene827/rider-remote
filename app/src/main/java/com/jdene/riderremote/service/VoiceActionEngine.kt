@@ -12,10 +12,12 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.AutoTextSlidePolicy
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.MacroBinding
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.OwnAppState
+import com.jdene.riderremote.data.ScreenPoint
 import com.jdene.riderremote.data.VoiceCommandKind
 import com.jdene.riderremote.data.VoiceCustomCommand
 import com.jdene.riderremote.data.VoiceFailureStage
@@ -538,7 +540,10 @@ object VoiceActionEngine {
         screenW: Float,
         screenH: Float
     ) {
-        val bar = findSlideBounds(item.info, screenW)
+        // 1.2.18 (`#41438`): 조상 중 "폭만 넓은 큰 컨테이너"를 집으면 centerY 가 실제 트랙보다 아래로 처집니다.
+        // 가로 슬라이더 트랙 모양(폭 55%↑ · 높이 18%↓ · 글자 중심 포함)을 우선 고르고,
+        // 없으면 글자 중심을 포함하는 낮은 컨테이너까지만 허용합니다.
+        val bar = findSlideBounds(item.info, screenW, screenH)
         if (bar.width() <= 0 || bar.height() <= 0) {
             VoiceTelemetry.publishMiss(
                 heard, service.getString(R.string.voice_action_slide), elapsedMs,
@@ -547,8 +552,10 @@ object VoiceActionEngine {
             notifySlideFailed(service)
             return
         }
-        val startX = (bar.left + bar.width() * 0.12f).coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
-        val endX = (bar.right - bar.width() * 0.10f).coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
+        val startX = (bar.left + bar.width() * AutoTextSlidePolicy.TRACK_START_INSET_RATIO)
+            .coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
+        val endX = (bar.right - bar.width() * AutoTextSlidePolicy.TRACK_END_INSET_RATIO)
+            .coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
         val y = bar.exactCenterY().coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
         if (endX <= startX) {
             VoiceTelemetry.publishMiss(
@@ -558,6 +565,23 @@ object VoiceActionEngine {
             notifySlideFailed(service)
             return
         }
+        // 1.2.18: 실기기 확인용 — 매칭 글자·영역·고른 트랙·실제 좌표를 최근 기록 note 에 남깁니다.
+        val nodeRect = Rect()
+        runCatching { item.info.getBoundsInScreen(nodeRect) }
+        val nodeIntRect = VoiceMatchPolicy.IntRect(nodeRect.left, nodeRect.top, nodeRect.right, nodeRect.bottom)
+        val trackIntRect = bar.takeIf {
+            it.width() >= screenW * AutoTextSlidePolicy.TRACK_MIN_WIDTH_RATIO &&
+                it.height() <= screenH * AutoTextSlidePolicy.TRACK_MAX_HEIGHT_RATIO
+        }?.let { VoiceMatchPolicy.IntRect(it.left, it.top, it.right, it.bottom) }
+        val slideDetail = AutoTextSlidePolicy.swipeLogNote(
+            item.node.text,
+            nodeIntRect,
+            trackIntRect,
+            ScreenPoint(startX, y),
+            ScreenPoint(endX, y)
+        )
+        val debug = VoiceMatchPolicy.swipeDebugText(startX, y, endX, y, screenW, screenH) +
+            " · " + slideDetail
         // 1.2.14 v6 수정: 호출 시점에는 미리보기(시각화)만 보여 주고 성공 진동은 내지 않습니다.
         ExecutionVisual.swipe(
             service, startX, y, endX, y,
@@ -570,8 +594,8 @@ object VoiceActionEngine {
             matchedText,
             service.getString(R.string.voice_action_slide),
             elapsedMs,
-            "",
-            VoiceMatchPolicy.swipeDebugText(startX, y, endX, y, screenW, screenH)
+            debug,
+            debug
         )
     }
 
@@ -1302,24 +1326,51 @@ object VoiceActionEngine {
         return false
     }
 
-    private fun findSlideBounds(node: AccessibilityNodeInfo, screenW: Float): Rect {
-        val best = Rect()
-        runCatching { node.getBoundsInScreen(best) }
-        if (best.width() >= screenW * 0.45f) return best
-
-        var widest = Rect(best)
+    /**
+     * 1.2.18 (`#41438`): 밀기 기준 영역 — 실제 가로 슬라이더 트랙을 우선 고릅니다.
+     *
+     *  1. [AutoTextSlidePolicy.pickSliderTrack]: 폭 ≥ 화면 55% · 높이 ≤ 화면 18% · 글자 세로 중심 포함인 트랙 중
+     *     글자와 중심이 가장 가깝고 넓은 것.
+     *  2. 폴백: 노드 자체가 폭 45%↑ · 높이 18%↓ 인 가로 영역이면 노드 자체.
+     *  3. 폴백: 글자 세로 중심을 포함하고 폭 45%↑ · 높이 30%↓ 인 가장 가까운 조상.
+     *  4. 그래도 없으면 **글자 노드 자체** — 높이 제한 없이 큰 조상(아래 내용 포함)의 centerY 를 쓰지 않습니다.
+     */
+    private fun findSlideBounds(node: AccessibilityNodeInfo, screenW: Float, screenH: Float): Rect {
+        val own = Rect()
+        runCatching { node.getBoundsInScreen(own) }
+        if (own.isEmpty) return own
+        val ownInt = VoiceMatchPolicy.IntRect(own.left, own.top, own.right, own.bottom)
+        val ancestors = ArrayList<VoiceMatchPolicy.IntRect>()
+        val ancestorRects = ArrayList<Rect>()
         var current = runCatching { node.parent }.getOrNull()
         var depth = 0
-        while (current != null && depth <= 6) {
+        while (current != null && depth < AutoTextSlidePolicy.MAX_TRACK_ANCESTOR_LEVELS) {
             val c = current
             val rect = Rect()
             runCatching { c.getBoundsInScreen(rect) }
-            if (rect.width() > widest.width()) widest = rect
-            if (rect.width() >= screenW * 0.45f && !rect.isEmpty) return rect
+            if (!rect.isEmpty) {
+                ancestors.add(VoiceMatchPolicy.IntRect(rect.left, rect.top, rect.right, rect.bottom))
+                ancestorRects.add(Rect(rect))
+            }
             current = runCatching { c.parent }.getOrNull()
             depth++
         }
-        return widest
+        AutoTextSlidePolicy.pickSliderTrack(ownInt, ancestors, screenW, screenH)?.let { track ->
+            return Rect(track.left, track.top, track.right, track.bottom)
+        }
+        val maxTrackHeight = (screenH * AutoTextSlidePolicy.TRACK_MAX_HEIGHT_RATIO).toInt().coerceAtLeast(1)
+        if (own.width() >= screenW * 0.45f && own.height() <= maxTrackHeight) return own
+
+        val cy = own.exactCenterY()
+        val maxContainerHeight = (screenH * AutoTextSlidePolicy.PARENT_CUE_MAX_HEIGHT_RATIO).toInt().coerceAtLeast(1)
+        for (r in ancestorRects) {
+            if (r.width() >= screenW * 0.45f && r.height() <= maxContainerHeight &&
+                cy >= r.top && cy <= r.bottom
+            ) {
+                return r
+            }
+        }
+        return own
     }
 
     private fun tapGesture(x: Float, y: Float): GestureDescription {

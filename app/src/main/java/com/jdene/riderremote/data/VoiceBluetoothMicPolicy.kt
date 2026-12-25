@@ -11,6 +11,9 @@ package com.jdene.riderremote.data
  *  - Android 11 이하(API < 31): `startBluetoothSco()` + `isBluetoothScoOn = true` (블루투스 권한은 설치 시 부여).
  *  - OFF·중지·정리 때는 반드시 `clearCommunicationDevice()` 또는 `stopBluetoothSco()` + `isBluetoothScoOn = false`
  *    로 원복해 통화 모드(HFP)가 굳지 않게 합니다.
+ *  - **1.2.18 (`#41382`)**: 라우팅 전에 `am.mode = AudioManager.MODE_IN_COMMUNICATION` 으로 전환하고(이전 값 저장),
+ *    원복 때 저장한 이전 모드로 되돌립니다. `MODE_NORMAL` 인 채로는 `SpeechRecognizer` 가 HFP 마이크로
+ *    넘어가지 않는 기기(Galaxy S24 Ultra One UI 등)가 있습니다.
  *
  * AudioManager 상수는 JVM 단위 테스트를 위해 정수 값으로 다룹니다
  * (`AudioDeviceInfo.TYPE_BLUETOOTH_SCO = 7`, `AudioDeviceInfo.TYPE_BLE_HEADSET = 26`).
@@ -20,6 +23,14 @@ object VoiceBluetoothMicPolicy {
     /** `AudioDeviceInfo.TYPE_BLUETOOTH_SCO` */ const val TYPE_BLUETOOTH_SCO = 7
 
     /** `AudioDeviceInfo.TYPE_BLE_HEADSET` (API 31+) */ const val TYPE_BLE_HEADSET = 26
+
+    /** `AudioDeviceInfo.TYPE_BLUETOOTH_A2DP` — 출력 전용(미지원) 블루투스 장치. 진단 로그에만 표기합니다. 1.2.18 */
+    const val TYPE_BLUETOOTH_A2DP = 8
+
+    /** `AudioManager.MODE_NORMAL` */ const val AUDIO_MODE_NORMAL = 0
+
+    /** `AudioManager.MODE_IN_COMMUNICATION` — `SpeechRecognizer` 가 헤드셋 마이크(HFP)로 듣게 하는 통화 모드 */
+    const val AUDIO_MODE_IN_COMMUNICATION = 3
 
     /** `Build.VERSION_CODES.S` (Android 12) */
     const val API_S = 31
@@ -94,6 +105,118 @@ object VoiceBluetoothMicPolicy {
     /** 라우팅에 성공했는지(헤드셋 마이크로 들었는지) */
     fun isRouted(outcome: RouteOutcome): Boolean =
         outcome == RouteOutcome.ROUTED_SCO || outcome == RouteOutcome.ROUTED_BLE
+
+    // ------------------------------------------------------------------ 1.2.18: 라우팅 진단 로그
+
+    /**
+     * `applyBluetoothMicRouting()` 이 실제로 본 값을 그대로 모은 기록.
+     * 실기기에서 헤드셋 마이크가 왜 안 잡히는지(권한·통화 모드·장치 목록·통화 장치) 한 줄로 확인하기 위한 것입니다.
+     */
+    data class RoutingDiagnostics(
+        val apiLevel: Int,
+        val useBluetoothMic: Boolean,
+        val bluetoothConnectGranted: Boolean,
+        val routingMode: RoutingMode,
+        val outcome: RouteOutcome,
+        /** `availableCommunicationDevices` 가 돌려준 장치 타입 전체 (예: [2, 7, 26, 8]) */
+        val candidateTypes: List<Int> = emptyList(),
+        /** 선택한 블루투스 마이크 타입(없으면 null) */
+        val selectedType: Int? = null,
+        /** `am.mode` 전환 전 값(예: MODE_NORMAL=0) */
+        val audioModeBefore: Int? = null,
+        /** `am.mode` 전환 후 값(예: MODE_IN_COMMUNICATION=3) */
+        val audioModeAfter: Int? = null,
+        /** `setCommunicationDevice()` 반환값(API 31+). 시도하지 않았으면 null */
+        val setCommunicationDeviceResult: Boolean? = null,
+        /** 라우팅 뒤 `am.communicationDevice` 의 타입·id (없으면 null) */
+        val communicationDeviceType: Int? = null,
+        val communicationDeviceId: Int? = null,
+        /** 헤드셋 제품명 등 짧은 이름 */
+        val deviceName: String? = null
+    )
+
+    /** `AudioManager.mode` 정수를 이름으로 — 진단 로그용 */
+    fun audioModeName(mode: Int?): String = when (mode) {
+        null -> "?"
+        0 -> "NORMAL"
+        1 -> "RINGTONE"
+        2 -> "IN_CALL"
+        3 -> "IN_COMMUNICATION"
+        4 -> "IN_CALL_SCREENING"
+        else -> "MODE($mode)"
+    }
+
+    /** `AudioDeviceInfo.TYPE_*` 정수를 이름으로 — 진단 로그용 (미지원 타입 포함) */
+    fun deviceTypeName(type: Int?): String = when (type) {
+        null -> "?"
+        0 -> "UNKNOWN"
+        1 -> "BUILTIN_EARPIECE"
+        2 -> "BUILTIN_SPEAKER"
+        3 -> "WIRED_HEADSET"
+        4 -> "WIRED_HEADPHONES"
+        5 -> "LINE_ANALOG"
+        6 -> "LINE_DIGITAL"
+        TYPE_BLUETOOTH_SCO -> "BLUETOOTH_SCO"
+        TYPE_BLUETOOTH_A2DP -> "BLUETOOTH_A2DP(출력전용·미지원)"
+        15 -> "BUILTIN_MIC"
+        22 -> "USB_HEADSET"
+        TYPE_BLE_HEADSET -> "BLE_HEADSET"
+        27 -> "BLE_SPEAKER(미지원)"
+        else -> "TYPE($type)"
+    }
+
+    /** 출력 전용이라 마이크 라우팅 대상이 아닌 블루투스 타입인지 */
+    fun isUnsupportedBluetoothType(type: Int): Boolean =
+        type == TYPE_BLUETOOTH_A2DP || type == 27
+
+    /**
+     * 1.2.18: 라우팅 결과를 한 줄로 — 시도한 장치 목록 타입·`am.mode` 전환·통화 장치·
+     * `BLUETOOTH_CONNECT` 권한·성공/실패를 모두 담습니다.
+     *
+     * 예: `✓ SCO 라우팅 성공 · BT_CONNECT=허용 · mode NORMAL→IN_COMMUNICATION ·
+     *      후보[BUILTIN_SPEAKER, BLUETOOTH_SCO] · 선택 BLUETOOTH_SCO · setCommunicationDevice=true ·
+     *      통화장치 BLUETOOTH_SCO`
+     */
+    fun diagnosticNote(diag: RoutingDiagnostics): String {
+        val ok = isRouted(diag.outcome)
+        val head = (if (ok) "✓ " else "✗ ") + outcomeLabel(diag.outcome)
+        val permission = if (requiresConnectPermission(diag.apiLevel)) {
+            if (diag.bluetoothConnectGranted) "BT_CONNECT=허용" else "BT_CONNECT=거부"
+        } else {
+            "BT_CONNECT=불필요(API${diag.apiLevel})"
+        }
+        val mode = "mode ${audioModeName(diag.audioModeBefore)}→${audioModeName(diag.audioModeAfter)}"
+        val types = if (diag.candidateTypes.isEmpty()) {
+            "후보[]"
+        } else {
+            "후보[" + diag.candidateTypes.joinToString(", ") { deviceTypeName(it) } + "]"
+        }
+        val parts = ArrayList<String>()
+        parts.add(head)
+        parts.add(permission)
+        parts.add(mode)
+        parts.add(types)
+        diag.selectedType?.let { parts.add("선택 ${deviceTypeName(it)}") }
+        diag.setCommunicationDeviceResult?.let { parts.add("setCommunicationDevice=$it") }
+        val comm = diag.communicationDeviceType
+        if (comm != null) {
+            parts.add("통화장치 ${deviceTypeName(comm)}")
+        } else if (diag.routingMode == RoutingMode.COMMUNICATION_DEVICE) {
+            parts.add("통화장치 없음")
+        }
+        diag.deviceName?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add("이름 '$it'") }
+        return parts.joinToString(" · ")
+    }
+
+    /** 결과 이름 — 진단 한 줄 머리말용 */
+    fun outcomeLabel(outcome: RouteOutcome): String = when (outcome) {
+        RouteOutcome.ROUTED_SCO -> "SCO 라우팅 성공"
+        RouteOutcome.ROUTED_BLE -> "BLE 라우팅 성공"
+        RouteOutcome.OFF -> "OFF"
+        RouteOutcome.NO_PERMISSION -> "권한 없음"
+        RouteOutcome.NO_DEVICE -> "블루투스 마이크 없음"
+        RouteOutcome.FAILED -> "라우팅 실패"
+    }
 
     /** 최근 기록에 남길 짧은 한 줄 — 성공이면 헤드셋 사용, 실패면 폰 마이크로 대체 안내 */
     fun logNote(outcome: RouteOutcome, deviceName: String? = null): String {

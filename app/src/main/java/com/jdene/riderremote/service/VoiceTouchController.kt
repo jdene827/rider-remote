@@ -148,6 +148,12 @@ object VoiceTouchController {
     /** 1.2.14 v19: 이번 세션에서 블루투스 헤드셋 마이크로 라우팅했는지 (원복 판단용) */
     private var bluetoothMicActive = false
 
+    /**
+     * 1.2.18: 통화 모드(`MODE_IN_COMMUNICATION`)로 바꾸기 전의 `AudioManager.mode`.
+     * null 이면 우리가 아직 모드를 바꾸지 않았습니다. 원복 때 한 번만 되돌리고 null 로 지웁니다.
+     */
+    private var previousAudioMode: Int? = null
+
     val isListening: Boolean get() = listening
 
     /** 1.2.14: 상시 듣기 루프가 돌고 있는지 */
@@ -979,10 +985,23 @@ object VoiceTouchController {
     private fun applyBluetoothMicRouting(ctx: Context) {
         val useBluetoothMic = runCatching { MacroStore(ctx).voiceUseBluetoothMic }.getOrDefault(false)
         val granted = bluetoothConnectGranted(ctx)
-        val mode = VoiceBluetoothMicPolicy.routingMode(useBluetoothMic, Build.VERSION.SDK_INT, granted)
+        val apiLevel = Build.VERSION.SDK_INT
+        val mode = VoiceBluetoothMicPolicy.routingMode(useBluetoothMic, apiLevel, granted)
         if (mode == VoiceBluetoothMicPolicy.RoutingMode.NONE) {
             if (useBluetoothMic) {
-                reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.NO_PERMISSION)
+                // 1.2.18: 권한이 거부된 경우도 진단 로그에 남깁니다(BT_CONNECT=거부).
+                reportBluetoothMicOutcome(
+                    VoiceBluetoothMicPolicy.RouteOutcome.NO_PERMISSION,
+                    diag = VoiceBluetoothMicPolicy.RoutingDiagnostics(
+                        apiLevel = apiLevel,
+                        useBluetoothMic = useBluetoothMic,
+                        bluetoothConnectGranted = granted,
+                        routingMode = mode,
+                        outcome = VoiceBluetoothMicPolicy.RouteOutcome.NO_PERMISSION,
+                        audioModeBefore = null,
+                        audioModeAfter = null
+                    )
+                )
             }
             return
         }
@@ -992,37 +1011,74 @@ object VoiceTouchController {
             null
         }
         if (am == null) {
-            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.FAILED)
+            reportBluetoothMicOutcome(
+                VoiceBluetoothMicPolicy.RouteOutcome.FAILED,
+                diag = VoiceBluetoothMicPolicy.RoutingDiagnostics(
+                    apiLevel = apiLevel,
+                    useBluetoothMic = useBluetoothMic,
+                    bluetoothConnectGranted = granted,
+                    routingMode = mode,
+                    outcome = VoiceBluetoothMicPolicy.RouteOutcome.FAILED
+                )
+            )
             return
         }
+
+        // 1.2.18 (`#41382`): API 31+ · legacy SCO 공통으로 먼저 통화 모드로 전환합니다.
+        // 갤럭시 S24 울트라(One UI)는 MODE_NORMAL 인 채로 setCommunicationDevice 만 부르면
+        // SpeechRecognizer 가 HFP 헤드셋 마이크로 넘어가지 않고 폰 마이크를 잡았습니다.
+        val modeBefore = runCatching { am.mode }.getOrNull()
+        if (previousAudioMode == null) previousAudioMode = modeBefore
+        if (modeBefore != AudioManager.MODE_IN_COMMUNICATION) {
+            val switched = runCatching { am.mode = AudioManager.MODE_IN_COMMUNICATION }.isSuccess
+            if (!switched) {
+                Log.i(TAG, "audio mode switch skipped: ${modeBefore} → IN_COMMUNICATION")
+            }
+        }
+        val modeAfter = runCatching { am.mode }.getOrNull() ?: modeBefore
+
+        var candidateTypes: List<Int> = emptyList()
+        var selectedType: Int? = null
+        var setResult: Boolean? = null
+        var commType: Int? = null
+        var commId: Int? = null
+        var deviceName: String? = null
+        var outcome: VoiceBluetoothMicPolicy.RouteOutcome = VoiceBluetoothMicPolicy.RouteOutcome.FAILED
         try {
             when (mode) {
                 VoiceBluetoothMicPolicy.RoutingMode.COMMUNICATION_DEVICE -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         val devices = am.availableCommunicationDevices
+                        // 1.2.18: 시도한 장치 목록 타입 전체를 진단 로그용으로 남깁니다(A2DP 등 미지원 타입 포함).
+                        candidateTypes = devices.map { it.type }
                         val candidates = devices.map {
                             VoiceBluetoothMicPolicy.Device(type = it.type, id = it.id)
                         }
                         val picked = VoiceBluetoothMicPolicy.selectDevice(candidates)
                         if (picked == null) {
-                            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.NO_DEVICE)
-                            return
-                        }
-                        val device = devices.firstOrNull { it.id == picked.id }
-                            ?: devices.firstOrNull { it.type == picked.type }
-                        if (device == null) {
-                            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.NO_DEVICE)
-                            return
-                        }
-                        if (am.setCommunicationDevice(device)) {
-                            bluetoothMicActive = true
-                            reportBluetoothMicOutcome(
-                                VoiceBluetoothMicPolicy.routedOutcome(device.type),
-                                runCatching { device.productName?.toString() }.getOrNull()
-                            )
+                            outcome = VoiceBluetoothMicPolicy.RouteOutcome.NO_DEVICE
                         } else {
-                            bluetoothMicActive = false
-                            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.FAILED)
+                            selectedType = picked.type
+                            val device = devices.firstOrNull { it.id == picked.id }
+                                ?: devices.firstOrNull { it.type == picked.type }
+                            if (device == null) {
+                                outcome = VoiceBluetoothMicPolicy.RouteOutcome.NO_DEVICE
+                            } else {
+                                deviceName = runCatching { device.productName?.toString() }.getOrNull()
+                                val accepted = am.setCommunicationDevice(device)
+                                setResult = accepted
+                                // 1.2.18: 실제로 잡힌 통화 장치도 확인해 로그에 남깁니다.
+                                val comm = runCatching { am.communicationDevice }.getOrNull()
+                                commType = comm?.type
+                                commId = comm?.id
+                                if (accepted) {
+                                    bluetoothMicActive = true
+                                    outcome = VoiceBluetoothMicPolicy.routedOutcome(device.type)
+                                } else {
+                                    bluetoothMicActive = false
+                                    outcome = VoiceBluetoothMicPolicy.RouteOutcome.FAILED
+                                }
+                            }
                         }
                     }
                 }
@@ -1032,30 +1088,63 @@ object VoiceTouchController {
                     @Suppress("DEPRECATION")
                     am.isBluetoothScoOn = true
                     bluetoothMicActive = true
-                    reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.ROUTED_SCO)
+                    outcome = VoiceBluetoothMicPolicy.RouteOutcome.ROUTED_SCO
                 }
                 else -> {}
             }
         } catch (t: Throwable) {
             bluetoothMicActive = false
             Log.i(TAG, "bluetooth mic routing skipped: ${t.javaClass.simpleName}: ${t.message}")
-            reportBluetoothMicOutcome(VoiceBluetoothMicPolicy.RouteOutcome.FAILED)
+            outcome = VoiceBluetoothMicPolicy.RouteOutcome.FAILED
         }
+        if (!VoiceBluetoothMicPolicy.isRouted(outcome)) {
+            // 1.2.18: 라우팅 실패면 통화 모드도 즉시 되돌립니다(원복 누락 방지).
+            restoreAudioMode(am)
+        }
+        reportBluetoothMicOutcome(
+            outcome,
+            deviceName,
+            diag = VoiceBluetoothMicPolicy.RoutingDiagnostics(
+                apiLevel = apiLevel,
+                useBluetoothMic = useBluetoothMic,
+                bluetoothConnectGranted = granted,
+                routingMode = mode,
+                outcome = outcome,
+                candidateTypes = candidateTypes,
+                selectedType = selectedType,
+                audioModeBefore = modeBefore,
+                audioModeAfter = modeAfter,
+                setCommunicationDeviceResult = setResult,
+                communicationDeviceType = commType,
+                communicationDeviceId = commId,
+                deviceName = deviceName
+            )
+        )
     }
 
     private fun reportBluetoothMicOutcome(
         outcome: VoiceBluetoothMicPolicy.RouteOutcome,
-        deviceName: String? = null
+        deviceName: String? = null,
+        diag: VoiceBluetoothMicPolicy.RoutingDiagnostics? = null
     ) {
-        VoiceTelemetry.publishInfo(
-            VoiceBluetoothMicPolicy.LOG_ACTION,
-            VoiceBluetoothMicPolicy.logNote(outcome, deviceName)
-        )
+        val base = VoiceBluetoothMicPolicy.logNote(outcome, deviceName)
+        val note = if (diag != null) "$base · ${VoiceBluetoothMicPolicy.diagnosticNote(diag)}" else base
+        VoiceTelemetry.publishInfo(VoiceBluetoothMicPolicy.LOG_ACTION, note)
+        Log.i(TAG, "bluetooth mic: $note")
+    }
+
+    /** 1.2.18: 저장해 둔 이전 `am.mode` 로 한 번만 되돌립니다. 예외가 나도 앱은 계속 동작합니다. */
+    private fun restoreAudioMode(am: AudioManager) {
+        val restore = previousAudioMode ?: return
+        previousAudioMode = null
+        runCatching { am.mode = restore }
+            .onFailure { Log.i(TAG, "audio mode restore skipped: ${it.javaClass.simpleName}: ${it.message}") }
     }
 
     /**
      * 1.2.14 v19: 블루투스 헤드셋 마이크 라우팅을 원복합니다.
      * API 31+ 는 `clearCommunicationDevice()`, 이하는 `stopBluetoothSco()` + `isBluetoothScoOn = false`.
+     * 1.2.18: 통화 모드 전환 전 저장해 둔 `previousAudioMode` 로 반드시 되돌립니다(중복 호출은 no-op).
      * 모든 호출을 try/catch 로 감싸 앱이 절대 죽지 않게 합니다.
      */
     private fun clearBluetoothMicRouting(context: Context? = null) {
@@ -1071,6 +1160,10 @@ object VoiceTouchController {
                     @Suppress("DEPRECATION")
                     runCatching { am.isBluetoothScoOn = false }
                 }
+                // 1.2.18: 통화 모드도 저장해 둔 이전 모드로 원복합니다.
+                restoreAudioMode(am)
+            } else {
+                previousAudioMode = null
             }
         } catch (t: Throwable) {
             Log.i(TAG, "bluetooth mic clear skipped: ${t.javaClass.simpleName}: ${t.message}")

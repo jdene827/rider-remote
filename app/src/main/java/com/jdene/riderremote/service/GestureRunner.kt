@@ -146,7 +146,13 @@ object GestureRunner {
                     )
                 }.getOrNull()
                 if (auto?.swiped == true) {
-                    return result(Status.EXECUTED, note = service.getString(R.string.diag_autotext_auto_swiped))
+                    // 1.2.18: 진단 카드에 매칭 글자·영역·트랙·실제 밀기 좌표를 함께 남깁니다.
+                    val baseNote = service.getString(R.string.diag_autotext_auto_swiped)
+                    val detail = auto.swipeNote?.takeIf { it.isNotBlank() }
+                    return result(
+                        Status.EXECUTED,
+                        note = if (detail != null) "$baseNote · $detail" else baseNote
+                    )
                 }
                 auto?.clickStatus ?: TextButtonClicker.ClickStatus.TEXT_NOT_FOUND
             } else {

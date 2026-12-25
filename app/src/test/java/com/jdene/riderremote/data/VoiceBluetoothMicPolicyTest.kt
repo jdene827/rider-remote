@@ -204,6 +204,108 @@ class VoiceBluetoothMicPolicyTest {
         )
     }
 
+    // ---- 1.2.18: 통화 모드 전환 · 라우팅 진단 로그 (`#41382` 블루투스 인식안됨) ----
+
+    @Test
+    fun v1218_audioModeAndDeviceTypeNames() {
+        assertEquals(0, VoiceBluetoothMicPolicy.AUDIO_MODE_NORMAL)
+        assertEquals(3, VoiceBluetoothMicPolicy.AUDIO_MODE_IN_COMMUNICATION) // AudioManager.MODE_IN_COMMUNICATION
+        assertEquals(8, VoiceBluetoothMicPolicy.TYPE_BLUETOOTH_A2DP)
+        assertEquals("NORMAL", VoiceBluetoothMicPolicy.audioModeName(0))
+        assertEquals("IN_COMMUNICATION", VoiceBluetoothMicPolicy.audioModeName(3))
+        assertEquals("?", VoiceBluetoothMicPolicy.audioModeName(null))
+        assertTrue(VoiceBluetoothMicPolicy.audioModeName(99).contains("99"))
+
+        assertEquals("BLUETOOTH_SCO", VoiceBluetoothMicPolicy.deviceTypeName(7))
+        assertEquals("BLE_HEADSET", VoiceBluetoothMicPolicy.deviceTypeName(26))
+        assertEquals("BUILTIN_SPEAKER", VoiceBluetoothMicPolicy.deviceTypeName(2))
+        // A2DP 는 출력 전용이라 로그에 `미지원` 으로 표기
+        val a2dp = VoiceBluetoothMicPolicy.deviceTypeName(8)
+        assertTrue(a2dp.contains("BLUETOOTH_A2DP"))
+        assertTrue(a2dp.contains("미지원"))
+        assertTrue(VoiceBluetoothMicPolicy.isUnsupportedBluetoothType(8))
+        assertFalse(VoiceBluetoothMicPolicy.isUnsupportedBluetoothType(7))
+        assertFalse(VoiceBluetoothMicPolicy.isUnsupportedBluetoothType(26))
+        assertEquals("TYPE(77)", VoiceBluetoothMicPolicy.deviceTypeName(77))
+    }
+
+    @Test
+    fun v1218_diagnosticNote_showsTypesModePermissionAndOutcome() {
+        // API 31+ 성공: 장치 목록 타입(미지원 A2DP 포함)·mode 전환·선택·set 결과·통화장치·권한
+        val routed = VoiceBluetoothMicPolicy.RoutingDiagnostics(
+            apiLevel = 34,
+            useBluetoothMic = true,
+            bluetoothConnectGranted = true,
+            routingMode = VoiceBluetoothMicPolicy.RoutingMode.COMMUNICATION_DEVICE,
+            outcome = VoiceBluetoothMicPolicy.RouteOutcome.ROUTED_SCO,
+            candidateTypes = listOf(2, 7, 8),
+            selectedType = 7,
+            audioModeBefore = 0,
+            audioModeAfter = 3,
+            setCommunicationDeviceResult = true,
+            communicationDeviceType = 7,
+            communicationDeviceId = 5,
+            deviceName = "Buds"
+        )
+        val okNote = VoiceBluetoothMicPolicy.diagnosticNote(routed)
+        assertTrue(okNote.contains("✓"))
+        assertTrue(okNote.contains("SCO 라우팅 성공"))
+        assertTrue(okNote.contains("BT_CONNECT=허용"))
+        assertTrue(okNote.contains("mode NORMAL→IN_COMMUNICATION"))
+        assertTrue(okNote.contains("후보[BUILTIN_SPEAKER, BLUETOOTH_SCO, BLUETOOTH_A2DP(출력전용·미지원)]"))
+        assertTrue(okNote.contains("선택 BLUETOOTH_SCO"))
+        assertTrue(okNote.contains("setCommunicationDevice=true"))
+        assertTrue(okNote.contains("통화장치 BLUETOOTH_SCO"))
+        assertTrue(okNote.contains("Buds"))
+
+        // 블루투스 마이크 없음(후보에 스피커·A2DP 뿐)
+        val noDevice = VoiceBluetoothMicPolicy.diagnosticNote(
+            routed.copy(
+                outcome = VoiceBluetoothMicPolicy.RouteOutcome.NO_DEVICE,
+                candidateTypes = listOf(2, 8),
+                selectedType = null,
+                setCommunicationDeviceResult = null,
+                communicationDeviceType = null,
+                communicationDeviceId = null,
+                deviceName = null
+            )
+        )
+        assertTrue(noDevice.contains("✗"))
+        assertTrue(noDevice.contains("블루투스 마이크 없음"))
+        assertTrue(noDevice.contains("통화장치 없음"))
+        assertTrue(noDevice.contains("BLUETOOTH_A2DP(출력전용·미지원)"))
+
+        // 권한 거부
+        val noPerm = VoiceBluetoothMicPolicy.diagnosticNote(
+            VoiceBluetoothMicPolicy.RoutingDiagnostics(
+                apiLevel = 34,
+                useBluetoothMic = true,
+                bluetoothConnectGranted = false,
+                routingMode = VoiceBluetoothMicPolicy.RoutingMode.NONE,
+                outcome = VoiceBluetoothMicPolicy.RouteOutcome.NO_PERMISSION
+            )
+        )
+        assertTrue(noPerm.contains("BT_CONNECT=거부"))
+        assertTrue(noPerm.contains("권한 없음"))
+        assertTrue(noPerm.contains("후보[]"))
+
+        // API 30 이하(legacy SCO): 권한 불필요 표기
+        val legacy = VoiceBluetoothMicPolicy.diagnosticNote(
+            VoiceBluetoothMicPolicy.RoutingDiagnostics(
+                apiLevel = 30,
+                useBluetoothMic = true,
+                bluetoothConnectGranted = false,
+                routingMode = VoiceBluetoothMicPolicy.RoutingMode.LEGACY_SCO,
+                outcome = VoiceBluetoothMicPolicy.RouteOutcome.ROUTED_SCO,
+                audioModeBefore = 0,
+                audioModeAfter = 3
+            )
+        )
+        assertTrue(legacy.contains("BT_CONNECT=불필요(API30)"))
+        assertTrue(legacy.contains("mode NORMAL→IN_COMMUNICATION"))
+        assertFalse(legacy.contains("통화장치"))
+    }
+
     // ---- ④ 소스 가드 ----
 
     @Test
@@ -228,9 +330,22 @@ class VoiceBluetoothMicPolicyTest {
         assertTrue("beginRecognition 에 라우팅 호출이 있어야 합니다", routeAt >= 0)
         assertTrue("라우팅은 startListening 전에 불러야 합니다", startAt > routeAt)
 
-        // 라우팅 본문: API 31+ 통화 장치 / 레거시 SCO / 예외 폴백
+        // 라우팅 본문: 통화 모드 전환 → API 31+ 통화 장치 / 레거시 SCO / 예외 폴백
         val apply = controller.substringAfter("private fun applyBluetoothMicRouting(", "")
             .substringBefore("private fun reportBluetoothMicOutcome(")
+        val modeAt = apply.indexOf("am.mode = AudioManager.MODE_IN_COMMUNICATION")
+        assertTrue("1.2.18: 통화 모드(MODE_IN_COMMUNICATION) 전환이 있어야 합니다", modeAt >= 0)
+        assertTrue(apply.contains("previousAudioMode = modeBefore"))
+        assertTrue(
+            "통화 모드 전환은 setCommunicationDevice·startBluetoothSco 보다 먼저여야 합니다",
+            modeAt < apply.indexOf("am.setCommunicationDevice(device)") &&
+                modeAt < apply.indexOf("am.startBluetoothSco()")
+        )
+        assertTrue(apply.contains("am.communicationDevice"))
+        assertTrue(apply.contains("VoiceBluetoothMicPolicy.RoutingDiagnostics("))
+        assertTrue(controller.contains("private var previousAudioMode: Int? = null"))
+        assertTrue(controller.contains("private fun restoreAudioMode(am: AudioManager)"))
+        assertTrue(controller.contains("VoiceBluetoothMicPolicy.diagnosticNote(diag)"))
         assertTrue(apply.contains("availableCommunicationDevices"))
         assertTrue(apply.contains("VoiceBluetoothMicPolicy.selectDevice(candidates)"))
         assertTrue(apply.contains("am.setCommunicationDevice(device)"))
@@ -242,12 +357,18 @@ class VoiceBluetoothMicPolicyTest {
         assertTrue(apply.contains("RouteOutcome.FAILED"))
         assertTrue(controller.contains("Manifest.permission.BLUETOOTH_CONNECT"))
 
-        // 원복: clearCommunicationDevice / stopBluetoothSco + isBluetoothScoOn=false
+        // 원복: clearCommunicationDevice / stopBluetoothSco + isBluetoothScoOn=false + 이전 통화 모드 복원
         val clear = controller.substringAfter("private fun clearBluetoothMicRouting(", "")
             .substringBefore("fun clearBluetoothRouting(")
         assertTrue(clear.contains("am.clearCommunicationDevice()"))
         assertTrue(clear.contains("am.stopBluetoothSco()"))
         assertTrue(clear.contains("am.isBluetoothScoOn = false"))
+        assertTrue("1.2.18: 저장해 둔 이전 오디오 모드로 원복해야 합니다", clear.contains("restoreAudioMode(am)"))
+        assertTrue(clear.contains("previousAudioMode = null"))
+        val restore = controller.substringAfter("private fun restoreAudioMode(", "")
+            .substringBefore("private fun clearBluetoothMicRouting(")
+        assertTrue("이전 모드 원복은 한 번만(null 로 지워 중복 복원 방지)", restore.contains("previousAudioMode = null"))
+        assertTrue(restore.contains("runCatching { am.mode = restore }"))
 
         // 정리 경로마다 원복 호출
         val cleanup = controller.substringAfter("private fun cleanupResources(", "")
@@ -269,6 +390,7 @@ class VoiceBluetoothMicPolicyTest {
 
         // 매니페스트 권한 유지 (기존 접근성·마이크 권한 훼손 금지)
         val manifest = readSource("app/src/main/AndroidManifest.xml")
+        assertTrue("1.2.18: am.mode 전환에는 MODIFY_AUDIO_SETTINGS 권한이 필요합니다", manifest.contains("android.permission.MODIFY_AUDIO_SETTINGS"))
         assertTrue(manifest.contains("android.permission.BLUETOOTH_CONNECT"))
         assertTrue(manifest.contains("android.permission.RECORD_AUDIO"))
         assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_MICROPHONE"))
