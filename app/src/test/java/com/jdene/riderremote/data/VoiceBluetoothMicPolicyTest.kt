@@ -390,6 +390,7 @@ class VoiceBluetoothMicPolicyTest {
 
         // 매니페스트 권한 유지 (기존 접근성·마이크 권한 훼손 금지)
         val manifest = readSource("app/src/main/AndroidManifest.xml")
+        assertTrue("1.2.18: am.mode 전환에는 MODIFY_AUDIO_SETTINGS 권한이 필요합니다", manifest.contains("android.permission.MODIFY_AUDIO_SETTINGS"))
         assertTrue(manifest.contains("android.permission.BLUETOOTH_CONNECT"))
         assertTrue(manifest.contains("android.permission.RECORD_AUDIO"))
         assertTrue(manifest.contains("android.permission.FOREGROUND_SERVICE_MICROPHONE"))
