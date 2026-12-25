@@ -70,8 +70,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            // 코드 축소 없이 단순하게 유지합니다.
-            isMinifyEnabled = false
+            // 2027-02-15 Google Play DEX 코드 최적화 요구사항 대응:
+            //   DEX 합계가 10MB를 넘는 앱은 최적화·축소·난독화(R8)를 최소 25% 이상 적용해야 합니다.
+            //   R8 로 죽은 코드 제거(축소) · 이름 줄이기(난독화) · 최적화를 켜고, 쓰지 않는 리소스도 함께 줄입니다.
+            //   직렬화(enum name)·매니페스트 컴포넌트용 keep 규칙은 app/proguard-rules.pro 에 둡니다.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

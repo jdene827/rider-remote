@@ -67,6 +67,37 @@ build_release_bundle() {
   ls -l "${aab}"
   echo "✅ AAB 서명 확인 (업로드 인증서):"
   keytool -printcert -jarfile "${aab}" | grep -E "Owner|SHA256" || true
+
+  # R8 축소·난독화 확인 로그 — mapping.txt 생성 여부와 AAB 안 DEX 용량을 CI 로그에 남깁니다.
+  echo "🗺️  R8 매핑·산출물 확인"
+  local mapdir="app/build/outputs/mapping/release"
+  ls -l "${mapdir}" || true
+  local f
+  for f in mapping.txt usage.txt seeds.txt configuration.txt; do
+    if [ -f "${mapdir}/${f}" ]; then
+      echo "  ${f}: $(wc -l < "${mapdir}/${f}") lines, $(stat -c%s "${mapdir}/${f}") bytes"
+    else
+      echo "  ${f}: 없음"
+    fi
+  done
+  if [ -f "${mapdir}/mapping.txt" ]; then
+    echo "  mapping.txt 변환 항목(->): $(grep -c ' -> ' "${mapdir}/mapping.txt" || true)"
+    head -5 "${mapdir}/mapping.txt" || true
+  fi
+  python3 - "${aab}" <<'PY' || true
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+dex = sorted((i for i in z.infolist() if i.filename.startswith("base/dex/") and i.filename.endswith(".dex")), key=lambda i: i.filename)
+total = sum(i.file_size for i in dex)
+for i in dex:
+    print(f"  {i.filename}: {i.file_size} bytes ({i.file_size/1048576:.2f} MiB / {i.file_size/1e6:.2f} MB)")
+print(f"  DEX {len(dex)}개 합계: {total} bytes ({total/1048576:.2f} MiB / {total/1e6:.2f} MB)")
+if dex:
+    biggest = max(dex, key=lambda i: i.file_size)
+    print(f"  최대 DEX: {biggest.filename} {biggest.file_size} bytes")
+meta = sorted(i.filename for i in z.infolist() if i.filename.startswith("BUNDLE-METADATA/"))
+print("  BUNDLE-METADATA: " + (", ".join(meta) if meta else "(없음)"))
+PY
 }
 
 if [ "$should_ai" = true ]; then
