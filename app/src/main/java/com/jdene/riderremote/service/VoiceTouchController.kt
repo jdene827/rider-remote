@@ -28,6 +28,7 @@ import com.jdene.riderremote.data.VoiceBluetoothMicPolicy
 import com.jdene.riderremote.data.VoiceFailureStage
 import com.jdene.riderremote.data.VoiceMatchPolicy
 import com.jdene.riderremote.data.VoicePartialCommitPolicy
+import com.jdene.riderremote.data.VoiceReadyTimingPolicy
 import com.jdene.riderremote.data.VoiceStateBus
 import com.jdene.riderremote.data.VoiceTelemetry
 import com.jdene.riderremote.data.VoiceV16Policy
@@ -104,6 +105,14 @@ object VoiceTouchController {
     private var lastVoiceAt = 0L
     private var lastPartialAt = 0L
     private var lastHeard = ""
+
+    /** 1.2.20: 이번 세션에서 `onReadyForSpeech()` 준비 완료 진동을 이미 울렸/처리했는지 (세션 시작 시 초기화) */
+    private var sessionReadyVibrated = false
+
+    /** 1.2.20: 구간별 진단용 시각 — 모두 `SystemClock.elapsedRealtime()` 절대 ms, 미기록은 0 */
+    private var micServiceReadyElapsed = 0L
+    private var btRouteDoneElapsed = 0L
+    private var startListeningElapsed = 0L
 
     private var timeoutRunnable: Runnable? = null
     private var watchdogRunnable: Runnable? = null
@@ -329,6 +338,11 @@ object VoiceTouchController {
         lastHeard = ""
         sessionSpeechSeen = false
         sessionStartElapsed = SystemClock.elapsedRealtime()
+        // 1.2.20: 준비 완료 진동·구간별 시간 기록을 새 세션마다 초기화합니다.
+        sessionReadyVibrated = false
+        micServiceReadyElapsed = 0L
+        btRouteDoneElapsed = 0L
+        startListeningElapsed = 0L
         micServiceReady = false
         pendingStartSession = mySession
 
@@ -399,6 +413,8 @@ object VoiceTouchController {
                 pendingStartRunnable = null
                 pendingStartSession = -1
                 micServiceReady = true
+                // 1.2.20: 시작 → 마이크 서비스 준비 완료 구간 시각.
+                micServiceReadyElapsed = SystemClock.elapsedRealtime()
                 VoiceTelemetry.setKind(VoiceTelemetry.KIND_STARTING, "마이크 준비 완료 · 듣는 중…")
                 beginListening(session)
             } else {
@@ -460,10 +476,14 @@ object VoiceTouchController {
             // 1.2.14 v19: 헤드셋 마이크 사용 ON 이면 `startListening()` 전에 블루투스 헤드셋 마이크로
             // 라우팅합니다(상시 듣기 자동 재시작 포함). 실패·미연결·권한 없음이면 조용히 폰 마이크로 대체합니다.
             applyBluetoothMicRouting(ctx)
+            // 1.2.20: 헤드셋 라우팅 완료 시각 (startListening 시각이 없을 때 구간 경계로 씀)
+            btRouteDoneElapsed = SystemClock.elapsedRealtime()
             // 1.2.14 v9: 현재 `STREAM_SYSTEM`·`STREAM_NOTIFICATION` 중 허용된 스트림만 아주 짧게 음소거합니다.
             // (RING·ALARM·MUSIC 은 절대 건드리지 않습니다)
             muteBeepStreams(ctx)
             rec.startListening(buildIntent(ctx))
+            // 1.2.20: 인식기 대기 시작 시각 — onReadyForSpeech 까지의 시간을 재는 기준
+            startListeningElapsed = SystemClock.elapsedRealtime()
         } catch (t: Throwable) {
             restoreBeepStreams()
             Log.w(TAG, "SpeechRecognizer start failed: ${t.javaClass.simpleName}: ${t.message}")
@@ -498,6 +518,30 @@ object VoiceTouchController {
             VoiceTelemetry.setKind(VoiceTelemetry.KIND_READY, "준비됨 · 말하세요")
             // 1.2.14 v11: v10 처럼 350ms 만에 풀지 않고 세션이 진행되는 동안 음소거를 유지합니다.
             // 시작 비프음뿐 아니라 종료 비프음까지 덮기 위해서입니다(원복은 종료 이벤트 + 450ms / 12초 안전망).
+            // 1.2.20: 실제 마이크가 열린 순간 1회만 — '지금 말하세요' 2회 톡톡 진동 + 구간별 시간 진단 한 줄.
+            // 같은 세션에서 onReadyForSpeech() 가 두 번 와도 sessionReadyVibrated 로 1회만 처리합니다.
+            if (sessionReadyVibrated) return
+            val shouldVibrate = VoiceReadyTimingPolicy.shouldVibrateOnReady(
+                alwaysOn = alwaysOn,
+                isRestart = sessionIsRestart,
+                alreadyVibrated = sessionReadyVibrated
+            )
+            sessionReadyVibrated = true
+            val now = SystemClock.elapsedRealtime()
+            val c = ctx()
+            if (shouldVibrate && c != null) vibrateReady(c)
+            VoiceTelemetry.publishInfo(
+                VoiceReadyTimingPolicy.LOG_ACTION,
+                VoiceReadyTimingPolicy.format(
+                    VoiceReadyTimingPolicy.Timeline(
+                        sessionStartElapsed = sessionStartElapsed,
+                        micServiceReadyElapsed = micServiceReadyElapsed,
+                        btRouteDoneElapsed = btRouteDoneElapsed,
+                        startListeningElapsed = startListeningElapsed,
+                        onReadyForSpeechElapsed = now
+                    )
+                )
+            )
         }
 
         override fun onBeginningOfSpeech() {
@@ -1309,6 +1353,34 @@ object VoiceTouchController {
         } catch (_: Throwable) {
             runCatching { vibrate(ctx, 90L) }
         }
+    }
+
+    /**
+     * 1.2.20: `onReadyForSpeech()` 준비 완료 진동 — 짧은 2회 톡톡(35ms · 55ms 쉼 · 35ms).
+     * 버튼을 누른 순간의 28ms 1회 시작 진동과 손끝에서 구분됩니다.
+     * 파형 진동이 실패하면 [VoiceReadyTimingPolicy.READY_VIBRATION_FALLBACK_MS] 1회 진동으로 대체합니다.
+     */
+    @SuppressLint("MissingPermission")
+    private fun vibrateReady(ctx: Context) {
+        try {
+            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+            if (vibrator != null) {
+                vibrator.vibrate(
+                    VibrationEffect.createWaveform(
+                        VoiceReadyTimingPolicy.READY_VIBRATION_PATTERN_MS,
+                        -1
+                    )
+                )
+                return
+            }
+        } catch (_: Throwable) {
+        }
+        runCatching { vibrate(ctx, VoiceReadyTimingPolicy.READY_VIBRATION_FALLBACK_MS) }
     }
 
     @SuppressLint("MissingPermission")
