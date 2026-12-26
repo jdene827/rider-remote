@@ -330,8 +330,10 @@ object TextButtonClicker {
         } else {
             null
         }
+        // 1.2.19: 매칭된 글자가 한 줄 높이(화면 12% 이하)면 세로 좌표는 글자 중심을 고정합니다(아래로 처짐 방지).
+        val anchorY = slideAnchorY(chosen.policy.bounds, screenHeight)
         val (from, to) = track
-            ?.let { AutoTextSlidePolicy.trackPath(it, direction, screenWidth, screenHeight) }
+            ?.let { AutoTextSlidePolicy.trackPath(it, direction, screenWidth, screenHeight, anchorY) }
             ?: AutoTextSwipe.path(chosen.bounds, direction, screenWidth, screenHeight)
         val note = AutoTextSlidePolicy.swipeLogNote(
             chosen.policy.primaryText, chosen.policy.bounds, track, from, to
@@ -359,13 +361,15 @@ object TextButtonClicker {
         // 밀기 단서·슬라이더 트랙 모양이 일치하는 후보를 고릅니다(상단 안내문·하단 버튼 오선택 방지).
         val chosen = pickChosenCandidate(service, keywords, screenWidth, screenHeight)
         if (chosen != null && chosen.policy.hasSlideCue) {
-            // 1.2.18: 트랙 모양(폭 55%↑ · 높이 18%↓ · 글자 중심 포함)을 찾으면 그 트랙의 left+12% → right−10%,
+            // 1.2.18: 트랙 모양(폭 55%↑ · 높이 11%↓ · 글자 중심 포함)을 찾으면 그 트랙의 left+12% → right−10%,
             // 트랙.centerY 로 밉니다. 트랙이 불명확하면 기존처럼 글자 영역 centerY 기준 경로로 폴백합니다.
+            // 1.2.19: 매칭된 글자가 한 줄 높이(화면 12% 이하)면 세로 좌표는 트랙.centerY 대신 글자 중심(anchorY)으로 고정합니다.
             val track = AutoTextSlidePolicy.pickSliderTrack(
                 chosen.policy.bounds, chosen.ancestorBounds, screenWidth, screenHeight
             )
+            val anchorY = slideAnchorY(chosen.policy.bounds, screenHeight)
             val (from, to) = track
-                ?.let { AutoTextSlidePolicy.trackPath(it, SwipeDirection.RIGHT, screenWidth, screenHeight) }
+                ?.let { AutoTextSlidePolicy.trackPath(it, SwipeDirection.RIGHT, screenWidth, screenHeight, anchorY) }
                 ?: AutoTextSwipe.path(chosen.bounds, SwipeDirection.RIGHT, screenWidth, screenHeight)
             val note = AutoTextSlidePolicy.swipeLogNote(
                 chosen.policy.primaryText, chosen.policy.bounds, track, from, to
@@ -381,6 +385,15 @@ object TextButtonClicker {
         val status = clickWithResult(service, keywords, onTap)
         return AutoActionOutcome(swiped = false, clickStatus = status)
     }
+
+    /**
+     * 1.2.19: 슬라이더 드래그 세로 고정 좌표 — 매칭된 글자 영역이 한 줄 높이(화면 높이의 12% 이하)이면
+     * 그 중심(`centerY`)을 돌려줍니다. 여러 줄 컨테이너처럼 큰 영역이면 null(트랙.centerY 사용).
+     */
+    private fun slideAnchorY(bounds: VoiceMatchPolicy.IntRect, screenHeight: Float): Float? =
+        bounds.takeIf {
+            !it.isEmpty && it.height <= screenHeight * AutoTextSlidePolicy.ANCHOR_Y_MAX_HEIGHT_RATIO
+        }?.centerY
 
     /** 1.2.18: 키워드가 들어간 모든 보이는 후보를 모아 점수화하고 가장 좋은 1개를 고릅니다. */
     private fun pickChosenCandidate(
