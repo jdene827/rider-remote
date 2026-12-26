@@ -20,9 +20,13 @@ import java.io.File
  *
  * 1.2.18 (`#41382` 쿠팡 밀기 엉뚱 좌표 · `#41438` 밀기보다 아래에서 밀기됨):
  *  ⑤ 후보 점수화 — 상단 안내문·하단 일반 버튼보다 `밀어서 수락` 슬라이더를 고르는지
- *  ⑥ 슬라이더 트랙 선택 — 큰 컨테이너(아래로 처짐)를 배제하고 폭 55%↑ · 높이 18%↓ 트랙의 centerY 를 쓰는지
+ *  ⑥ 슬라이더 트랙 선택 — 큰 컨테이너(아래로 처짐)를 배제하고 폭 55%↑ · 낮은 높이 트랙의 centerY 를 쓰는지
  *  ⑦ 트랙 경로 — left+12% → right−10%, 같은 y / 진단 로그 형식
  *  ⑧ 소스 가드 — 리모콘 autoAction · 보이스 경로 findSlideBounds · GestureRunner note
+ *
+ * 1.2.19 (쿠팡이츠 `픽업`/`완료` 슬라이더가 글자보다 아래에서 밀림):
+ *  ⑨ 트랙 높이 상한 11% — 높이 15% 컨테이너는 트랙으로 잡지 않음
+ *  ⑩ 쿠팡 스타일 회귀 — 아래 여백이 붙은 부모 컨테이너가 있어도 세로 y 는 글자 `centerY`(2095) 고정
  */
 class AutoTextSlidePolicyTest {
 
@@ -220,14 +224,83 @@ class AutoTextSlidePolicyTest {
     // ---- 1.2.18 ⑥ 슬라이더 트랙 선택 ----
 
     @Test
-    fun isSliderTrackShape_usesWidth55AndHeight18Thresholds() {
-        // 화면 폭 55% = 594px, 높이 18% = 432px
+    fun isSliderTrackShape_usesWidth55AndHeight11Thresholds() {
+        // 화면 폭 55% = 594px, 높이 11% = 264px (1.2.19: 18% → 11%)
         assertTrue(AutoTextSlidePolicy.isSliderTrackShape(rect(40, 1900, 1040, 2080), sw, sh))
         assertFalse(AutoTextSlidePolicy.isSliderTrackShape(rect(300, 1900, 780, 2080), sw, sh)) // 폭 480 < 594
-        assertFalse(AutoTextSlidePolicy.isSliderTrackShape(rect(40, 1700, 1040, 2200), sw, sh)) // 높이 500 > 432
+        assertFalse(AutoTextSlidePolicy.isSliderTrackShape(rect(40, 1700, 1040, 2200), sw, sh)) // 높이 500 > 264
         assertFalse(AutoTextSlidePolicy.isSliderTrackShape(rect(0, 0, 0, 0), sw, sh))
         assertEquals(0.55f, AutoTextSlidePolicy.TRACK_MIN_WIDTH_RATIO, 0.0001f)
-        assertEquals(0.18f, AutoTextSlidePolicy.TRACK_MAX_HEIGHT_RATIO, 0.0001f)
+        assertEquals(0.11f, AutoTextSlidePolicy.TRACK_MAX_HEIGHT_RATIO, 0.0001f)
+        assertEquals(0.12f, AutoTextSlidePolicy.ANCHOR_Y_MAX_HEIGHT_RATIO, 0.0001f)
+    }
+
+    @Test
+    fun isSliderTrackShape_rejects15PercentContainer() {
+        // 높이 15% = 360px (구 18% 상한 432px 에서는 통과하던 큰 컨테이너)
+        val at15 = rect(0, 2000, 1080, 2360)
+        assertFalse(AutoTextSlidePolicy.isSliderTrackShape(at15, sw, sh))
+        // 11% 경계: 264px 이하 통과, 265px 부터 탈락
+        assertTrue(AutoTextSlidePolicy.isSliderTrackShape(rect(0, 2000, 1080, 2264), sw, sh))
+        assertFalse(AutoTextSlidePolicy.isSliderTrackShape(rect(0, 2000, 1080, 2265), sw, sh))
+
+        // 글자 [120,2060,960,2130] 기준: 15% 컨테이너는 트랙으로 선택되지 않고 글자 자신이 트랙(폭 77.8%·높이 2.9%)
+        val own = rect(120, 2060, 960, 2130)
+        val picked = AutoTextSlidePolicy.pickSliderTrack(own, listOf(at15), sw, sh)
+        assertEquals(own, picked)
+        assertFalse(picked == at15)
+    }
+
+    @Test
+    fun coupangStyleSlider_keepsTextCenterYWithLowerContainerPadding() {
+        // 회귀: 글자(픽업/완료) [120,2060,960,2130] centerY = 2095
+        val own = rect(120, 2060, 960, 2130)
+        // 아래쪽 여백·안내까지 묶인 부모 하단 컨테이너 [0,2030,1080,2340] — 높이 310(12.9%) > 11% 상한
+        val lowerContainer = rect(0, 2030, 1080, 2340)
+        // 실제 가로 트랙 [40,2040,1040,2200] — 높이 160(6.7%) · centerY 2120 (글자보다 25px 아래)
+        val track = rect(40, 2040, 1040, 2200)
+
+        assertFalse("12.9% 컨테이너는 트랙 모양이 아닙니다", AutoTextSlidePolicy.isSliderTrackShape(lowerContainer, sw, sh))
+        val picked = AutoTextSlidePolicy.pickSliderTrack(own, listOf(track, lowerContainer), sw, sh)
+        assertNotNull(picked)
+        val pickedTrack = picked!!
+        assertTrue("아래 여백 컨테이너를 트랙으로 고르면 안 됩니다", pickedTrack != lowerContainer)
+        assertEquals(2095f, own.centerY, 0.01f)
+
+        // 1.2.19: anchorY(글자 중심 2095)가 트랙 세로 범위 안이면 세로 y 는 반드시 2095 (트랙 centerY 2120 아님)
+        val anchorY = own.centerY.takeIf {
+            own.height <= sh * AutoTextSlidePolicy.ANCHOR_Y_MAX_HEIGHT_RATIO
+        }
+        assertEquals(2095f, anchorY!!, 0.01f)
+        assertTrue(anchorY >= track.top && anchorY <= track.bottom)
+        val (from, to) = AutoTextSlidePolicy.trackPath(pickedTrack, SwipeDirection.RIGHT, sw, sh, anchorY)!!
+        assertEquals(2095f, from.y, 0.01f)
+        assertEquals(2095f, to.y, 0.01f)
+        assertTrue("트랙 centerY(2120)보다 위에서 밀어야 합니다", from.y < track.centerY)
+        // 가로 범위는 고른 트랙 기준 left+12% → right−10%
+        assertEquals(pickedTrack.left + pickedTrack.width * 0.12f, from.x, 0.01f)
+        assertEquals(pickedTrack.right - pickedTrack.width * 0.10f, to.x, 0.01f)
+        // anchorY 를 주지 않으면 기존처럼 트랙 centerY
+        val (legacyFrom, _) = AutoTextSlidePolicy.trackPath(pickedTrack, SwipeDirection.RIGHT, sw, sh)!!
+        assertEquals(pickedTrack.centerY, legacyFrom.y, 0.01f)
+    }
+
+    @Test
+    fun resolveTrackY_usesAnchorOnlyWhenInsideTrack() {
+        val track = rect(40, 2040, 1040, 2200) // top 2040 · bottom 2200 · centerY 2120
+        assertEquals(2095f, AutoTextSlidePolicy.resolveTrackY(track, 2095f), 0.01f)
+        // ±2px 여유 안이면 anchorY 그대로
+        assertEquals(2038f, AutoTextSlidePolicy.resolveTrackY(track, 2038f), 0.01f)
+        assertEquals(2202f, AutoTextSlidePolicy.resolveTrackY(track, 2202f), 0.01f)
+        // 범위 밖·null 이면 트랙 centerY
+        assertEquals(2120f, AutoTextSlidePolicy.resolveTrackY(track, 1900f), 0.01f)
+        assertEquals(2120f, AutoTextSlidePolicy.resolveTrackY(track, 2300f), 0.01f)
+        assertEquals(2120f, AutoTextSlidePolicy.resolveTrackY(track, null), 0.01f)
+        // 화면(2400) 밖으로는 나가지 않게 clamp — trackPath 에서 clamp
+        val lowTrack = rect(40, 2360, 1040, 2440)
+        val (from, to) = AutoTextSlidePolicy.trackPath(lowTrack, SwipeDirection.RIGHT, sw, sh, 2435f)!!
+        assertEquals(2399f, from.y, 0.01f)
+        assertEquals(2399f, to.y, 0.01f)
     }
 
     @Test
@@ -236,7 +309,7 @@ class AutoTextSlidePolicyTest {
         val text = rect(360, 1990, 720, 2070)
         // 트랙: 폭 1000(92.6%) · 높이 180(7.5%) · centerY 2030
         val track = rect(40, 1940, 1040, 2120)
-        // 아래 내용까지 포함한 큰 컨테이너: 폭 1080 · 높이 560(23.3%) → 트랙 모양 아님(높이 > 18%)
+        // 아래 내용까지 포함한 큰 컨테이너: 폭 1080 · 높이 560(23.3%) → 트랙 모양 아님(높이 > 11%)
         // 그리고 더 아래에 버튼 줄을 포함한 리스트 컨테이너: centerY 가 2300 쪽으로 처짐
         val tallContainer = rect(0, 1900, 1080, 2460)
         val picked = AutoTextSlidePolicy.pickSliderTrack(text, listOf(track, tallContainer), sw, sh)
@@ -258,11 +331,18 @@ class AutoTextSlidePolicyTest {
         assertEquals(selfTrack, AutoTextSlidePolicy.pickSliderTrack(selfTrack, emptyList(), sw, sh))
 
         // 글자 영역과 같은 중심을 가진 트랙과, 중심이 조금 처진 더 넓은 컨테이너가 함께 있으면
-        // 중심이 같은 트랙(높이 8%)을 고릅니다(넓이만 보고 처진 컨테이너를 고르지 않음).
+        // 중심이 같은 트랙(높이 7.5%)을 고릅니다(넓이만 보고 처진 컨테이너를 고르지 않음).
         val track = rect(60, 1950, 1020, 2110) // centerY 2030
-        val slightlyLower = rect(0, 1980, 1080, 2260) // 높이 280(11.7%, 트랙 모양!) centerY 2120 → 90 어긋남(> 0.12*h)
+        val slightlyLower = rect(0, 1980, 1080, 2260) // 높이 280(11.7% → 1.2.19 상한 11% 초과로 트랙 모양 아님) centerY 2120
         val picked = AutoTextSlidePolicy.pickSliderTrack(text, listOf(track, slightlyLower), sw, sh)
         assertEquals(track, picked)
+
+        // 1.2.19: 트랙 모양(≤11%)이면서 중심이 살짝 어긋난 더 넓은 컨테이너가 함께 있으면
+        // 보수적인 concentric 허용 오차(트랙 높이 8%) 밖이면 글자 중심과 같은 트랙을 고릅니다.
+        val validLower = rect(0, 1990, 1080, 2250) // 높이 260(10.8% ≤ 11%) · centerY 2120 → 글자 중심과 90 차이
+        assertTrue(AutoTextSlidePolicy.isSliderTrackShape(validLower, sw, sh))
+        val picked2 = AutoTextSlidePolicy.pickSliderTrack(text, listOf(track, validLower), sw, sh)
+        assertEquals(track, picked2)
     }
 
     // ---- 1.2.18 ⑦ 트랙 경로·진단 로그 ----
@@ -280,6 +360,15 @@ class AutoTextSlidePolicyTest {
         val (lFrom, lTo) = AutoTextSlidePolicy.trackPath(track, SwipeDirection.LEFT, sw, sh)!!
         assertEquals(to.x, lFrom.x, 0.01f)
         assertEquals(from.x, lTo.x, 0.01f)
+
+        // 1.2.19: anchorY(글자 중심 1995)가 트랙 안이면 왼쪽 방향도 같은 y = anchorY
+        val (aFrom, aTo) = AutoTextSlidePolicy.trackPath(track, SwipeDirection.RIGHT, sw, sh, 1995f)!!
+        assertEquals(1995f, aFrom.y, 0.01f)
+        assertEquals(1995f, aTo.y, 0.01f)
+        // 트랙 밖 anchorY 는 무시하고 트랙 centerY
+        val (oFrom, oTo) = AutoTextSlidePolicy.trackPath(track, SwipeDirection.RIGHT, sw, sh, 1800f)!!
+        assertEquals(2030f, oFrom.y, 0.01f)
+        assertEquals(2030f, oTo.y, 0.01f)
 
         // 위/아래는 트랙 경로를 쓰지 않음(기존 글자 중심 경로 유지)
         assertNull(AutoTextSlidePolicy.trackPath(track, SwipeDirection.UP, sw, sh))
@@ -343,7 +432,9 @@ class AutoTextSlidePolicyTest {
         assertTrue(autoFn.contains("pickChosenCandidate(service, keywords, screenWidth, screenHeight)"))
         assertTrue(autoFn.contains("chosen.policy.hasSlideCue"))
         assertTrue(autoFn.contains("AutoTextSlidePolicy.pickSliderTrack("))
-        assertTrue(autoFn.contains("AutoTextSlidePolicy.trackPath(it, SwipeDirection.RIGHT, screenWidth, screenHeight)"))
+        // 1.2.19: 글자 중심 anchorY 를 trackPath 에 넘겨 세로 y 를 글자 높이로 고정
+        assertTrue(autoFn.contains("slideAnchorY(chosen.policy.bounds, screenHeight)"))
+        assertTrue(autoFn.contains("AutoTextSlidePolicy.trackPath(it, SwipeDirection.RIGHT, screenWidth, screenHeight, anchorY)"))
         assertTrue(autoFn.contains("AutoTextSwipe.path(chosen.bounds, SwipeDirection.RIGHT, screenWidth, screenHeight)"))
         assertTrue(autoFn.contains("AutoTextSlidePolicy.swipeLogNote("))
         assertTrue(autoFn.contains("VoiceTelemetry.publishInfo(AutoTextSlidePolicy.SWIPE_LOG_ACTION, note)"))
@@ -375,7 +466,12 @@ class AutoTextSlidePolicyTest {
             .substringBefore("fun autoAction(")
         assertTrue(swipeFn.contains("pickChosenCandidate(service, keywords, screenWidth, screenHeight)"))
         assertTrue(swipeFn.contains("AutoTextSlidePolicy.pickSliderTrack("))
-        assertTrue(swipeFn.contains("AutoTextSlidePolicy.trackPath(it, direction, screenWidth, screenHeight)"))
+        assertTrue(swipeFn.contains("slideAnchorY(chosen.policy.bounds, screenHeight)"))
+        assertTrue(swipeFn.contains("AutoTextSlidePolicy.trackPath(it, direction, screenWidth, screenHeight, anchorY)"))
+        val anchorFn = clicker.substringAfter("private fun slideAnchorY(", "")
+            .substringBefore("private fun pickChosenCandidate(")
+        assertTrue(anchorFn.contains("AutoTextSlidePolicy.ANCHOR_Y_MAX_HEIGHT_RATIO"))
+        assertTrue(anchorFn.contains("centerY"))
 
         // 보이스 경로(executeSlide): 조상 큰 컨테이너 대신 트랙 우선 + 진단 로그
         val engine = readSource("app/src/main/java/com/jdene/riderremote/service/VoiceActionEngine.kt")
@@ -383,6 +479,9 @@ class AutoTextSlidePolicyTest {
             .substringBefore("private fun notifySlideFailed(")
         assertTrue(slideFn.contains("findSlideBounds(item.info, screenW, screenH)"))
         assertTrue(slideFn.contains("AutoTextSlidePolicy.swipeLogNote("))
+        // 1.2.19: 보이스 경로도 매칭 글자 중심을 세로 y 로 고정
+        assertTrue(slideFn.contains("AutoTextSlidePolicy.ANCHOR_Y_MAX_HEIGHT_RATIO"))
+        assertTrue(slideFn.contains("ownCenterY"))
         val findSlideFn = engine.substringAfter("private fun findSlideBounds(", "")
             .substringBefore("private fun tapGesture(")
         assertTrue(findSlideFn.contains("AutoTextSlidePolicy.pickSliderTrack("))

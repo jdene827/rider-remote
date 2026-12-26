@@ -20,9 +20,16 @@ import kotlin.math.roundToInt
  * 1.2.18 (`#41382` 쿠팡 밀기 엉뚱 좌표 · `#41438` 밀기보다 아래에서 밀기됨):
  *  - 화면에 `"수락"` 이라는 글자가 여러 개(상단 안내문·하단 버튼 등) 있어도 **밀기 단서·슬라이더 트랙 모양이
  *    일치하는 후보를 최우선**으로 고르도록 [pickBestCandidate] 로 후보를 점수화합니다.
- *  - 고른 후보 주변에서 가로로 넓고 낮은 **슬라이더 트랙**(화면 폭 55% 이상 · 높이 18% 이하 · 글자 중심을 포함)을
- *    찾았을 때만 그 트랙의 좌/우 안쪽(왼쪽 12% → 오른쪽 10%)과 `트랙.centerY` 를 드래그 경로로 씁니다.
+ *  - 고른 후보 주변에서 가로로 넓고 낮은 **슬라이더 트랙**(화면 폭 55% 이상 · 높이 11% 이하 · 글자 중심을 포함)을
+ *    찾았을 때만 그 트랙의 좌/우 안쪽(왼쪽 12% → 오른쪽 10%)을 가로 드래그 경로로 씁니다.
  *  - 위치는 "아래일수록 높은 점수"가 아니라 **상단 안내문 구역(y < 0.35) 배제·하단 시스템 구역 감점** 정도로만 씁니다.
+ *
+ * 1.2.19 (쿠팡이츠 `픽업`/`완료` 슬라이더가 글자보다 **아래**에서 밀리던 문제):
+ *  - 트랙 높이 상한을 `TRACK_MAX_HEIGHT_RATIO = 0.11` 로 낮춰, 하단 여백·안내까지 묶인 큰 컨테이너가
+ *    트랙으로 잡히지 않게 했습니다.
+ *  - 드래그 세로 좌표는 `트랙.centerY` 대신 **매칭된 글자 중심(`anchorY`)** 을 우선합니다
+ *    ([trackPath] 의 `anchorY` · [ANCHOR_Y_MAX_HEIGHT_RATIO]). 글자 영역이 한 줄 높이(화면 12% 이하)이고
+ *    트랙 세로 범위 안이면 그 높이에서 밉니다.
  */
 object AutoTextSlidePolicy {
 
@@ -44,9 +51,21 @@ object AutoTextSlidePolicy {
     /** 1.2.18: 같은 행 형제 후보로 볼 형제 노드 최대 높이 비율 */
     const val SAME_ROW_SIBLING_MAX_HEIGHT_RATIO = 0.30f
 
-    /** 1.2.18: 가로 슬라이더 트랙 모양 — 화면 폭 55% 이상 · 높이 18% 이하 */
+    /** 1.2.19: 가로 슬라이더 트랙 모양 — 화면 폭 55% 이상 · 높이 11% 이하(1.2.18 은 18%) */
     const val TRACK_MIN_WIDTH_RATIO = 0.55f
-    const val TRACK_MAX_HEIGHT_RATIO = 0.18f
+    const val TRACK_MAX_HEIGHT_RATIO = 0.11f
+
+    /**
+     * 1.2.19: 드래그 세로 좌표를 매칭된 글자 중심으로 고정해도 되는 글자 영역 최대 높이 비율.
+     * 이보다 큰 영역(여러 줄 컨테이너)은 글자 중심을 세로 기준으로 쓰지 않고 트랙.centerY 를 씁니다.
+     */
+    const val ANCHOR_Y_MAX_HEIGHT_RATIO = 0.12f
+
+    /** 1.2.19: anchorY 가 트랙 세로 범위(top..bottom) 안으로 볼 여유(px) */
+    const val ANCHOR_Y_EDGE_TOLERANCE_PX = 2f
+
+    /** 1.2.19: 글자 중심과 트랙 중심이 사실상 같다(concentric)고 볼 허용 오차 — 트랙 높이의 8% 이내(1.2.18 은 12%) */
+    const val TRACK_CONCENTRIC_TOLERANCE_RATIO = 0.08f
 
     /** 1.2.18: 트랙 안쪽 시작·끝 비율 — 왼쪽 +12% 폭 → 오른쪽 −10% 폭 */
     const val TRACK_START_INSET_RATIO = 0.12f
@@ -109,7 +128,7 @@ object AutoTextSlidePolicy {
      * @param ownSlideCue 자기 자신 글자에 밀기 문구가 있는지 (`밀어서 수락`)
      * @param parentSlideCue 행 크기 부모(최대 4단계 · 높이 30% 이하) 글자에 밀기 문구가 있는지
      * @param sameRowSlideCue 같은 행 형제 글자에 밀기 문구가 있는지
-     * @param trackShapeHint 자기 자신·조상이 가로 슬라이더 트랙 모양(폭 55%↑ · 높이 18%↓ · 중심 포함)인지
+     * @param trackShapeHint 자기 자신·조상이 가로 슬라이더 트랙 모양(폭 55%↑ · 높이 11%↓ · 중심 포함)인지
      * @param exactKeyword 키워드와 정확히 일치하는 글자인지
      * @param instructional `수락하세요` 같은 안내 문구인지
      */
@@ -253,7 +272,7 @@ object AutoTextSlidePolicy {
 
     // ------------------------------------------------------------------ 1.2.18: 슬라이더 트랙 선택·경로
 
-    /** 가로로 넓고 낮은 슬라이더 트랙 모양인지 (화면 폭 55% 이상 · 높이 18% 이하) */
+    /** 가로로 넓고 낮은 슬라이더 트랙 모양인지 (화면 폭 55% 이상 · 높이 11% 이하) */
     fun isSliderTrackShape(bounds: IntRect, screenWidth: Float, screenHeight: Float): Boolean {
         if (screenWidth <= 1f || screenHeight <= 1f || bounds.isEmpty) return false
         val maxHeight = (screenHeight * TRACK_MAX_HEIGHT_RATIO).toInt().coerceAtLeast(1)
@@ -265,10 +284,11 @@ object AutoTextSlidePolicy {
      * 1.2.18: 매칭된 글자의 영역([nodeBounds])과 조상 영역 목록([ancestors], 가까운 조상부터) 중에서
      * 실제 **가로 슬라이더 트랙**을 고릅니다.
      *
-     * - 트랙 모양: 폭 ≥ 화면 55% · 높이 ≤ 화면 18% (높이 제한이 없으면 아래쪽 내용까지 포함한
+     * - 트랙 모양: 폭 ≥ 화면 55% · 높이 ≤ 화면 11% (높이 제한이 없으면 아래쪽 내용까지 포함한
      *   큰 컨테이너가 잡혀 `centerY` 가 실제 트랙보다 아래로 처집니다 — `#41438`).
      * - 글자의 세로 중심을 포함해야 합니다(글자와 다른 줄의 컨테이너를 트랙으로 보지 않음).
-     * - 글자 중심과 세로로 거의 같은 중심(트랙 높이의 12% 이내)을 가진 것 중 **가장 넓은** 것을 고릅니다.
+     * - 글자 중심과 세로로 거의 같은 중심(트랙 높이의 8% 이내, 글자 높이의 절반을 넘지 않음)을
+     *   가진 것 중 **가장 넓은** 것을 고릅니다.
      */
     fun pickSliderTrack(
         nodeBounds: IntRect,
@@ -289,7 +309,11 @@ object AutoTextSlidePolicy {
         }
         if (shapes.isEmpty()) return null
         val concentric = shapes.filter { (_, rect) ->
-            abs(rect.centerY - cy) <= maxOf(4f, rect.height * 0.12f)
+            val tolerance = maxOf(
+                4f,
+                minOf(rect.height * TRACK_CONCENTRIC_TOLERANCE_RATIO, nodeBounds.height * 0.5f)
+            )
+            abs(rect.centerY - cy) <= tolerance
         }
         if (concentric.isNotEmpty()) {
             return concentric.maxWithOrNull(
@@ -303,20 +327,39 @@ object AutoTextSlidePolicy {
     }
 
     /**
+     * 1.2.19: 밀기 세로 좌표 — 매칭된 글자 중심([anchorY])이 트랙 세로 범위(`top..bottom`, ±2px 여유) 안이면
+     * **글자 중심**을, 아니면(또는 anchorY 가 없으면) `track.centerY` 를 씁니다.
+     *
+     * 아래쪽 여백·안내까지 포함한 트랙이라도 글자가 있는 높이에서 밀기 위한 기준입니다.
+     */
+    fun resolveTrackY(track: IntRect, anchorY: Float?): Float {
+        if (anchorY != null && !anchorY.isNaN() &&
+            anchorY >= track.top - ANCHOR_Y_EDGE_TOLERANCE_PX &&
+            anchorY <= track.bottom + ANCHOR_Y_EDGE_TOLERANCE_PX
+        ) {
+            return anchorY
+        }
+        return track.centerY
+    }
+
+    /**
      * 1.2.18: 고른 트랙 위의 가로 밀기 경로.
-     * 오른쪽: 트랙 왼쪽 +12% 폭 → 오른쪽 −10% 폭, 높이는 `track.centerY`.
+     * 오른쪽: 트랙 왼쪽 +12% 폭 → 오른쪽 −10% 폭, 높이는 [resolveTrackY] (anchorY 우선, 없으면 `track.centerY`).
      * 왼쪽: 그 반대. 위/아래 방향은 트랙 경로를 쓰지 않습니다(null).
+     *
+     * @param anchorY 1.2.19: 매칭된 글자 영역의 세로 중심. 트랙 안(±2px)이면 이 높이로 밉니다.
      */
     fun trackPath(
         track: IntRect,
         direction: SwipeDirection,
         screenWidth: Float,
-        screenHeight: Float
+        screenHeight: Float,
+        anchorY: Float? = null
     ): Pair<ScreenPoint, ScreenPoint>? {
         if (screenWidth <= 1f || screenHeight <= 1f || track.isEmpty) return null
         val maxX = screenWidth - 1f
         val maxY = screenHeight - 1f
-        val y = track.centerY.coerceIn(1f, maxY)
+        val y = resolveTrackY(track, anchorY).coerceIn(1f, maxY)
         val leftInset = track.width * TRACK_START_INSET_RATIO
         val rightInset = track.width * TRACK_END_INSET_RATIO
         return when (direction) {

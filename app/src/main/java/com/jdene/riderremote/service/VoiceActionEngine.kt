@@ -541,7 +541,7 @@ object VoiceActionEngine {
         screenH: Float
     ) {
         // 1.2.18 (`#41438`): 조상 중 "폭만 넓은 큰 컨테이너"를 집으면 centerY 가 실제 트랙보다 아래로 처집니다.
-        // 가로 슬라이더 트랙 모양(폭 55%↑ · 높이 18%↓ · 글자 중심 포함)을 우선 고르고,
+        // 가로 슬라이더 트랙 모양(폭 55%↑ · 높이 11%↓ · 글자 중심 포함)을 우선 고르고,
         // 없으면 글자 중심을 포함하는 낮은 컨테이너까지만 허용합니다.
         val bar = findSlideBounds(item.info, screenW, screenH)
         if (bar.width() <= 0 || bar.height() <= 0) {
@@ -556,7 +556,18 @@ object VoiceActionEngine {
             .coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
         val endX = (bar.right - bar.width() * AutoTextSlidePolicy.TRACK_END_INSET_RATIO)
             .coerceIn(0f, (screenW - 1f).coerceAtLeast(0f))
-        val y = bar.exactCenterY().coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
+        // 1.2.19: 가로는 bar(트랙) 기준 left+12% → right−10% 그대로, 세로 y 는 매칭된 글자(own) 기준 —
+        // own 이 한 줄 높이(화면 12% 이하)이고 own.centerY 가 bar.top..bar.bottom 안이면 own.centerY,
+        // 아니면 bar.centerY 를 씁니다. (아래쪽 여백이 붙은 트랙에서 글자보다 아래로 밀리던 문제)
+        val nodeRect = Rect()
+        runCatching { item.info.getBoundsInScreen(nodeRect) }
+        val ownCenterY = nodeRect.exactCenterY()
+        val anchorY = ownCenterY.takeIf {
+            !nodeRect.isEmpty &&
+                nodeRect.height() <= screenH * AutoTextSlidePolicy.ANCHOR_Y_MAX_HEIGHT_RATIO &&
+                ownCenterY >= bar.top && ownCenterY <= bar.bottom
+        }
+        val y = (anchorY ?: bar.exactCenterY()).coerceIn(0f, (screenH - 1f).coerceAtLeast(0f))
         if (endX <= startX) {
             VoiceTelemetry.publishMiss(
                 heard, service.getString(R.string.voice_action_slide), elapsedMs,
@@ -566,8 +577,6 @@ object VoiceActionEngine {
             return
         }
         // 1.2.18: 실기기 확인용 — 매칭 글자·영역·고른 트랙·실제 좌표를 최근 기록 note 에 남깁니다.
-        val nodeRect = Rect()
-        runCatching { item.info.getBoundsInScreen(nodeRect) }
         val nodeIntRect = VoiceMatchPolicy.IntRect(nodeRect.left, nodeRect.top, nodeRect.right, nodeRect.bottom)
         val trackIntRect = bar.takeIf {
             it.width() >= screenW * AutoTextSlidePolicy.TRACK_MIN_WIDTH_RATIO &&
@@ -1327,13 +1336,16 @@ object VoiceActionEngine {
     }
 
     /**
-     * 1.2.18 (`#41438`): 밀기 기준 영역 — 실제 가로 슬라이더 트랙을 우선 고릅니다.
+     * 1.2.18 (`#41438`): 밀기 기준 영역 `bar` — 실제 가로 슬라이더 트랙을 우선 고릅니다.
+     * (1.2.19: 이 `bar` 는 **가로 시작·끝**과 트랙 진단용이고, 세로 y 는 [executeSlide] 에서 매칭 글자 중심을 우선합니다.)
      *
-     *  1. [AutoTextSlidePolicy.pickSliderTrack]: 폭 ≥ 화면 55% · 높이 ≤ 화면 18% · 글자 세로 중심 포함인 트랙 중
-     *     글자와 중심이 가장 가깝고 넓은 것.
-     *  2. 폴백: 노드 자체가 폭 45%↑ · 높이 18%↓ 인 가로 영역이면 노드 자체.
-     *  3. 폴백: 글자 세로 중심을 포함하고 폭 45%↑ · 높이 30%↓ 인 가장 가까운 조상.
-     *  4. 그래도 없으면 **글자 노드 자체** — 높이 제한 없이 큰 조상(아래 내용 포함)의 centerY 를 쓰지 않습니다.
+     * 실제 동작 순서:
+     *  1. [AutoTextSlidePolicy.pickSliderTrack]: 폭 ≥ 화면 55% · 높이 ≤ 화면 11% (1.2.18 은 18%) · 글자 세로 중심 포함인
+     *     트랙 중 글자와 중심이 가장 가깝고 넓은 것(글자 노드 자체도 후보에 포함).
+     *  2. 폴백: 노드 자체가 폭 45%↑ · 높이 11%↓ 인 가로 영역이면 노드 자체.
+     *  3. 폴백: 글자 세로 중심을 포함하고 폭 45%↑ · 높이 30%↓ 인 가장 가까운(가까운 조상부터 첫) 조상 —
+     *     아래 여백까지 붙은 컨테이너일 수 있어 [executeSlide] 는 이 경우에도 세로 y 를 글자 중심으로 고정합니다.
+     *  4. 그래도 없으면 **글자 노드 자체** — 큰 조상(아래 내용 포함)의 centerY 를 쓰지 않습니다.
      */
     private fun findSlideBounds(node: AccessibilityNodeInfo, screenW: Float, screenH: Float): Rect {
         val own = Rect()
