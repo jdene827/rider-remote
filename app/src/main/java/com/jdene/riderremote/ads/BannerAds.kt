@@ -1,14 +1,18 @@
 package com.jdene.riderremote.ads
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.gms.ads.AdListener
@@ -17,6 +21,8 @@ import com.google.android.gms.ads.AdSize
 import com.google.android.gms.ads.AdView
 import com.google.android.gms.ads.LoadAdError
 import com.jdene.riderremote.BuildConfig
+import com.jdene.riderremote.data.AdaptiveBannerPolicy
+import kotlin.math.floor
 
 /**
  * 1.1.0: 홈 화면 맨 아래 배너 광고.
@@ -79,48 +85,78 @@ object AdUnits {
     val INTERSTITIAL: String = if (BuildConfig.DEBUG) TEST_INTERSTITIAL else PRODUCTION_INTERSTITIAL
 }
 
-/** 배너 광고 영역의 높이 (AdSize.BANNER = 320x50dp) */
-private val BannerHeight = 50.dp
-
 /**
  * 홈 화면 맨 위에 붙이는 배너 광고.
  *
  * 1.2.10: 로드 전에 높이를 0dp 로 잡아 두면 AdMob SDK 가 "광고를 띄울 공간이 없다"고
- * 판단해 로드를 거부할 수 있습니다(실기기에서 배너가 안 나오던 원인). 그래서 처음부터
- * 가로 전체 × [BannerHeight] (50dp) 크기를 실제로 확보해 두고 `loadAd()` 를 부릅니다.
- * - 광고를 못 받아 온 `onAdFailedToLoad` 일 때만 0dp 로 접힙니다.
- * - 다시 `onAdLoaded` 가 오면 [BannerHeight] 로 펼칩니다.
+ * 판단해 로드를 거부할 수 있습니다(실기기에서 배너가 안 나오던 원인). 그래서 로드 전부터
+ * 실제 크기를 확보해 두고 `loadAd()` 를 부릅니다.
+ *
+ * 1.2.21: 고정 `AdSize.BANNER (320×50dp)` 를 화면 가로폭에 맞춘 **적응형 앵커 배너**로 바꿉니다.
+ * - 가로폭은 `BoxWithConstraints.maxWidth`(실제 배너에 쓸 수 있는 폭) → `screenWidthDp` →
+ *   `DisplayMetrics` 순으로 구해 [AdaptiveBannerPolicy.widthDp] 로 최소 320dp 를 보장합니다.
+ * - `AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, adWidthDp)` 로 AdSize 를
+ *   계산해, 넓은 화면의 양옆 여백과 3줄 광고 문구의 위아래 잘림을 없앱니다.
+ * - 로드 전·`onAdLoaded` 에서는 `adaptiveSize.height.dp` 를 정확히 확보하고,
+ *   `onAdFailedToLoad` 일 때만 0dp 로 접힙니다.
+ * - 화면 회전 등으로 폭이 바뀌면 새 폭의 AdView 를 다시 만듭니다(`key(adWidthDp, orientation)`).
  * - 컴포지션에서 벗어날 때 `destroy()` 로 정리합니다.
  */
 @Composable
 fun HomeBannerAd(modifier: Modifier = Modifier) {
-    var adFailed by remember { mutableStateOf(false) }
-
-    AndroidView(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(if (adFailed) 0.dp else BannerHeight),
-        factory = { context ->
-            AdView(context).apply {
-                setAdSize(AdSize.BANNER)
-                adUnitId = AdUnits.BANNER
-                adListener = object : AdListener() {
-                    override fun onAdLoaded() {
-                        adFailed = false
-                    }
-
-                    override fun onAdFailedToLoad(adError: LoadAdError) {
-                        adFailed = true
-                    }
-                }
-                // 디버그 빌드는 테스트 단위 ID 라 기기 지정 없이도 테스트 광고가 나옵니다.
-                loadAd(AdRequest.Builder().build())
-            }
-        },
-        onRelease = { view ->
-            view.destroy()
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val context = LocalContext.current
+        val configuration = LocalConfiguration.current
+        val orientation = configuration.orientation
+        val metrics = context.resources.displayMetrics
+        val fallbackWidthDp = remember(configuration.screenWidthDp, metrics.widthPixels, metrics.density) {
+            AdaptiveBannerPolicy.fallbackWidthDp(
+                screenWidthDp = configuration.screenWidthDp,
+                displayWidthPx = metrics.widthPixels,
+                density = metrics.density
+            )
         }
-    )
+        val availableWidthDp = if (constraints.hasBoundedWidth && maxWidth.value > 0f) {
+            floor(maxWidth.value).toInt()
+        } else {
+            0
+        }
+        val adWidthDp = AdaptiveBannerPolicy.widthDp(availableWidthDp, fallbackWidthDp)
+        val adaptiveSize = remember(context, adWidthDp, orientation) {
+            AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, adWidthDp)
+        }
+        var adFailed by remember(adWidthDp, orientation) { mutableStateOf(false) }
+        val bannerHeightDp = AdaptiveBannerPolicy.heightDp(adaptiveSize.height, adFailed)
+
+        key(adWidthDp, orientation) {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(bannerHeightDp.dp),
+                factory = { viewContext ->
+                    AdView(viewContext).apply {
+                        setAdSize(adaptiveSize)
+                        adUnitId = AdUnits.BANNER
+                        adListener = object : AdListener() {
+                            override fun onAdLoaded() {
+                                // 성공하면 adaptiveSize.height.dp 를 그대로 확보합니다.
+                                adFailed = false
+                            }
+
+                            override fun onAdFailedToLoad(adError: LoadAdError) {
+                                adFailed = true
+                            }
+                        }
+                        // 디버그 빌드는 테스트 단위 ID 라 기기 지정 없이도 테스트 광고가 나옵니다.
+                        loadAd(AdRequest.Builder().build())
+                    }
+                },
+                onRelease = { view ->
+                    view.destroy()
+                }
+            )
+        }
+    }
 }
 
 /** 종료 확인 창 배너 크기 (AdSize.MEDIUM_RECTANGLE = 300x250dp) */
