@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,9 @@ object AdUnits {
  */
 @Composable
 fun HomeBannerAd(modifier: Modifier = Modifier) {
+    // 1.2.22: UMP 동의가 확정(canRequestAds=true)된 뒤에만 배너 뷰를 만들고 광고를 요청한다.
+    val canRequestAds by ConsentManager.canRequestAds.collectAsState()
+    if (!canRequestAds) return
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val context = LocalContext.current
         val configuration = LocalConfiguration.current
@@ -172,6 +176,9 @@ private val ExitBannerHeight = 250.dp
  */
 @Composable
 fun ExitBannerAd(modifier: Modifier = Modifier) {
+    // 1.2.22: UMP 동의가 확정된 뒤에만 종료 확인 창 배너를 만든다.
+    val canRequestAds by ConsentManager.canRequestAds.collectAsState()
+    if (!canRequestAds) return
     var adFailed by remember { mutableStateOf(false) }
 
     AndroidView(

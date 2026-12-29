@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.22: Google UMP ad privacy settings entry (shown only where REQUIRED) -->
+    <string name="privacy_options_title">Ad privacy settings</string>
+    <string name="privacy_options_desc">Change your privacy choices, such as ad personalization, at any time.</string>
+    <string name="privacy_options_open_failed">Could not open ad privacy settings.</string>
+</resources>

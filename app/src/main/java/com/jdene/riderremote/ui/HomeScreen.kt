@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.format.DateFormat
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +47,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +65,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
+import com.jdene.riderremote.ads.ConsentManager
+import com.jdene.riderremote.ads.findActivity
 import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.ui.theme.RiderAccentTile
 import com.jdene.riderremote.ui.theme.RiderIcons
@@ -142,6 +146,8 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     var showKeyDiag by rememberSaveable { mutableStateOf(false) }
+    // 1.2.22: UMP 가 광고 개인정보 설정 진입점을 요구(REQUIRED)하는 지역에서만 설정 항목을 보여 준다.
+    val privacyOptionsRequired by ConsentManager.privacyOptionsRequired.collectAsState()
 
     // 1.2.16: 바로 앱 설치 여부 — Play 스토어에서 설치하고 돌아오면 '바로 열기' 로 바뀌도록 onResume 마다 다시 확인합니다.
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -284,6 +290,48 @@ fun HomeScreen(
                 onExport = onExportBackup,
                 onImport = onImportBackup
             )
+
+            // 1.2.22: UMP 동의 양식의 '광고 개인정보 설정' 진입점 — REQUIRED(EEA·영국·스위스 등)일 때만 보이고
+            // 한국·미국 등 비대상 지역에서는 숨김. 누르면 공식 UMP 개인정보 옵션 양식을 다시 연다.
+            if (privacyOptionsRequired) {
+                Card(
+                    onClick = {
+                        val activity = context.findActivity()
+                        if (activity != null) {
+                            ConsentManager.showPrivacyOptionsForm(activity) { errorMessage ->
+                                if (errorMessage != null) {
+                                    Toast.makeText(
+                                        context,
+                                        R.string.privacy_options_open_failed,
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    },
+                    shape = CardShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.privacy_options_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.privacy_options_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
 
             // 리모콘 키 입력 진단 — 기본 접힘 아코디언
             Card(

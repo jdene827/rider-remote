@@ -13,7 +13,7 @@ import java.io.File
  *  ① 가로폭 계산 — 실제 측정 폭 우선 · 폴백(screenWidthDp → DisplayMetrics) · 최소 320dp 방어
  *  ② 높이 계산 — 로드 실패 시에만 0dp · 성공/로드 전 adaptive 높이 그대로 · 비정상 0 이하 방어
  *  ③ 소스 가드 — BannerAds.kt 적응형 API·디버그 단위 분기·destroy, ExitBannerAd 300×250 유지,
- *     MainActivity statusBarsPadding 배치, 버전 1.2.21 (47)
+ *     MainActivity statusBarsPadding 배치, 버전 1.2.22 (48)
  */
 class AdaptiveBannerPolicyTest {
 
@@ -145,8 +145,8 @@ class AdaptiveBannerPolicyTest {
         val gradle = locateSource("app/build.gradle.kts")
         assertNotNull(gradle)
         val text = gradle!!.readText()
-        assertTrue(text.contains("versionCode = 47"))
-        assertTrue(text.contains("versionName = \"1.2.21\""))
+        assertTrue(text.contains("versionCode = 48"))
+        assertTrue(text.contains("versionName = \"1.2.22\""))
     }
 
     /** Gradle 단위 테스트 작업 디렉터리(모듈 `app/` 또는 저장소 루트)에서 소스 파일을 찾습니다. */

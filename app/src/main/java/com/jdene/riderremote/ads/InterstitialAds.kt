@@ -56,6 +56,8 @@ object InterstitialAdManager {
     fun showIfReady(activity: Activity) {
         val context = activity.applicationContext
         applicationContext = context
+        // 1.2.22: UMP 동의 전(또는 유럽에서 거부한 경우)에는 전면 광고를 띄우지 않는다.
+        if (!ConsentManager.canRequestAds.value) return
         if (isShowing) return
         val p = prefs(context)
         val now = System.currentTimeMillis()
@@ -93,6 +95,8 @@ object InterstitialAdManager {
 
     private fun loadAd() {
         val context = applicationContext ?: return
+        // 1.2.22: UMP 동의가 확정(canRequestAds=true)된 뒤에만 전면 광고를 불러온다.
+        if (!ConsentManager.canRequestAds.value) return
         if (isLoading || cachedAd != null) return
         isLoading = true
         InterstitialAd.load(

@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.jdene.riderremote.ads.ConsentManager
 import com.jdene.riderremote.ads.HomeBannerAd
 import com.jdene.riderremote.ads.InterstitialAdManager
 import com.jdene.riderremote.ads.RewardedAdManager
@@ -277,6 +278,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 1.2.22: UMP 동의 정보 갱신 → 동의가 필요한 지역(EEA·영국·스위스 등)에서만 공식 동의 양식을 띄운다.
+        // 광고 초기화·요청은 동의가 확정된 뒤 ConsentManager 가드 안에서만 실행된다.
+        ConsentManager.gatherConsent(this)
         store = MacroStore(this)
         // 1.2.10: 1.2.9 이하에서 올라온 설치는 쓰던 버튼 수와 누름 방식을 그대로 유지하게 맞춥니다.
         RewardStore.migrateIfNeeded(this, store)
@@ -299,6 +303,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val lastKey by KeyDiagnostics.last.collectAsState()
             var currentTab by rememberSaveable { mutableStateOf("board") }
+            // 1.2.22: UMP 동의가 확정(canRequestAds=true)되면 그때 미리 받아 둘 광고를 불러온다.
+            val canRequestAds by ConsentManager.canRequestAds.collectAsState()
+            LaunchedEffect(canRequestAds) {
+                if (canRequestAds) {
+                    RewardedAdManager.preload(this@MainActivity)
+                    InterstitialAdManager.preload(this@MainActivity)
+                }
+            }
             // 1.2.14: 다른 앱(바로)·플로팅 버튼에서 보이스 터치 스위치가 바뀌면 설정 화면을 다시 읽습니다.
             val voiceRevision = VoiceStateBus.revision
             LaunchedEffect(voiceRevision) { refreshState() }
