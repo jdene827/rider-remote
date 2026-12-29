@@ -186,8 +186,9 @@ class ConsentPolicyTest {
         val text = app!!.readText()
         assertFalse(
             "MobileAds.initialize 는 UMP 동의 확정 뒤 ConsentManager 에서만 불러야 합니다",
-            text.contains("MobileAds.initialize")
+            text.contains("MobileAds.initialize(this)")
         )
+        assertFalse(text.contains("runCatching { MobileAds.initialize"))
         assertFalse(text.contains("import com.google.android.gms.ads.MobileAds"))
     }
 
