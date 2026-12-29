@@ -8,13 +8,15 @@ import org.junit.Test
 import java.io.File
 
 /**
- * 1.2.22 순수 단위 테스트 — Google UMP 개인정보 동의 팝업(EEA·영국·스위스 포함 정식 배포 준비)
+ * 1.2.22~1.2.23 순수 단위 테스트 — Google UMP 개인정보 동의 팝업(EEA·영국·스위스 포함 정식 배포 준비)
  *
  *  ① 동의 상태 규칙 — 초기에는 광고 차단, 비대상 지역(한국·미국) 즉시 허용, EEA 첫 실행·동의·거부
  *  ② 실패 폴백 — 오프라인 등 갱신 실패 시 저장된 이전 세션 동의만 따르고 앱 기능은 막지 않는다
+ *     (1.2.23: 개인정보 옵션 항목 표시 여부는 false 로 덮어쓰지 않고 직전 상태 유지)
  *  ③ 개인정보 옵션 표시 — REQUIRED 일 때만, UNKNOWN·NOT_REQUIRED 에서는 숨김
  *  ④ 소스 가드 — UMP 4.0.0 의존성·proguard keep, 앱 시작 동의 수집, 배너·전면·보상형 광고 게이트,
- *     설정 화면 '광고 개인정보 설정' 항목(REQUIRED 전용), MobileAds.initialize 단일 경로, 버전 1.2.22 (48)
+ *     설정 화면 '광고 개인정보 설정' 항목(REQUIRED 전용), MobileAds.initialize 단일 경로, 버전 1.2.23 (49),
+ *     접근성 안내문의 보이스 터치 설명·개인정보처리방침 UMP 안내·저장소 정리·VoiceToggleReceiver 유지
  */
 class ConsentPolicyTest {
 
@@ -139,6 +141,55 @@ class ConsentPolicyTest {
         assertTrue(ConsentPolicy.shouldInitializeAds(state, alreadyInitialized = false))
     }
 
+    @Test
+    fun networkFailureKeepsPrivacyOptionsVisibleFromPreviousState() {
+        // 1.2.23: EEA·영국·스위스에서 이미 '광고 개인정보 설정' 항목이 보이던 상태라면
+        // 갱신 실패로 privacyOptionsRequired 를 false 로 덮어쓰지 않고 그대로 유지한다.
+        val before = ConsentPolicy.onConsentInfoUpdated(
+            canRequestAds = false,
+            requirement = PrivacyOptionsRequirement.REQUIRED
+        )
+        val after = ConsentPolicy.onConsentInfoUpdateFailed(
+            storedCanRequestAds = false,
+            previous = before
+        )
+
+        assertFalse(after.canRequestAds)
+        assertTrue(after.privacyOptionsRequired)
+        assertTrue(after.gatheringFinished)
+    }
+
+    @Test
+    fun networkFailureWithStoredConsentKeepsPrivacyOptionsFromPreviousState() {
+        val before = ConsentPolicy.onConsentInfoUpdated(
+            canRequestAds = true,
+            requirement = PrivacyOptionsRequirement.REQUIRED
+        )
+        val after = ConsentPolicy.onConsentInfoUpdateFailed(
+            storedCanRequestAds = true,
+            previous = before
+        )
+
+        assertTrue(after.canRequestAds)
+        assertTrue(after.privacyOptionsRequired)
+        assertTrue(ConsentPolicy.shouldRequestAds(after))
+    }
+
+    @Test
+    fun networkFailureOnNonEeaPreviousStateKeepsPrivacyOptionsHidden() {
+        val before = ConsentPolicy.onConsentInfoUpdated(
+            canRequestAds = true,
+            requirement = PrivacyOptionsRequirement.NOT_REQUIRED
+        )
+        val after = ConsentPolicy.onConsentInfoUpdateFailed(
+            storedCanRequestAds = true,
+            previous = before
+        )
+
+        assertTrue(after.canRequestAds)
+        assertFalse(after.privacyOptionsRequired)
+    }
+
     // ---- ③ 개인정보 옵션 표시 ----
 
     @Test
@@ -159,12 +210,12 @@ class ConsentPolicyTest {
     // ---- ④ 소스 가드 ----
 
     @Test
-    fun source_guard_gradleHasUmpDependencyAndVersion48() {
+    fun source_guard_gradleHasUmpDependencyAndVersion49() {
         val gradle = locateSource("app/build.gradle.kts")
         assertNotNull("app/build.gradle.kts 를 찾지 못했습니다", gradle)
         val text = gradle!!.readText()
-        assertTrue(text.contains("versionCode = 48"))
-        assertTrue(text.contains("versionName = \"1.2.22\""))
+        assertTrue(text.contains("versionCode = 49"))
+        assertTrue(text.contains("versionName = \"1.2.23\""))
         assertTrue(
             "Google UMP 4.0.0 의존성이 있어야 합니다",
             text.contains("com.google.android.ump:user-messaging-platform:4.0.0")
@@ -208,6 +259,11 @@ class ConsentPolicyTest {
         // 실패·오프라인·예외에도 앱 핵심 기능이 막히지 않게 try/catch 로 감싼다.
         assertTrue(text.contains("catch (t: Throwable)"))
         assertTrue(text.contains("ConsentPolicy.onConsentInfoUpdateFailed"))
+        // 1.2.23: 실패 시에도 직전 상태(개인정보 옵션 항목 표시 여부)를 넘겨 유지한다.
+        assertTrue(text.contains("previous = _state.value"))
+        val policy = locateSource("src/main/java/com/jdene/riderremote/data/ConsentPolicy.kt")
+        assertNotNull("ConsentPolicy.kt 를 찾지 못했습니다", policy)
+        assertTrue(policy!!.readText().contains("previous: ConsentUiState"))
         assertTrue(text.contains("fun gatherConsent(activity: Activity)"))
         assertTrue(text.contains("fun showPrivacyOptionsForm(activity: Activity"))
     }
@@ -287,6 +343,86 @@ class ConsentPolicyTest {
         assertTrue(koText.contains("name=\"privacy_options_open_failed\""))
         assertTrue(enText.contains("name=\"privacy_options_title\">Ad privacy settings<"))
         assertTrue(enText.contains("name=\"privacy_options_open_failed\""))
+    }
+
+    // ---- ⑤ 1.2.23 교차검토 정리: 접근성 안내문·정책 문서·저장소 정리·VoiceToggleReceiver 유지 ----
+
+    @Test
+    fun source_guard_disclosureStringsDescribeVoiceTouchInKoreanAndEnglish() {
+        val ko = locateSource("src/main/res/values-ko/strings_disclosure.xml")
+        val en = locateSource("src/main/res/values/strings_disclosure.xml")
+        assertNotNull("한국어 strings_disclosure.xml 를 찾지 못했습니다", ko)
+        assertNotNull("영어 strings_disclosure.xml 를 찾지 못했습니다", en)
+        val koText = ko!!.readText()
+        val enText = en!!.readText()
+        // Play 접근성 선언과 같이 보이스 터치(음성 명령) 실행 계기를 안내문에 적는다.
+        assertTrue(koText.contains("보이스 터치"))
+        assertTrue(koText.contains("VOICE"))
+        assertTrue(koText.contains("상시 듣기"))
+        assertTrue(koText.contains("최종 인식 결과"))
+        assertTrue(enText.contains("Voice Touch"))
+        assertTrue(enText.contains("Always listen"))
+        assertTrue(enText.contains("final speech recognition result"))
+    }
+
+    @Test
+    fun source_guard_privacyPolicyDocumentsMentionUmpAndAdPrivacySettings() {
+        val html = locateSource("docs/privacy-policy.html")
+        val md = locateSource("privacy-policy.md")
+        assertNotNull("docs/privacy-policy.html 를 찾지 못했습니다", html)
+        assertNotNull("privacy-policy.md 를 찾지 못했습니다", md)
+        val htmlText = html!!.readText()
+        val mdText = md!!.readText()
+        for (text in listOf(htmlText, mdText)) {
+            assertTrue(text.contains("Google UMP"))
+            assertTrue(text.contains("광고 개인정보 설정"))
+            assertTrue(text.contains("Ad privacy settings"))
+            assertTrue(text.contains("EEA"))
+        }
+        assertTrue(htmlText.contains("2026년 12월 29일"))
+        assertTrue(htmlText.contains("December 29, 2026"))
+        assertTrue(htmlText.contains("1.2.23"))
+        assertTrue(mdText.contains("2026-12-29"))
+        assertTrue(mdText.contains("1.2.23"))
+    }
+
+    @Test
+    fun source_guard_repoCleanupRemovesCrashDumpAndIgnoresIt() {
+        val gitignore = locateSource(".gitignore")
+        assertNotNull(".gitignore 를 찾지 못했습니다", gitignore)
+        val gi = gitignore!!
+        assertTrue(gi.readText().contains("hs_err_pid*.log"))
+        assertTrue("hs_err_pid46.log 가 아직 남아 있습니다", locateSource("hs_err_pid46.log") == null)
+        assertTrue("루트의 ? 디렉터리가 아직 남아 있습니다", !File(gi.parentFile, "?").exists())
+    }
+
+    @Test
+    fun source_guard_voiceToggleReceiverStaysExportedWithNote() {
+        val manifest = locateSource("src/main/AndroidManifest.xml")
+        val receiver = locateSource("src/main/java/com/jdene/riderremote/service/VoiceToggleReceiver.kt")
+        assertNotNull("AndroidManifest.xml 를 찾지 못했습니다", manifest)
+        assertNotNull("VoiceToggleReceiver.kt 를 찾지 못했습니다", receiver)
+        val manifestText = manifest!!.readText()
+        val nameIndex = manifestText.indexOf("android:name=\".service.VoiceToggleReceiver\"")
+        assertTrue("VoiceToggleReceiver 선언을 찾지 못했습니다", nameIndex >= 0)
+        val before = manifestText.substring(0, nameIndex)
+        val after = manifestText.substring(nameIndex)
+        val receiverTag = after.substring(0, after.indexOf("</receiver>"))
+        val receiverOpen = before.lastIndexOf("<receiver")
+        assertTrue("VoiceToggleReceiver 의 <receiver> 여는 태그를 찾지 못했습니다", receiverOpen >= 0)
+        val noteIndex = before.lastIndexOf("NOTE: 바로(app.baro)와 서명 키가 달라")
+        assertTrue("VoiceToggleReceiver 바로 위에 의도적 설계 NOTE 주석이 있어야 합니다", noteIndex >= 0)
+        assertTrue(noteIndex < receiverOpen)
+        assertTrue("NOTE 주석이 VoiceToggleReceiver 태그 바로 앞에 있어야 합니다", receiverOpen - noteIndex < 500)
+        assertTrue(before.substring(noteIndex, receiverOpen).contains("-->"))
+        assertTrue(after.contains("android:exported=\"true\""))
+        assertFalse(
+            "VoiceToggleReceiver 리시버 태그에 임의의 권한을 걸면 바로 연동이 깨집니다",
+            receiverTag.contains("android:permission")
+        )
+        val receiverText = receiver!!.readText()
+        assertTrue(receiverText.contains("NOTE: 바로(app.baro)와 서명 키가 달라"))
+        assertTrue(receiverText.contains("override fun onReceive("))
     }
 
     /** Gradle 단위 테스트 작업 디렉터리(모듈 `app/` 또는 저장소 루트)에서 소스 파일을 찾습니다. */

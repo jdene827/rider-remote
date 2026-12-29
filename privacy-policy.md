@@ -1,6 +1,6 @@
 # Remote Switch (블루투스 리모콘 스위치) 개인정보처리방침
 
-- 상태: 1.2.14 반영 (시행일 2026-12-24, 공개 URL `https://jdene827g.github.io/rider-remote/privacy.html`과 같은 내용)
+- 상태: 1.2.23 반영 (시행일 2026-12-29, 공개 URL `https://jdene827g.github.io/rider-remote/privacy.html`과 같은 내용)
 - 원본: `docs/privacy-policy.html` (한국어·영어)
 
 ## [KO]
@@ -16,11 +16,11 @@
    - **앱 자체 저장·전송 없음**: 인식된 문장 후보와 매칭 결과는 앱이 켜져 있는 동안 메모리(최근 20건 진단 기록)에만 일시 보관되고, 앱을 닫거나 ‘기록 지우기’를 누르면 사라집니다. 사용자가 등록한 보이스 터치 호출 단어·좌표·저장 당시 화면 크기는 기기 안에만 저장되며, 음성·인식 문장은 광고(Google AdMob)·통계/오류 분석(Firebase)·개발자 서버로 전송하지 않습니다.
    - **음성 명령 시 화면 글자 읽기**: 음성 인식 결과가 들어오면 말한 글자와 같은 화면 버튼·동작을 찾기 위해 현재 열린 앱과 창의 버튼·메뉴 글자(접근성 노드의 text·contentDescription 등)를 기기 안에서만 읽습니다. 읽은 내용은 저장하지 않고 외부로 전송하지 않으며, 화면을 캡처·녹화하지 않습니다(2항과 같은 원칙).
    - **표시와 끄는 방법**: 듣는 동안 상단에 마이크 표시와 ‘보이스 터치 · 듣는 중’ 알림이 뜹니다(Android 14+ 마이크 포그라운드 서비스). 설정 화면에서 보이스 터치 스위치나 상시 듣기 스위치를 끄거나, 듣는 중 VOICE 버튼을 다시 눌러 취소하거나, 기기 설정에서 마이크 권한을 회수하거나 접근성 서비스를 끄면 즉시 멈춥니다. 상시 듣기는 배터리·발열이 늘고 주변 소리를 잘못 알아들을 수 있습니다.
-4. **광고**: 홈 화면 상단 배너와 뒤로가기 종료 확인 창의 배너, 설정 작업(백업·그룹 추가·키 등록)이 끝난 뒤 가끔(최소 5분 간격) 보여 주는 전면 광고, 그리고 사용자가 직접 ‘광고 보고 열기’를 눌렀을 때만 보여 주는 보상형 광고에서 Google AdMob을 사용합니다. Google의 개인정보 처리는 https://policies.google.com/technologies/partner-sites 를 따릅니다. 기기 설정에서 광고 ID를 재설정하거나 맞춤 광고를 끌 수 있습니다.
+4. **광고**: 홈 화면 상단 배너와 뒤로가기 종료 확인 창의 배너, 설정 작업(백업·그룹 추가·키 등록)이 끝난 뒤 가끔(최소 5분 간격) 보여 주는 전면 광고, 그리고 사용자가 직접 ‘광고 보고 열기’를 눌렀을 때만 보여 주는 보상형 광고에서 Google AdMob을 사용합니다. Google의 개인정보 처리는 https://policies.google.com/technologies/partner-sites 를 따릅니다. 기기 설정에서 광고 ID를 재설정하거나 맞춤 광고를 끌 수 있습니다. **유럽 경제 지역(EEA)·영국·스위스 광고 동의(Google UMP)**: 위 지역에서는 앱을 실행할 때 Google UMP(User Messaging Platform) 동의 양식으로 광고를 위한 개인정보(광고 ID·기기 정보·IP 주소·광고 상호작용 정보 등) 사용에 대한 동의를 받습니다. 동의하기 전에는 광고를 요청하지 않으며, 동의 여부와 관계없이 리모콘 매크로·보이스 터치 등 앱 기능은 그대로 사용할 수 있습니다. 동의한 뒤에도 앱 **설정 > ‘광고 개인정보 설정’**(Ad privacy settings)에서 언제든 동의를 다시 변경하거나 철회할 수 있습니다(이 항목은 UMP가 개인정보 옵션이 필요한 지역으로 안내한 경우에만 표시됩니다). 동의 정보 갱신에 실패(오프라인 등)하면 기기에 저장된 이전 동의 상태를 따르며, 동의를 거부해도 앱 기능은 제한되지 않습니다.
 5. **오류 분석 및 통계(Firebase)**: Firebase Analytics·Crashlytics를 사용하며 1항의 정보가 Google로 전송됩니다. 자세한 내용은 https://firebase.google.com/support/privacy , https://policies.google.com/privacy 를 따릅니다.
 6. **보관·삭제**: 매크로·화면 설정·등록 글자·좌표·접근성 동의 여부는 기기 안에만 저장하며 개발자 서버에는 저장하지 않습니다. `android:allowBackup="false"`로 기기 백업에도 포함되지 않으며 앱을 삭제하면 함께 삭제됩니다. 보이스 터치의 음성 인식 문장 후보·매칭 결과는 저장하지 않으며 앱이 실행 중일 때 메모리에만 남습니다. Google로 전송된 정보는 Google의 보관·삭제 정책을 따릅니다.
 7. **아동**: 만 13세 미만을 대상으로 하지 않습니다.
-8. **문의**: jdene827@gmail.com  시행일: 2026-12-24
+8. **문의**: jdene827@gmail.com  시행일: 2026-12-29 (앱 버전 1.2.23)
 
 ## [EN]
 
@@ -35,11 +35,11 @@
    - **No storage or transmission by the app**: recognized candidates and match results stay only in memory while the app is running (the latest 20 diagnostic entries) and disappear when you close the app or tap "Clear history". Voice Touch phrases, coordinates and the saved screen size you register are stored on the device only, and voice or recognized text is not sent to ads (Google AdMob), analytics/crash reporting (Firebase) or the developer's servers.
    - **Reading screen text for voice commands**: when a speech recognition result arrives, the app reads button and menu text (accessibility node text, contentDescription, etc.) of the currently open app and windows on the device only, to find on-screen buttons or actions that match what you said. What it reads is not stored, not transmitted anywhere, and the screen is not captured or recorded (same rule as section 2).
    - **Indicator and how to stop**: while listening, a microphone indicator and a "Voice Touch · listening" notification appear at the top (Android 14+ microphone foreground service). It stops immediately when you turn off the Voice Touch or Always listen switch in settings, cancel with the VOICE button while listening, revoke the microphone permission in device settings, or turn off the accessibility service. Always listen uses more battery and heat and may mishear surrounding sounds.
-4. **Ads**: Google AdMob is used in the banner at the top of the home screen, the banner in the exit confirmation dialog, an interstitial shown occasionally (at least 5 minutes apart) after a settings action (backup, adding a group, registering a key), and a rewarded ad shown only when you choose “Watch ad”. Google's handling of data is described at https://policies.google.com/technologies/partner-sites . You can reset your advertising ID or turn off ad personalization in device settings.
+4. **Ads**: Google AdMob is used in the banner at the top of the home screen, the banner in the exit confirmation dialog, an interstitial shown occasionally (at least 5 minutes apart) after a settings action (backup, adding a group, registering a key), and a rewarded ad shown only when you choose “Watch ad”. Google's handling of data is described at https://policies.google.com/technologies/partner-sites . You can reset your advertising ID or turn off ad personalization in device settings. **Ad consent in the EEA, UK and Switzerland (Google UMP)**: In these regions, the app shows a Google UMP (User Messaging Platform) consent form to ask for your consent to the use of personal data for ads (advertising ID, device information, IP address, ad interaction data, etc.). No ads are requested before you consent, and the app's features — remote macros and Voice Touch — work the same whether you consent or not. After you consent, you can change or withdraw your consent at any time in the app under **Settings > “Ad privacy settings”** (shown only when UMP reports that privacy options are required). If consent information cannot be refreshed (for example, offline), the app follows the previous consent stored on the device. Declining consent does not limit the app's features.
 5. **Crash reporting and analytics (Firebase)**: Uses Firebase Analytics and Crashlytics; the information in section 1 is sent to Google. See https://firebase.google.com/support/privacy and https://policies.google.com/privacy .
 6. **Retention and deletion**: Macros, screen settings, registered text, coordinates and accessibility consent are stored on the device only and not on any developer server. They are excluded from device backup (`android:allowBackup="false"`) and removed when you uninstall the app. Speech recognition candidates and match results from Voice Touch are not stored and remain only in memory while the app is running. Information sent to Google is retained and deleted according to Google's policies.
 7. **Children**: Not directed to children under 13.
-8. **Contact**: jdene827@gmail.com  Effective date: 2026-12-24
+8. **Contact**: jdene827@gmail.com  Effective date: 2026-12-29 (app version 1.2.23)
 
 ## 스토어 제출 체크 메모 (Play Console Data safety · 1.2.8 기준)
 

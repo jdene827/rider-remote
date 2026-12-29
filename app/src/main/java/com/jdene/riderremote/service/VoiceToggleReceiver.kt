@@ -7,6 +7,9 @@ import android.os.Build
 import android.provider.Settings
 import com.jdene.riderremote.data.VoiceTogglePolicy
 
+// NOTE: 바로(app.baro)와 서명 키가 달라 signature 권한을 걸 수 없으며, 바로에서 보이스 터치를 켜고 끄는 연동에 필수이므로 exported=true를 의도적으로 유지합니다. (임의 권한 추가/차단 금지)
+// API 34+ 에서는 신뢰 발신자(바로) 검증(getSentFromPackage)이 allowAlwaysResume(상시 듣기 자동 재개)에만 적용되어 있습니다.
+
 /**
  * 1.2.14: `바로` 플로팅 버튼 등 다른 앱/위젯에서 보내는 보이스 터치 마스터 스위치 토글.
  *

@@ -14,7 +14,7 @@ import java.io.File
  *  ① `onReadyForSpeech()` 2회 진동 가드 — 일반 시작 ON / 상시 듣기 자동 재시작 OFF / 중복 호출 방지
  *  ② 진동 패턴 — 시작 진동(28ms 1회)과 구분되는 35ms · 55ms · 35ms 2회 톡톡
  *  ③ 타이밍 문자열 포맷 — 정상값 · 누락값 · 순서 뒤집힘/음수 방지
- *  ④ 소스 가드 — `VoiceTouchController` 시각 기록·진동·로그 연결, 버전 1.2.22 (48), 옛 앱명 문구 정리
+ *  ④ 소스 가드 — `VoiceTouchController` 시각 기록·진동·로그 연결, 버전 1.2.23 (49), 옛 앱명 문구 정리
  */
 class VoiceReadyTimingPolicyTest {
 
@@ -244,8 +244,8 @@ class VoiceReadyTimingPolicyTest {
         val gradle = locateSource("app/build.gradle.kts")
         assertNotNull("app/build.gradle.kts 를 찾지 못했습니다", gradle)
         val gradleText = gradle!!.readText()
-        assertTrue(gradleText.contains("versionCode = 48"))
-        assertTrue(gradleText.contains("versionName = \"1.2.22\""))
+        assertTrue(gradleText.contains("versionCode = 49"))
+        assertTrue(gradleText.contains("versionName = \"1.2.23\""))
 
         val koDiag = locateSource("src/main/res/values-ko/strings_diag.xml")
         assertNotNull(koDiag)
