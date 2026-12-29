@@ -28,6 +28,7 @@ data class ConsentUiState(
  *  - 개인정보 옵션 진입점은 UMP 가 REQUIRED 라고 답한 지역(EEA·영국·스위스 등)에서만 보여 줍니다.
  *  - 정보 갱신이 실패(오프라인 등)해도 리모콘 매크로·보이스 터치 기능은 아무것도 막지 않고,
  *    SDK 가 보관 중인 이전 세션 동의 상태만 그대로 따릅니다.
+ *  - 1.2.23: 갱신 실패 때 개인정보 옵션 항목 표시 여부를 `false` 로 덮어쓰지 않고 직전 상태를 유지합니다.
  */
 object ConsentPolicy {
 
@@ -50,12 +51,20 @@ object ConsentPolicy {
 
     /**
      * 정보 갱신 실패(네트워크 오류 등) 폴백.
-     * UMP SDK 가 보관 중인 이전 세션 동의 상태([storedCanRequestAds])만 그대로 따른다.
-     * 동의 요구 여부를 알 수 없으므로 개인정보 옵션 항목은 숨기고, 앱 기능은 아무것도 막지 않는다.
+     *
+     * UMP SDK 가 보관 중인 이전 세션 동의 상태([storedCanRequestAds])만 광고 허용 판단에 따르고,
+     * 개인정보 옵션 항목 표시 여부는 직전 상태([previous])를 그대로 유지한다. 앱 기능은 아무것도 막지 않는다.
+     *
+     * 1.2.23: 예전에는 실패할 때마다 `privacyOptionsRequired = false` 로 덮어써서, 일시적인 네트워크
+     * 오류만 나도 EEA·영국·스위스에서 설정의 '광고 개인정보 설정'(동의 다시 열기) 항목이 사라졌다.
+     * 이제는 이미 보이던 항목을 실패 때문에 숨기지 않는다(처음부터 숨김 상태였으면 그대로 숨김).
      */
-    fun onConsentInfoUpdateFailed(storedCanRequestAds: Boolean): ConsentUiState = ConsentUiState(
+    fun onConsentInfoUpdateFailed(
+        storedCanRequestAds: Boolean,
+        previous: ConsentUiState = ConsentUiState()
+    ): ConsentUiState = ConsentUiState(
         canRequestAds = storedCanRequestAds,
-        privacyOptionsRequired = false,
+        privacyOptionsRequired = previous.privacyOptionsRequired,
         gatheringFinished = true
     )
 

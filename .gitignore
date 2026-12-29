@@ -23,3 +23,6 @@ captures/
 
 # Kotlin
 .kotlin/
+
+# JVM 크래시 로그 (커밋 금지)
+hs_err_pid*.log

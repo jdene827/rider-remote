@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
  *   광고 요청(상단 배너·종료 배너·전면·보상형)은 [canRequestAds] 가드 뒤에서만 한다.
  * - 네트워크 오류 등으로 실패하거나 SDK 호출이 예외를 던져도 앱 기능(리모콘 매크로·보이스 터치)은
  *   전혀 막지 않고, SDK 가 보관 중인 이전 세션 동의 상태만 따른다.
+ * - 1.2.23: 갱신 실패 시 '광고 개인정보 설정' 항목 표시 여부는 직전 상태([state])를 그대로 유지한다.
  */
 object ConsentManager {
     private const val TAG = "QuickTouchConsent"
@@ -122,15 +123,26 @@ object ConsentManager {
                     // 실패(네트워크 오류 등)는 다음 실행·재생성 때 다시 시도할 수 있게 남겨 둔다.
                     gatheringAttempted = false
                     Log.w(TAG, "Consent info update failed: ${requestError.errorCode} ${requestError.message}")
-                    // 실패해도 앱 기능은 막지 않는다. SDK 가 보관한 이전 세션 상태만 따른다.
-                    applyState(ConsentPolicy.onConsentInfoUpdateFailed(storedCanRequestAds = storedCanRequestAds(info)))
+                    // 실패해도 앱 기능은 막지 않는다. SDK 가 보관한 이전 세션 상태만 따르고,
+                    // '광고 개인정보 설정' 항목 표시 여부는 직전 상태를 유지한다(1.2.23).
+                    applyState(
+                        ConsentPolicy.onConsentInfoUpdateFailed(
+                            storedCanRequestAds = storedCanRequestAds(info),
+                            previous = _state.value
+                        )
+                    )
                 }
             )
         } catch (t: Throwable) {
             inFlight = false
             gatheringAttempted = false
             Log.w(TAG, "Consent info update threw", t)
-            applyState(ConsentPolicy.onConsentInfoUpdateFailed(storedCanRequestAds = storedCanRequestAds(info)))
+            applyState(
+                ConsentPolicy.onConsentInfoUpdateFailed(
+                    storedCanRequestAds = storedCanRequestAds(info),
+                    previous = _state.value
+                )
+            )
         }
     }
 

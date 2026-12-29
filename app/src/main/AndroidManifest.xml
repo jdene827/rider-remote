@@ -127,6 +127,8 @@
           `com.jdene.riderremote.ACTION_TOGGLE_VOICE` 브로드캐스트로 켜고 끕니다.
           패키지가 달라도 같은 액션 이름을 쓰며, 보내는 쪽에서 setPackage(...)로 대상 패키지를 지정합니다.
         -->
+        <!-- NOTE: 바로(app.baro)와 서명 키가 달라 signature 권한을 걸 수 없으며, 바로에서 보이스 터치를 켜고 끄는 연동에 필수이므로 exported=true를 의도적으로 유지합니다. (임의 권한 추가/차단 금지) -->
+        <!-- API 34+ 에서는 신뢰 발신자(바로) 검증이 allowAlwaysResume(상시 듣기 자동 재개)에만 적용되어 있습니다(VoiceTogglePolicy). -->
         <receiver
             android:name=".service.VoiceToggleReceiver"
             android:exported="true">
