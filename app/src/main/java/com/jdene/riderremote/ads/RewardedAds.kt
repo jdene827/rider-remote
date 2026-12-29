@@ -59,6 +59,16 @@ object RewardedAdManager {
             return
         }
         applicationContext = activity.applicationContext
+        // 1.2.22: UMP 동의가 확정되기 전(또는 유럽에서 거부한 경우)에는 보상형 광고를 요청하지 않는다.
+        if (!ConsentManager.canRequestAds.value) {
+            Toast.makeText(
+                activity,
+                activity.getString(R.string.rewarded_ad_load_fail),
+                Toast.LENGTH_SHORT
+            ).show()
+            onFinished()
+            return
+        }
         val request = Request(WeakReference(activity), onRewardEarned, onFinished)
         val ad = cachedAd
         if (ad != null) {
@@ -72,6 +82,20 @@ object RewardedAdManager {
 
     private fun loadAd() {
         val context = applicationContext ?: return
+        // 1.2.22: UMP 동의 전에는 보상형 광고를 불러오지 않는다.
+        if (!ConsentManager.canRequestAds.value) {
+            val request = pendingRequest
+            pendingRequest = null
+            if (request != null) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.rewarded_ad_load_fail),
+                    Toast.LENGTH_SHORT
+                ).show()
+                request.onFinished()
+            }
+            return
+        }
         if (isLoading || cachedAd != null) return
         isLoading = true
         RewardedAd.load(

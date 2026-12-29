@@ -48,6 +48,11 @@
     public static final ** *;
 }
 
+# --- Google UMP(User Messaging Platform) — 개인정보 동의 양식 (1.2.22) ---
+# UMP SDK 가 동의 정보 갱신·양식 표시 콜백과 내부 이름을 바꾸지 않도록 해당 패키지만 유지합니다.
+# (`com.google.android.ump` 패키지는 작고, 이 한 줄이 R8 축소·난독화 점수에 미치는 영향은 미미합니다.)
+-keep class com.google.android.ump.** { *; }
+
 # --- 참고: 라이브러리 ---
 # Firebase(Analytics·Crashlytics), Play Services Ads(AdMob), AndroidX(Compose·Lifecycle·Activity),
 # Kotlin stdlib/coroutines 는 각 AAR 의 consumer ProGuard 규칙을 그대로 따릅니다. 여기서 다시 keep 하지 않습니다.

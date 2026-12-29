@@ -18,8 +18,8 @@ android {
         minSdk = 26
         @Suppress("OldTargetApi")
         targetSdk = 36
-        versionCode = 47
-        versionName = "1.2.21"
+        versionCode = 48
+        versionName = "1.2.22"
 
         vectorDrawables { useSupportLibrary = true }
     }
@@ -132,6 +132,9 @@ dependencies {
     // 1.1.0: 홈 화면 맨 아래 배너 광고(Google Mobile Ads).
     // 광고는 홈 화면 한 곳에서만 부르고, 접근성 서비스·오버레이·매크로 실행 흐름에는 넣지 않습니다.
     implementation("com.google.android.gms:play-services-ads:23.6.0")
+
+    // 1.2.22: Google UMP(User Messaging Platform) — EEA·영국·스위스 동의 양식과 광고 개인정보 설정
+    implementation("com.google.android.ump:user-messaging-platform:4.0.0")
 
     debugImplementation(libs.androidx.ui.tooling)
 
