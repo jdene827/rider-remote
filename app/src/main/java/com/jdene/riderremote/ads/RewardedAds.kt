@@ -26,7 +26,10 @@ object RewardedAdManager {
     private data class Request(
         val activityReference: WeakReference<Activity>,
         val onRewardEarned: () -> Unit,
-        val onFinished: () -> Unit
+        val onFinished: () -> Unit,
+        val onDismissedWithoutReward: (() -> Unit)? = null,
+        val loadFailMessageRes: Int = R.string.rewarded_ad_load_fail,
+        val showFailMessageRes: Int = R.string.rewarded_ad_show_fail
     )
 
     private var cachedAd: RewardedAd? = null
@@ -48,11 +51,20 @@ object RewardedAdManager {
      *
      * @param onRewardEarned 광고를 끝까지 봐서 보상을 받았을 때 한 번 부릅니다.
      * @param onFinished 광고가 닫혔거나(보상 여부와 무관) 보여 주지 못했을 때 부릅니다.
+     * @param onDismissedWithoutReward 1.2.24: 광고가 열렸지만 끝까지 보지 않고 닫았을 때만 부릅니다.
+     *   (불러오기·표시 실패 때는 대신 실패 토스트가 뜨고 이 콜백은 불리지 않습니다.)
+     * @param onLoading 1.2.24: 미리 받아 둔 광고가 없어 지금 불러오기 시작할 때 부릅니다.
+     * @param loadFailMessageRes 불러오기 실패·동의 전에 띄울 토스트 문구(기본: 보상형 안내)
+     * @param showFailMessageRes 표시 실패 때 띄울 토스트 문구(기본: 보상형 안내)
      */
     fun show(
         activity: Activity,
         onRewardEarned: () -> Unit,
-        onFinished: () -> Unit = {}
+        onFinished: () -> Unit = {},
+        onDismissedWithoutReward: (() -> Unit)? = null,
+        onLoading: (() -> Unit)? = null,
+        loadFailMessageRes: Int = R.string.rewarded_ad_load_fail,
+        showFailMessageRes: Int = R.string.rewarded_ad_show_fail
     ) {
         if (isShowing || pendingRequest != null) {
             onFinished()
@@ -63,19 +75,27 @@ object RewardedAdManager {
         if (!ConsentManager.canRequestAds.value) {
             Toast.makeText(
                 activity,
-                activity.getString(R.string.rewarded_ad_load_fail),
+                activity.getString(loadFailMessageRes),
                 Toast.LENGTH_SHORT
             ).show()
             onFinished()
             return
         }
-        val request = Request(WeakReference(activity), onRewardEarned, onFinished)
+        val request = Request(
+            WeakReference(activity),
+            onRewardEarned,
+            onFinished,
+            onDismissedWithoutReward,
+            loadFailMessageRes,
+            showFailMessageRes
+        )
         val ad = cachedAd
         if (ad != null) {
             cachedAd = null
             present(ad, request)
         } else {
             pendingRequest = request
+            onLoading?.invoke()
             loadAd()
         }
     }
@@ -89,7 +109,7 @@ object RewardedAdManager {
             if (request != null) {
                 Toast.makeText(
                     context,
-                    context.getString(R.string.rewarded_ad_load_fail),
+                    context.getString(request.loadFailMessageRes),
                     Toast.LENGTH_SHORT
                 ).show()
                 request.onFinished()
@@ -121,7 +141,7 @@ object RewardedAdManager {
                         pendingRequest = null
                         Toast.makeText(
                             context,
-                            context.getString(R.string.rewarded_ad_load_fail),
+                            context.getString(request.loadFailMessageRes),
                             Toast.LENGTH_SHORT
                         ).show()
                         request.onFinished()
@@ -151,13 +171,14 @@ object RewardedAdManager {
 
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
+                if (!rewarded) request.onDismissedWithoutReward?.invoke()
                 finish(reloadNextAd = true)
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
                 Toast.makeText(
                     activity,
-                    activity.getString(R.string.rewarded_ad_show_fail),
+                    activity.getString(request.showFailMessageRes),
                     Toast.LENGTH_SHORT
                 ).show()
                 finish(reloadNextAd = true)
@@ -174,7 +195,7 @@ object RewardedAdManager {
         } catch (_: RuntimeException) {
             Toast.makeText(
                 activity,
-                activity.getString(R.string.rewarded_ad_show_fail),
+                activity.getString(request.showFailMessageRes),
                 Toast.LENGTH_SHORT
             ).show()
             finish(reloadNextAd = true)

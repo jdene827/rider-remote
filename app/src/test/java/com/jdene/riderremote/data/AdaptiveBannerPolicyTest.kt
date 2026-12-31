@@ -145,8 +145,8 @@ class AdaptiveBannerPolicyTest {
         val gradle = locateSource("app/build.gradle.kts")
         assertNotNull(gradle)
         val text = gradle!!.readText()
-        assertTrue(text.contains("versionCode = 49"))
-        assertTrue(text.contains("versionName = \"1.2.23\""))
+        assertTrue(text.contains("versionCode = 50"))
+        assertTrue(text.contains("versionName = \"1.2.24\""))
     }
 
     /** Gradle 단위 테스트 작업 디렉터리(모듈 `app/` 또는 저장소 루트)에서 소스 파일을 찾습니다. */

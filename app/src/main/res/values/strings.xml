@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RemoteKey &amp; Voice</string>
-    <string name="accessibility_service_label">RemoteKey &amp; Voice · Key detection</string>
-    <string name="accessibility_description">An accessibility helper tool that runs actions you set up (tap, swipe, find and tap a text button you registered in the currently open app and windows, launch an app) when you press a paired Bluetooth remote button (Play, Previous, Next, Volume). When the window changes it checks only the current app\'s package name to load the button layout assigned to that app; touch macros run only when you press a remote button, with no automatic repetition or autonomous clicking. Device body buttons are not affected.</string>
+    <string name="accessibility_service_label">RemoteKey &amp; Voice · Remote keys &amp; Voice Touch</string>
+    <string name="accessibility_description">An accessibility helper tool that runs actions you set up (tap, swipe, find and tap a text button you registered in the currently open app and windows, launch an app, go back) when you press a paired Bluetooth remote button (Play, Previous, Next, Volume) or when a final speech recognition result arrives through Voice Touch (voice commands). Voice Touch works with the phone microphone alone, with no external Bluetooth device required. When the window changes it checks only the current app\'s package name to load the button layout assigned to that app; touch macros run only when you press a remote button or when a final speech result arrives, with no automatic repetition or autonomous clicking. Device body buttons are not affected.</string>
 
     <!-- Common -->
     <string name="common_confirm">Confirm</string>
@@ -23,7 +23,7 @@
     <string name="tab_settings">Settings</string>
 
     <!-- Home -->
-    <string name="home_title">Remote Switch</string>
+    <string name="home_title">RemoteKey &amp; Voice</string>
     <string name="home_status_accessibility">Accessibility</string>
     <string name="home_status_overlay">Overlay</string>
     <string name="home_status_visual">Visual</string>
