@@ -64,7 +64,7 @@ object MacroBackup {
         /** JSON 이 아님 (빈 파일 포함) */
         NOT_JSON,
 
-        /** JSON 이지만 Remote Switch 백업 파일이 아님 */
+        /** JSON 이지만 퀵터치 백업 파일이 아님 */
         WRONG_FORMAT,
 
         /** 백업 파일이지만 매크로가 하나도 없음 */

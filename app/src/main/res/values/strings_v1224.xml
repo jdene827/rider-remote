@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.2.24: ☕ Watch an ad to support the developer (reuses the existing rewarded ad unit · no reward or unlock) -->
+    <string name="support_ad_button">☕ Watch an ad to support the developer</string>
+    <string name="support_ad_subtitle">No reward or unlock — just a big help to the developer</string>
+    <string name="support_ad_loading">Loading ad…</string>
+    <string name="support_ad_done">You watched the whole ad. Thanks for supporting the developer ☕</string>
+    <string name="support_ad_not_watched">You didn\'t watch the whole ad, so the support wasn\'t sent.</string>
+    <string name="support_ad_unavailable">Can\'t load an ad right now. Please try again in a moment.</string>
+</resources>

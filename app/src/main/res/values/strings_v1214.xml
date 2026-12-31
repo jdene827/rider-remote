@@ -211,7 +211,7 @@
     <string name="voice_toggle_blocked_no_service">Turn on the accessibility service first</string>
     <string name="voice_toggle_failed">Could not turn on Voice Touch: %1$s</string>
 
-    <!-- Floating ON/OFF button of Remote Switch itself -->
+    <!-- Floating ON/OFF button of QuickTouch itself -->
     <string name="home_voice_floating_title">Show floating ON/OFF button</string>
     <string name="home_voice_floating_desc_on">On · A small mic button floats at one side of the screen. Tap to toggle Voice Touch, drag to move it.</string>
     <string name="home_voice_floating_desc_off">Off · Default OFF. Turn on to toggle Voice Touch right over other apps.</string>

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
@@ -66,6 +67,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
 import com.jdene.riderremote.ads.ConsentManager
+import com.jdene.riderremote.ads.RewardedAdManager
 import com.jdene.riderremote.ads.findActivity
 import com.jdene.riderremote.data.LastKeyReport
 import com.jdene.riderremote.ui.theme.RiderAccentTile
@@ -211,8 +213,8 @@ fun HomeScreen(
                 StatusPill(label = stringResource(R.string.home_status_mic), on = micPermissionGranted)
             }
 
-            // 1.1.1: 이 앱은 외부 블루투스 리모콘/스위치가 있어야 동작한다는 필수 안내
-            RequiredRemoteBanner()
+            // 1.2.24: 리모콘·보이스 터치 안내 — 외부 블루투스 기기 없이도 보이스 터치로 조작할 수 있음을 함께 알립니다.
+            RemoteVoiceGuideBanner()
 
             if (!accessibilityEnabled || !overlayAllowed) {
                 PermissionBanner(
@@ -332,6 +334,9 @@ fun HomeScreen(
                     }
                 }
             }
+
+            // 1.2.24: ☕ 광고 1회 보고 개발자 응원하기 — 보상·기능 해제 없음, 기존 보상형 광고 단위 재사용
+            SupportAdCard()
 
             // 리모콘 키 입력 진단 — 기본 접힘 아코디언
             Card(
@@ -613,10 +618,13 @@ private fun deviceText(report: LastKeyReport): String {
 private fun timeText(atMillis: Long): String = DateFormat.format("HH:mm:ss", atMillis).toString()
 
 /**
- * 1.1.1: 외부 블루투스 리모콘/스위치가 없으면 이 앱이 아무 것도 하지 않는다는 필수 안내입니다.
+ * 1.2.24: 리모콘·보이스 터치 안내 배너.
+ *
+ * 1.1.1의 `외부 블루투스 리모콘 필요` 경고를 대신해, 리모콘 버튼 매크로뿐 아니라
+ * 외부 기기 없이도 보이스 터치(상시 듣기·플로팅 버튼)로 화면을 조작할 수 있다는 점을 안내합니다.
  */
 @Composable
-private fun RequiredRemoteBanner() {
+private fun RemoteVoiceGuideBanner() {
     Surface(
         shape = ButtonShape,
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
@@ -629,7 +637,7 @@ private fun RequiredRemoteBanner() {
             verticalAlignment = Alignment.Top
         ) {
             Icon(
-                Icons.Filled.Warning,
+                Icons.Filled.Info,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
@@ -656,6 +664,62 @@ private fun RequiredRemoteBanner() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+/**
+ * 1.2.24: ☕ 광고 1회 보고 개발자 응원하기 카드.
+ *
+ * 보상이나 기능 해제는 없고, 기존 보상형 광고 단위(`AdUnits.REWARDED`)를 그대로 재사용해 광고를 한 번 보여 줍니다.
+ * 미리 받아 둔 광고가 없으면 '광고 불러오는 중…' 토스트를, 불러오기·표시 실패나 UMP 동의 전에는
+ * 짧은 안내 토스트를 띄우고, 끝까지 보면 감사 토스트를, 중간에 닫으면 아쉬움 토스트를 띄웁니다.
+ */
+@Composable
+private fun SupportAdCard() {
+    val context = LocalContext.current
+    Card(
+        onClick = {
+            val activity = context.findActivity()
+            if (activity == null) {
+                Toast.makeText(context, R.string.support_ad_unavailable, Toast.LENGTH_SHORT).show()
+            } else {
+                RewardedAdManager.show(
+                    activity = activity,
+                    onRewardEarned = {
+                        Toast.makeText(context, R.string.support_ad_done, Toast.LENGTH_SHORT).show()
+                    },
+                    onDismissedWithoutReward = {
+                        Toast.makeText(context, R.string.support_ad_not_watched, Toast.LENGTH_SHORT).show()
+                    },
+                    onLoading = {
+                        Toast.makeText(context, R.string.support_ad_loading, Toast.LENGTH_SHORT).show()
+                    },
+                    loadFailMessageRes = R.string.support_ad_unavailable,
+                    showFailMessageRes = R.string.support_ad_unavailable
+                )
+            }
+        },
+        shape = CardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.support_ad_button),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = stringResource(R.string.support_ad_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

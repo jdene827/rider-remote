@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_diag_empty_hint">If this stays unchanged, the accessibility service is not receiving remote key events.</string>
-    <string name="home_required_remote_title">External Bluetooth remote required</string>
-    <string name="home_required_remote_message">An external Bluetooth remote or switch device is required for this app to work.</string>
-    <string name="home_required_remote_hint">Pair the remote in Bluetooth settings first, then pick it under Target Remote Device below.</string>
+    <string name="home_required_remote_title">Remote &amp; Voice Touch Guide</string>
+    <string name="home_required_remote_message">Pair a Bluetooth remote/switch for button macros, or use Voice Touch (Always listen / floating mic) to control your screen by voice with no external device required.</string>
+    <string name="home_required_remote_hint">When using a remote, pair it in Bluetooth settings and select it below.</string>
     <string name="home_macro_run_now">Run now</string>
     <string name="home_backup_title">Macro backup</string>
     <string name="home_backup_desc">Save your macros and screen settings as one JSON file, and bring them back on a new phone.</string>
