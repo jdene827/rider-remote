@@ -10,7 +10,8 @@ package com.jdene.riderremote.data
 object DailyActivationPolicy {
     const val ACTIVATION_DURATION_MS: Long = 24L * 60L * 60L * 1000L
 
-    fun isActive(lastOpenedAtMs: Long, nowMs: Long): Boolean {
+    fun isActive(lastOpenedAtMs: Long, nowMs: Long, manualEnabled: Boolean = true): Boolean {
+        if (!manualEnabled) return false
         if (lastOpenedAtMs <= 0L) return false
         val elapsed = nowMs - lastOpenedAtMs
         return elapsed in 0L until ACTIVATION_DURATION_MS

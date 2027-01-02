@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -214,22 +215,58 @@ fun HomeScreen(
                 StatusPill(label = stringResource(R.string.home_status_overlay), on = overlayAllowed)
                 StatusPill(label = stringResource(R.string.home_status_mic), on = micPermissionGranted)
             }
-            // 1.2.26 (#120): 하루 1회 앱 접속 24시간 활성화 상태 배지 (광고 없음)
-            val nowMs = remember { System.currentTimeMillis() }
+            // 1.2.26 (#120): 배터리 절약 안내 및 수동 ON/OFF 토글 (24시간 미접속 시 자동 일시정지)
+            var manualEnabled by remember { mutableStateOf(DailyActivationStore.isManualEnabled(context)) }
+            val nowMs = remember(manualEnabled) { System.currentTimeMillis() }
             val lastOpenedAtMs = remember(nowMs) { DailyActivationStore.lastOpenedAtMs(context) }
-            val dailyActive = DailyActivationPolicy.isActive(lastOpenedAtMs, nowMs)
-            StatusPill(
-                label = if (dailyActive) {
-                    stringResource(
-                        R.string.daily_activation_badge_active,
-                        DailyActivationPolicy.remainingHours(lastOpenedAtMs, nowMs),
-                        DailyActivationPolicy.remainingMinutes(lastOpenedAtMs, nowMs)
+            val dailyActive = DailyActivationPolicy.isActive(lastOpenedAtMs, nowMs, manualEnabled)
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.daily_activation_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(R.string.daily_activation_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        StatusPill(
+                            label = if (dailyActive) {
+                                stringResource(
+                                    R.string.daily_activation_badge_active,
+                                    DailyActivationPolicy.remainingHours(lastOpenedAtMs, nowMs),
+                                    DailyActivationPolicy.remainingMinutes(lastOpenedAtMs, nowMs)
+                                )
+                            } else {
+                                stringResource(R.string.daily_activation_badge_expired)
+                            },
+                            on = dailyActive
+                        )
+                    }
+                    Switch(
+                        checked = manualEnabled,
+                        onCheckedChange = { checked ->
+                            manualEnabled = checked
+                            DailyActivationStore.setManualEnabled(context, checked)
+                            if (checked) {
+                                DailyActivationStore.recordAppOpened(context)
+                            }
+                        }
                     )
-                } else {
-                    stringResource(R.string.daily_activation_badge_expired)
-                },
-                on = dailyActive
-            )
+                }
+            }
 
             // 1.2.24: 리모콘·보이스 터치 안내 — 외부 블루투스 기기 없이도 보이스 터치로 조작할 수 있음을 함께 알립니다.
             RemoteVoiceGuideBanner()

@@ -58,4 +58,9 @@ class DailyActivationPolicyTest {
         assertEquals(20, DailyActivationPolicy.remainingHours(base, now))
         assertEquals(45, DailyActivationPolicy.remainingMinutes(base, now))
     }
+
+    @Test
+    fun manualDisabled_isInactiveEvenWhenRecentlyOpened() {
+        assertFalse(DailyActivationPolicy.isActive(base, base, manualEnabled = false))
+    }
 }
