@@ -67,6 +67,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.jdene.riderremote.BuildConfig
 import com.jdene.riderremote.R
 import com.jdene.riderremote.ads.ConsentManager
+import com.jdene.riderremote.data.DailyActivationPolicy
+import com.jdene.riderremote.data.DailyActivationStore
 import com.jdene.riderremote.ads.RewardedAdManager
 import com.jdene.riderremote.ads.findActivity
 import com.jdene.riderremote.data.LastKeyReport
@@ -212,6 +214,22 @@ fun HomeScreen(
                 StatusPill(label = stringResource(R.string.home_status_overlay), on = overlayAllowed)
                 StatusPill(label = stringResource(R.string.home_status_mic), on = micPermissionGranted)
             }
+            // 1.2.26 (#120): 하루 1회 앱 접속 24시간 활성화 상태 배지 (광고 없음)
+            val nowMs = remember { System.currentTimeMillis() }
+            val lastOpenedAtMs = remember(nowMs) { DailyActivationStore.lastOpenedAtMs(context) }
+            val dailyActive = DailyActivationPolicy.isActive(lastOpenedAtMs, nowMs)
+            StatusPill(
+                label = if (dailyActive) {
+                    stringResource(
+                        R.string.daily_activation_badge_active,
+                        DailyActivationPolicy.remainingHours(lastOpenedAtMs, nowMs),
+                        DailyActivationPolicy.remainingMinutes(lastOpenedAtMs, nowMs)
+                    )
+                } else {
+                    stringResource(R.string.daily_activation_badge_expired)
+                },
+                on = dailyActive
+            )
 
             // 1.2.24: 리모콘·보이스 터치 안내 — 외부 블루투스 기기 없이도 보이스 터치로 조작할 수 있음을 함께 알립니다.
             RemoteVoiceGuideBanner()

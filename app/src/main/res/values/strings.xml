@@ -216,4 +216,8 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
     <string name="app_quick_tmap">T map</string>
     <string name="app_quick_kakao">Kakao Navi</string>
     <string name="app_quick_naver">Naver Map</string>
+    <!-- Daily Activation (1.2.26) -->
+    <string name="daily_activation_required_toast">Please open QuickTouch once today to activate for 24 hours.</string>
+    <string name="daily_activation_badge_active">Active · %1$dh %2$dm left</string>
+    <string name="daily_activation_badge_expired">Inactive · Open app to activate 24h</string>
 </resources>
