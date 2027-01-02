@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -278,6 +280,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 1.2.25 (#118): 안드로이드 11·17 등 일부 기기 환경에서 Activity 소속 윈도우/컨텐츠 뷰 그룹이
+        // 아직 완전히 인플레이트되기 전 setContent 호출 시 NullPointerException 이 발생하는 문제를 막기 위해
+        // android.R.id.content 뷰 그룹이 없으면 루트 프레임 레이아웃을 안전하게 채워 넣습니다.
+        if (findViewById<ViewGroup>(android.R.id.content) == null) {
+            runCatching {
+                val fallbackContent = FrameLayout(this).apply { id = android.R.id.content }
+                setContentView(fallbackContent)
+            }
+        }
         // 1.2.22: UMP 동의 정보 갱신 → 동의가 필요한 지역(EEA·영국·스위스 등)에서만 공식 동의 양식을 띄운다.
         // 광고 초기화·요청은 동의가 확정된 뒤 ConsentManager 가드 안에서만 실행된다.
         ConsentManager.gatherConsent(this)
