@@ -58,6 +58,7 @@ import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
 import com.jdene.riderremote.data.BoardLayout
+import com.jdene.riderremote.data.DailyActivationStore
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.GroupColors
 import com.jdene.riderremote.data.GroupStateBus
@@ -282,8 +283,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DailyActivationStore.recordAppOpened(this)
         // 1.2.25 (#118): 일부 기기(Android 11·17 등)에서 setContent 호출 전 content 뷰 그룹이 비어
-        // NullPointerException 이 나는 문제를 방어하고, 재발 시 원인 파악을 위해 상태 키와 실패 로그를 남깁니다.
+        // NullPointerException 인 문제를 방어하고, 재발 시 원인 파악을 위해 상태 키와 실패 로그를 남깁니다.
         val decor = runCatching { window?.decorView }.getOrNull()
         val contentBefore = runCatching { findViewById<ViewGroup>(android.R.id.content) }.getOrNull()
         val crashlytics = runCatching { FirebaseCrashlytics.getInstance() }.getOrNull()
@@ -313,7 +315,7 @@ class MainActivity : ComponentActivity() {
         RewardedAdManager.preload(this)
         // 1.2.10: 설정 작업 뒤에 띄우는 전면 광고도 미리 받아 둡니다(첫 실행 쿨타임 시작 포함).
         InterstitialAdManager.preload(this)
-        consumedAimSeq = store.appliedAimSeq
+        consumedAimSeq = store.aimSeq
 
         // 다른 앱 화면에 가서 좌표를 찍고 돌아올 때 앱이 다시 만들어져도 편집 중이던 매크로를 되살립니다.
         if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_SHOW_EDIT, false)) {
@@ -366,7 +368,7 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .statusBarsPadding()
                     ) {
-                        // 1.2.0: 광고 배너는 앱 전체에서 한 개, 보드·설정 두 탭 모두에서 보이는 자리(탭 바 바로 위)에 놓습니다.
+                        // 1.2.0: 광고 배너는 앱 전체에서 하나, 보드·설정 두 탭 모두에서 보이는 자리(탭 바 바로 위)에 놓습니다.
                         // 1.2.10: 탭 바 위 → 앱 최상단(상단 타이틀·콘텐츠 위)으로 옮깁니다.
                         // 1.2.1: 꾸미기 모드에서는 슬롯 핸들을 누리지 않도록 배너를 숨깁니다.
                         if (!(currentTab == "board" && boardDraft.value != null)) {
@@ -981,6 +983,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        DailyActivationStore.recordAppOpened(this)
         OwnAppState.isForeground = true
         refreshState()
         replayAimCaptureIfNeeded()
@@ -1117,7 +1120,7 @@ class MainActivity : ComponentActivity() {
 
     /**
      * 1.2.10: 앱별 그룹을 추가하기 전에 무료 상한(기본 1개 + 광고로 늘린 수)을 확인합니다.
-     * 상한에 닿았으면 보상형 광고 안내를 띄우고, 광고를 끝까지 본 뒤에만 [onGranted] 를 부릅니다.
+     * 상한에 닿았으면 보상형 광고 안내를 띄우고, 광고를 끝까지 본 뒤에만 [onGranted] 를 봅니다.
      * (`viaReward = true` 면 방금 보상형 광고를 봤으므로 이어서 전면 광고는 띄우지 않습니다.)
      */
     private fun ensureAppGroupAllowance(onGranted: (viaReward: Boolean) -> Unit) {
