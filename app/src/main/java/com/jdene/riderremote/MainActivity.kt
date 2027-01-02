@@ -57,6 +57,7 @@ import com.jdene.riderremote.data.ActionType
 import com.jdene.riderremote.data.AimBus
 import com.jdene.riderremote.data.AimCapture
 import com.jdene.riderremote.data.AimSlot
+import com.jdene.riderremote.data.DailyActivationStore
 import com.jdene.riderremote.data.BoardLayout
 import com.jdene.riderremote.data.DisplayGeometry
 import com.jdene.riderremote.data.GroupColors
@@ -307,6 +308,8 @@ class MainActivity : ComponentActivity() {
         // 광고 초기화·요청은 동의가 확정된 뒤 ConsentManager 가드 안에서만 실행된다.
         ConsentManager.gatherConsent(this)
         store = MacroStore(this)
+        // 1.2.26 (#120): 앱 본체를 열면 광고 없이 24시간 활성화
+        DailyActivationStore.recordAppOpened(this)
         // 1.2.10: 1.2.9 이하에서 올라온 설치는 쓰던 버튼 수와 누름 방식을 그대로 유지하게 맞춥니다.
         RewardStore.migrateIfNeeded(this, store)
         // 1.2.10: 보상형 광고를 하나 미리 받아 둡니다.
@@ -982,6 +985,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         OwnAppState.isForeground = true
+        DailyActivationStore.recordAppOpened(this)
         refreshState()
         replayAimCaptureIfNeeded()
         syncVoiceFloatingButton()

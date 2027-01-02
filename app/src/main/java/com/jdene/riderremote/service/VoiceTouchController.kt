@@ -19,7 +19,10 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.jdene.riderremote.R
+import com.jdene.riderremote.data.DailyActivationStore
 import com.jdene.riderremote.data.KeyDiagnostics
 import com.jdene.riderremote.data.MacroStore
 import com.jdene.riderremote.data.VoiceAlwaysPolicy
@@ -205,6 +208,17 @@ object VoiceTouchController {
         testMode: Boolean,
         listener: SessionListener
     ): StartResult {
+        if (!testMode && !DailyActivationStore.isActive(context)) {
+            val app = context.applicationContext
+            main.post {
+                Toast.makeText(
+                    app,
+                    app.getString(R.string.daily_activation_required_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return StartResult.FAILED
+        }
         // 1.2.14: 테스트 듣기는 상시 듣기 루프를 잠시 멈춥니다(저장된 스위치는 그대로 — 화면을 닫으면 다시 시작).
         if (testMode && (alwaysOn || restartScheduled)) {
             stopAlwaysInternal()
@@ -230,6 +244,17 @@ object VoiceTouchController {
         listenSeconds: Int,
         listener: SessionListener
     ): StartResult {
+        if (!DailyActivationStore.isActive(context)) {
+            val app = context.applicationContext
+            main.post {
+                Toast.makeText(
+                    app,
+                    app.getString(R.string.daily_activation_required_toast),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            return StartResult.FAILED
+        }
         val ctx = context.applicationContext
         appCtx = ctx
         alwaysListener = listener

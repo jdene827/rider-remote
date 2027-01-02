@@ -216,4 +216,10 @@ Swipe Up moves from bottom (84%%) to top (38%%).</string>
     <string name="app_quick_tmap">T map</string>
     <string name="app_quick_kakao">Kakao Navi</string>
     <string name="app_quick_naver">Naver Map</string>
+    <!-- Daily Activation (1.2.26) -->
+    <string name="daily_activation_title">Battery Saver · Active Status</string>
+    <string name="daily_activation_desc">Turn off when not in use to save battery. Pauses automatically after 24 hours without opening the app; opening the app reactivates it.</string>
+    <string name="daily_activation_required_toast">Paused to save battery. Open QuickTouch to turn it back on.</string>
+    <string name="daily_activation_badge_active">Active · %1$dh %2$dm left</string>
+    <string name="daily_activation_badge_expired">Paused · Toggle on or open app to reactivate</string>
 </resources>

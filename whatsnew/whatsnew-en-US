@@ -1,1 +1,1 @@
-Fixed an issue where the app could occasionally close right after launching.
+Added a manual ON/OFF toggle and 24-hour auto-pause to help save battery when not in use. Opening the app reactivates all features automatically.

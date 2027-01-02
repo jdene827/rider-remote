@@ -25,8 +25,8 @@ class SupportAndNamingPolicyTest {
         val gradle = locateSource("app/build.gradle.kts")
         assertNotNull("app/build.gradle.kts 를 찾지 못했습니다", gradle)
         val text = gradle!!.readText()
-        assertTrue(text.contains("versionCode = 51"))
-        assertTrue(text.contains("versionName = \"1.2.25\""))
+        assertTrue(text.contains("versionCode = 52"))
+        assertTrue(text.contains("versionName = \"1.2.26\""))
     }
 
     // ---- ② 한국어 이름 통일 ----

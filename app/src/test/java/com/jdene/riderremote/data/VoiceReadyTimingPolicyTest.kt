@@ -244,8 +244,8 @@ class VoiceReadyTimingPolicyTest {
         val gradle = locateSource("app/build.gradle.kts")
         assertNotNull("app/build.gradle.kts 를 찾지 못했습니다", gradle)
         val gradleText = gradle!!.readText()
-        assertTrue(gradleText.contains("versionCode = 51"))
-        assertTrue(gradleText.contains("versionName = \"1.2.25\""))
+        assertTrue(gradleText.contains("versionCode = 52"))
+        assertTrue(gradleText.contains("versionName = \"1.2.26\""))
 
         val koDiag = locateSource("src/main/res/values-ko/strings_diag.xml")
         assertNotNull(koDiag)

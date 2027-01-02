@@ -7,8 +7,10 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 import com.jdene.riderremote.R
 import com.jdene.riderremote.data.ActionType
+import com.jdene.riderremote.data.DailyActivationStore
 import com.jdene.riderremote.data.DeliveryPreset
 import com.jdene.riderremote.data.GroupStateBus
 import com.jdene.riderremote.data.KeyDiagnostics
@@ -467,6 +469,14 @@ class RiderAccessibilityService : AccessibilityService() {
     private fun fire(keyCode: Int, pressType: PressType): Boolean {
         if (!this::store.isInitialized) return false
         if (isOwnAppForeground()) return false
+        if (!DailyActivationStore.isActive(this)) {
+            val msg = getString(R.string.daily_activation_required_toast)
+            KeyDiagnostics.updateVerdict(msg)
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
         val binding = store.find(keyCode, pressType, foregroundPackage()) ?: return false
         // 1.2.14: VOICE(보이스 터치)는 제스처가 아니라 듣기 세션입니다.
         if (binding.actionType == ActionType.VOICE) {
@@ -553,6 +563,14 @@ class RiderAccessibilityService : AccessibilityService() {
      * 듣는 중에 다시 누르면 취소됩니다.
      */
     private fun fireVoice(binding: MacroBinding, pressType: PressType): Boolean {
+        if (!DailyActivationStore.isActive(this)) {
+            val msg = getString(R.string.daily_activation_required_toast)
+            KeyDiagnostics.updateVerdict(msg)
+            Handler(Looper.getMainLooper()).post {
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+            return false
+        }
         val pLabel = getString(pressLabelRes(pressType))
         val action = getString(R.string.action_voice)
         val reportAtMillis = KeyDiagnostics.last.value?.atMillis

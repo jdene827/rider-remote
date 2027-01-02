@@ -216,4 +216,10 @@
     <string name="app_quick_tmap">티맵</string>
     <string name="app_quick_kakao">카카오내비</string>
     <string name="app_quick_naver">네이버 지도</string>
+    <!-- Daily Activation (1.2.26) -->
+    <string name="daily_activation_title">배터리 절약 · 기능 활성화</string>
+    <string name="daily_activation_desc">배터리를 아끼기 위해 미사용 시 꺼 주세요. 24시간 동안 앱을 열지 않으면 자동 일시정지되며, 앱을 열면 다시 활성화됩니다.</string>
+    <string name="daily_activation_required_toast">배터리 절약을 위해 일시정지 상태예요. 퀵터치 앱을 열어 켜 주세요.</string>
+    <string name="daily_activation_badge_active">활성화 중 · %1$d시간 %2$d분 남음</string>
+    <string name="daily_activation_badge_expired">일시정지 · 토글을 켜거나 앱을 열면 다시 활성화</string>
 </resources>
