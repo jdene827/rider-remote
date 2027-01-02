@@ -214,8 +214,8 @@ class ConsentPolicyTest {
         val gradle = locateSource("app/build.gradle.kts")
         assertNotNull("app/build.gradle.kts 를 찾지 못했습니다", gradle)
         val text = gradle!!.readText()
-        assertTrue(text.contains("versionCode = 50"))
-        assertTrue(text.contains("versionName = \"1.2.24\""))
+        assertTrue(text.contains("versionCode = 51"))
+        assertTrue(text.contains("versionName = \"1.2.25\""))
         assertTrue(
             "Google UMP 4.0.0 의존성이 있어야 합니다",
             text.contains("com.google.android.ump:user-messaging-platform:4.0.0")
