@@ -7,8 +7,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import android.view.KeyEvent
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.Toast
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -278,6 +282,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 1.2.25 (#118): 일부 기기(Android 11·17 등)에서 setContent 호출 전 content 뷰 그룹이 비어
+        // NullPointerException 이 나는 문제를 방어하고, 재발 시 원인 파악을 위해 상태 키와 실패 로그를 남깁니다.
+        val decor = runCatching { window?.decorView }.getOrNull()
+        val contentBefore = runCatching { findViewById<ViewGroup>(android.R.id.content) }.getOrNull()
+        val crashlytics = runCatching { FirebaseCrashlytics.getInstance() }.getOrNull()
+        runCatching {
+            crashlytics?.setCustomKey("onCreate_sdk", Build.VERSION.SDK_INT)
+            crashlytics?.setCustomKey("onCreate_has_saved_state", savedInstanceState != null)
+            crashlytics?.setCustomKey("onCreate_decor_present", decor != null)
+            crashlytics?.setCustomKey("onCreate_decor_children", (decor as? ViewGroup)?.childCount ?: -1)
+            crashlytics?.setCustomKey("onCreate_content_null", contentBefore == null)
+        }
+        if (contentBefore == null) {
+            Log.w("MainActivity", "android.R.id.content is null in onCreate (sdk=${Build.VERSION.SDK_INT}, saved=${savedInstanceState != null}); installing fallback FrameLayout")
+            runCatching {
+                setContentView(FrameLayout(this))
+            }.onFailure { err ->
+                Log.w("MainActivity", "fallback setContentView failed", err)
+                runCatching { crashlytics?.recordException(err) }
+            }
+        }
         // 1.2.22: UMP 동의 정보 갱신 → 동의가 필요한 지역(EEA·영국·스위스 등)에서만 공식 동의 양식을 띄운다.
         // 광고 초기화·요청은 동의가 확정된 뒤 ConsentManager 가드 안에서만 실행된다.
         ConsentManager.gatherConsent(this)
